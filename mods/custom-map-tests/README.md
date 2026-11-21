@@ -931,6 +931,22 @@ one budget (memory for actors); the blocks use most of it (about 20,500 fit), an
 (the flag's plus 2 MiB), only get made when enough is left, which a second load in the same session makes less likely.
 Test: the same map with far fewer blocks (well under 20,000), entered several times, also after a save reload.
 
+| Test | What it changes (one change per test) | Blocks | Tells us |
+|---|---|---|---|
+| S30. S27 within 40 m of spawn | S28 with `radius = 40` cells instead of `60` (`DisplayRadius` 80 m, host heaps +2 MiB) | 12,749 (12,703 map + 46 palette) | Whether staying well under 20,000 blocks fixes both the draw cutoff and the improper loading |
+| S31. S28 with smaller host heaps (512 KiB) | S28 with `KaeGae_MapHost_00..13` `InstanceHeapSize` lowered from +2 MiB (2,124,064) to +512 KiB (551,200), freeing 21.0 MiB | 25,471 | Built in the same round as S30 (superseded by S34 on S33) |
+| S32. S30 with block `DisplayRadius` 30 m | S30 with `KaeGae_MC_00..44` `DisplayRadius` lowered from 80 m to 30 m in `RSDB/ActorInfo` | 12,749 | Whether S30's ~6,400 cutoff is an active `DisplayRadius` / `PreActorRenderer` draw-slot cap |
+| S33. S27 with block `DisplayRadius` 30 m | S27 (full map) with `KaeGae_MC_00..44` `DisplayRadius` lowered from 80 m to 30 m | 65,858 | Whether `DisplayRadius` 30 m draws the whole 65,858-block map, and whether reload improper loading still happens |
+| S34. S33 with smaller host heaps (512 KiB) | S33 with `KaeGae_MapHost_00..13` `InstanceHeapSize` lowered from +2 MiB to +512 KiB (−21.0 MiB) | 65,858 | Whether the 14 floor hosts' heaps were competing with the blocks for the same memory pool on reload |
+
+**S30 result (20 Nov 2026): loads properly, but still cuts off visuals at `x = +0.22`** (screenshot at `x = 0.15, y = 100.00, z = 0.75`: grass drawn on `-x`, empty void on `+x` with a hidden `KaeGae_MapHost` flag visible below and collision intact). In S30, `x ≤ 0.22` is **6,444 blocks** (block #6,396 at `x = +0.22, y = 99, z = 0.71`), all within `DisplayRadius = 80 m` of Entrance. That **refutes a flat ~20,500 total-block cap** and explains why S26 (9,397 merged blocks, only 6,206 within 80 m of Entrance) drew completely while S30 (12,703 within 80 m) stopped at ~6,400 and S27/S29 (far `-x` blocks > 80 m away) reached ~20,300 file-order blocks (~8,032 within 80 m of Entrance) before stopping.
+
+**S32 result (20 Nov 2026): works — 3/3 proper loads across save reloads, and 100% of blocks draw.** Blocks stream in/out cleanly as Link moves (LoD at 30 m), and all four outer edges of the `r = 40` circle draw (`x = -39.8..+40.2`, `z = -52.3..+27.7`; checked at `(0.30, 96, 28.54)`, `(0.16, 98, -53.31)`, `(41.20, 102, -12.44)`, `(-40.98, 92, -12.14)`). Proves the visual cutoff is an **active `DisplayRadius` / `PreActorRenderer` draw-slot cap (~6,400 blocks in draw range at once)**.
+
+**S33 result (20 Nov 2026): full map streams cleanly on proper load, but hits improper loading after 2 tries** on save reload. Confirms the two issues are separate: `DisplayRadius = 30 m` fixes the visual cutoff across the entire 65,858-block map (at most ~5,400 blocks within 30 m anywhere), while reload improper loading scales with total block/PreActor count (12.7k in S32: 0/3; 25.5k in S28 and 65.8k in S33: fails on reload), independent of `DisplayRadius`.
+
+**S34 result (20 Nov 2026): still does improper loading.** Freeing 21.0 MiB from `KaeGae_MapHost_00..13`'s `InstanceHeapSize` (`2,124,064 → 551,200`) did not fix it, **ruling out the shared host-heap hypothesis**. Next: either reduce total PreActor count (e.g. per-material greedy merging) or inspect PreActor / host creation on scene reload in `main`.
+
 ## Building
 
 ```

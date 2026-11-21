@@ -312,8 +312,15 @@ whose `ModelProjectName` is the copy's); size table entries at least the origina
 stone's own pixels). 44 materials end up on visible cells.
 
 **Block count:** the map has 65,812 visible cells (solid, with an open side; under the map counts as closed) against
-9,397 merged boxes. One block per visible cell is the real Minecraft look. Tests S25–S28 (17 Nov, test log): S25 the
-control, S26 the textures on the merged boxes, S27 every visible cell, S28 those within 60 m (25,425).
+9,397 merged boxes. One block per visible cell is the real Minecraft look. Tests S25–S34 (17–20 Nov, test log):
+- **Active draw-slot cap (~6,400 blocks within `DisplayRadius`):** with the stone's default `DisplayRadius = 80 m`,
+  S27/S29 (65,858 blocks), S28 (25,471) and S30 (12,749, all within 80 m) all cut off visuals once ~6,400 blocks are
+  in draw range (S26's 9,397 merged blocks had only 6,206 within 80 m, so all drew). Lowering `KaeGae_MC_00..44`
+  `DisplayRadius` to `30 m` fixes the cutoff completely — 100% of S32 (12,749 blocks) and the full 65,858-block map in
+  S33 stream in cleanly as Link moves.
+- **Reload improper loading (>~20k total PreActors):** S32 (12,749 blocks) loads properly 3/3 times across save reloads,
+  while S28 (25,471) and S33 (65,858) hit improper loading after 1–2 reloads in the same session. S34 lowered the 14
+  `KaeGae_MapHost` heaps from `+2 MiB` to `+512 KiB` (−21 MiB) and still hit improper loading, ruling out host heaps.
 
 ## Placement and size table notes
 
