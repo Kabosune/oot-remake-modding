@@ -18,6 +18,7 @@ The zip holds one mod folder for an emulator's load folder: the modules, Core's 
 """
 import argparse
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -102,7 +103,7 @@ def hook_builds():
 
 
 def run(*cmd):
-    subprocess.run([str(c) for c in cmd], check=True)
+    subprocess.run([str(c) for c in cmd], executable=shutil.which(str(cmd[0])), check=True)
 
 
 def compile_sources(sources, work, flags=()):

@@ -13,6 +13,7 @@ Needs clang, ld.lld, llvm-nm, llvm-objcopy, Python 3.11+ and Unicorn 2. No game 
 import math
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -71,7 +72,7 @@ SECTIONS {{
 
 
 def run(*cmd):
-    subprocess.run([str(c) for c in cmd], check=True)
+    subprocess.run([str(c) for c in cmd], executable=shutil.which(str(cmd[0])), check=True)
 
 
 def build_fakes(work, nnmain=None, pack=None):

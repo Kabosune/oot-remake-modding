@@ -10,6 +10,7 @@ over the compiler's padding between functions (see split_into_slots), for mods t
 
 Needs: clang, ld.lld, llvm-objcopy, llvm-nm (LLVM 15+).
 """
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -24,7 +25,7 @@ REPO = Path(__file__).resolve().parent.parent
 
 
 def run(*cmd):
-    subprocess.run([str(c) for c in cmd], check=True)
+    subprocess.run([str(c) for c in cmd], executable=shutil.which(str(cmd[0])), check=True)
 
 
 def b_word(at, to):

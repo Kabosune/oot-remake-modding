@@ -23,8 +23,9 @@ import zipfile
 from pathlib import Path
 
 
-def convert(src, dst, readme=None):
-    """Writes dst; `readme` replaces the zip's README.txt (the emulator install steps) when given."""
+def convert(src, dst, readme=None, *, root="ns2jb-modloader", lowercase_title=False, include_ips=True):
+    """Writes dst; `readme` replaces the zip's README.txt (the emulator install steps) when given.
+    Works for both ns2jb-modloader (root='ns2jb-modloader') and kaiHEN (root='kaihen')."""
     src, dst = Path(src), Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
@@ -39,15 +40,19 @@ def convert(src, dst, readme=None):
             parts = name.split("/")
             assert len(parts) >= 3, f"{name}: not <title id>/<mod name>/..."
             title, mod, rest = parts[0], parts[1], parts[2:]
+            tid = title.lower() if lowercase_title else title
             data = zin.read(name)
             if rest == ["README.txt"]:
                 out["README.txt"] = data if readme is None else readme.encode()
+            elif rest == ["mod.toml"]:
+                continue   # emulator/kaegae tool metadata; not used on Switch 2 SD card
             elif rest[0] == "exefs" and len(rest) == 2 and rest[1].endswith(".ips"):
-                out[f"ns2jb-modloader/exefs_patches/{mod}/{rest[1]}"] = data
+                if include_ips:
+                    out[f"{root}/exefs_patches/{mod}/{rest[1]}"] = data
             elif rest[0] in ("exefs", "romfs"):
-                out[f"ns2jb-modloader/contents/{title}/{'/'.join(rest)}"] = data
+                out[f"{root}/contents/{tid}/{'/'.join(rest)}"] = data
             else:
-                raise SystemExit(f"{name}: don't know where this goes for ns2jb-modloader")
+                raise SystemExit(f"{name}: don't know where this goes for {root}")
         for name in sorted(out):
             add(name, out[name])
     return sorted(out)

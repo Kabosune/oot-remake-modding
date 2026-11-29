@@ -30,6 +30,8 @@ def build_id(elf):
     if i < 8:
         return bytes(0x20)
     namesz, descsz = struct.unpack_from("<II", elf, i - 8)
+    if namesz != 4:
+        return bytes(0x20)
     return elf[i + 8:i + 8 + descsz][:0x20].ljust(0x20, b"\0")
 
 
@@ -38,11 +40,15 @@ def pack(elf):
     for v in (tv, rv, dv):
         assert v % 0x1000 == 0, "segments must be page-aligned"
     assert tv == 0
+    assert rv >= tv + len(text), "rodata overlaps text"
+    assert dv >= rv + len(ro), "data overlaps rodata"
+    assert dmem >= len(data), "data memsz smaller than filesz"
     off = 0x100
     header = bytearray(0x100)
     struct.pack_into("<4sIII", header, 0, b"NSO0", 0, 0, 0x38)             # flags: check the three hashes
-    for i, (vaddr, blob, extra) in enumerate(((tv, text, 1), (rv, ro, 1), (dv, data, dmem - len(data)))):
-        struct.pack_into("<IIII", header, 0x10 + 0x10 * i, off, vaddr, len(blob), extra)   # extra: alignment / bss size
+    # 0x1C is ModuleNameOffset, 0x2C is ModuleNameSize (0, 0 = no module name), 0x3C is BssSize.
+    for i, (vaddr, blob, field3) in enumerate(((tv, text, 0), (rv, ro, 0), (dv, data, dmem - len(data)))):
+        struct.pack_into("<IIII", header, 0x10 + 0x10 * i, off, vaddr, len(blob), field3)
         struct.pack_into("<I", header, 0x60 + 4 * i, len(blob))            # stored size
         header[0xA0 + 0x20 * i:0xC0 + 0x20 * i] = hashlib.sha256(blob).digest()
         off += len(blob)

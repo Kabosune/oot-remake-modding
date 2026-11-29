@@ -2,7 +2,7 @@
 #include "core.h"
 
 void kp_debug_out(const char *s, size_t n) {
-#ifdef KAE_NO_DEBUG_OUT
+#if defined(KAE_NO_DEBUG_OUT) || defined(KAE_LOAD_ONLY)
     // Hardware test build: no svcOutputDebugString at all, in case the game isn't allowed it.
     (void)s;
     (void)n;
