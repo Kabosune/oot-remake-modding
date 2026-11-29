@@ -94,7 +94,7 @@ themselves to it.
 ## Credits
 
 - KaboWabo/Kabosune (me :3)
-- AI assistance (Claude Opus 5.5, Claude Fable 5.2, Claude Sonnet 5.5)
+- AI assistance (Claude Opus 5.5, Claude Fable 5.2, Claude Sonnet 5.5; Gemini 4 Argon & Hydrogen)
 - [NotRexed/Hookshot](https://github.com/NotRexed/Hookshot): the gameplay camera, view and player
   findings that the first-person mod is built on, and the NUP / ZBIC tools used to get `main` out
   of a dump.

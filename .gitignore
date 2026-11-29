@@ -7,4 +7,6 @@
 main
 main.npdm
 work/
+dump/
+index/
 __pycache__/

@@ -330,6 +330,706 @@ ld     = "FRAMEWORK_FRAME"
 note   = "runs one frame of the game framework (slot 28 of the vtable at 0x84c83f80)"
 source = "gleedgleed (pull request 1): disassembly, in game"
 
+[function.PlayerApplyGroundSpeed]
+offset = 0x933C30
+alias  = "f_80953c30"
+ld     = "PLAYER_APPLY_GROUND_SPEED"
+note   = "multiplies base_speed * GroundSpeedScale and sets linear velocity"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PlayerParamGetGroundSpeedScale]
+offset = 0x933D80
+alias  = "f_80953d80"
+ld     = "PLAYER_PARAM_GET_GROUND_SPEED_SCALE"
+note   = "PlayerGameParam::getGroundSpeedScale (+0x2a0)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PlayerParamGetJumpHeight]
+offset = 0xE27200
+alias  = "f_80e47200"
+ld     = "PLAYER_PARAM_GET_JUMP_HEIGHT"
+note   = "PlayerGameParam::getJumpHeight (+0x334)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.SceneMgrGetCurrentScene]
+offset = 0xB2AF20
+alias  = "f_80b4af20"
+ld     = "SCENEMGR_GET_CURRENT_SCENE"
+note   = "SceneMgr_GetCurrentScene(mgr) -> [mgr+0x1f0]"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.SceneMgrGetComponent]
+offset = 0x5FD90
+alias  = "f_8007fd90"
+ld     = "SCENEMGR_GET_COMPONENT"
+note   = "SceneMgr_GetComponentByIndex(mgr, index) -> [[scene+0x58]+index*8]"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.SceneGetDungeonMgr]
+offset = 0xB2AFC0
+alias  = "f_80b4afc0"
+ld     = "SCENE_GET_DUNGEONMGR"
+note   = "Scene_GetDungeonMgr(scene) -> index 31 (+0xf8)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.SceneMgrGetWarpMgr]
+offset = 0x28147E0
+alias  = "f_828347e0"
+ld     = "SCENEMGR_GET_WARPMGR"
+note   = "SceneMgr_GetWarpMgr(mgr) -> index 22 (+0xb0)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.SceneMgrGetOcarinaMgr]
+offset = 0x68AC40
+alias  = "f_806aac40"
+ld     = "SCENEMGR_GET_OCARINAMGR"
+note   = "SceneMgr_GetOcarinaMgr(mgr) -> index 32 (+0x100)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.WorldMgrSetTime]
+offset = 0x34522D0
+alias  = "f_834722d0"
+ld     = "WORLDMGR_SET_TIME"
+note   = "WorldMgr::setTime(mgr, ...)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.WorldMgrSetWeather]
+offset = 0x3454FB0
+alias  = "f_83474fb0"
+ld     = "WORLDMGR_SET_WEATHER"
+note   = "WorldMgr::setWeather(mgr, name, weatherId)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.TimeMgrGetCurrentTime]
+offset = 0x2A8DE0
+alias  = "f_802c8de0"
+ld     = "TIMEMGR_GET_CURRENT_TIME"
+note   = "TimeMgr::getCurrentTime(mgr) -> u32 seconds (0..86400)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.TimeMgrIsPaused]
+offset = 0x4CD50
+alias  = "f_8006cd50"
+ld     = "TIMEMGR_IS_PAUSED"
+note   = "TimeMgr::isPaused(mgr) -> bool"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.SceneMgrGetStaticCompoundBodyMgr]
+offset = 0x9B5F90
+alias  = "f_809d5f90"
+ld     = "SCENEMGR_GET_STATIC_COMPOUND_MGR"
+note   = "SceneMgr_GetStaticCompoundBodyMgr(mgr) -> index 10 (+0x50)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.BancLoadParsePlacedActor]
+offset = 0x3AF2EA0
+alias  = "f_83b12ea0"
+ld     = "BANCLOAD_PARSE_PLACED_ACTOR"
+note   = "BancLoad_ParsePlacedActor(out_0x78, actorNode)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ActorGetPlayerComponent]
+offset = 0x944E50
+alias  = "f_80964e50"
+ld     = "ACTOR_GET_PLAYER_COMP"
+note   = "Actor_GetPlayerComponent(actor) -> [[actor+0x270]+0x358]"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ActorGetEquipmentPlayerComponent]
+offset = 0x833D70
+alias  = "f_80853d70"
+ld     = "ACTOR_GET_EQUIPMENT_PLAYER_COMP"
+note   = "Actor_GetEquipmentPlayerComponent(actor) -> [[actor+0x270]+0x1f8]"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PlayerComponentGetCurrentMP]
+offset = 0x4B7B10
+alias  = "f_804d7b10"
+ld     = "PLAYER_COMP_GET_CURRENT_MP"
+note   = "PlayerComponent::getCurrentMP(comp) -> s32 [comp+0x1bbc]"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ExecutePlayerBootsChange]
+offset = 0x27988B0
+alias  = "f_827b88b0"
+ld     = "EXECUTE_PLAYER_BOOTS_CHANGE"
+note   = "ExecutePlayerBootsChange::enter (writes [playerComp+0x7e8])"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PouchMgrSyncEquipment]
+offset = 0xF201B0
+alias  = "f_80f401b0"
+ld     = "POUCHMGR_SYNC_EQUIPMENT"
+note   = "PouchMgr::SyncEquipment(pouchMgr, isOnlyPouchPlayer)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.EquipmentMgrCreateOrApplySlot]
+offset = 0x2DF6C80
+alias  = "f_82e16c80"
+ld     = "EQUIPMENTMGR_CREATE_OR_APPLY_SLOT"
+note   = "EquipmentMgr::CreateOrApplySlot(ctx, slotIndex, ...)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.OcarinaMgrCheckMelodies]
+offset = 0x3297BD8
+alias  = "f_832b7bd8"
+ld     = "OCARINAMGR_CHECK_MELODIES"
+note   = "OcarinaMgr::CheckMelodies(mgr, ...)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.MelodyScoreMatchNotes]
+offset = 0x32986A0
+alias  = "f_832b86a0"
+ld     = "MELODY_SCORE_MATCH_NOTES"
+note   = "MelodyScore::MatchNotes(score, notes, count)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.BgmMgrRequestBgmChange]
+offset = 0x33567F0
+alias  = "f_833767f0"
+ld     = "BGMMGR_REQUEST_BGM_CHANGE"
+note   = "BgmMgr::RequestBgmChange(mgr, bgmName, fadeSec, delaySec, bool)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.BgmMgrStopBgm]
+offset = 0x3356650
+alias  = "f_83376650"
+ld     = "BGMMGR_STOP_BGM"
+note   = "BgmMgr::StopBgm(mgr, bgmName, fadeSec, bool)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ActorPlacementRequestSpawn]
+offset = 0x372A70
+alias  = "f_80392a70"
+ld     = "ACTOR_PLACEMENT_REQUEST_SPAWN"
+note   = "ActorPlacementMgr::RequestSpawn(placementMgr, &name, param_0xA0, &req, 1, ...)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ActorSpawnReqFinalize]
+offset = 0x36FBD0
+alias  = "f_8038fbd0"
+ld     = "ACTOR_SPAWN_REQ_FINALIZE"
+note   = "ActorSpawnRequest::Finalize(req, activateFlag, NULL) -> Actor*"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.UIScreenMgrGetScreenByHash]
+offset = 0x837240
+alias  = "f_80857240"
+ld     = "UISCREENMGR_GET_SCREEN_BY_HASH"
+note   = "UIScreenMgr::GetScreenByHash(uiMgr, hash) -> UIScreen*"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.UIPlayerStatusSetProMode]
+offset = 0xA77E70
+alias  = "f_80a97e70"
+ld     = "UI_PLAYER_STATUS_SET_PRO_MODE"
+note   = "UIPlayerStatusScreen::SetProModeVisibility(screen, isVisible)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.MessageDialogClearMessage]
+offset = 0x33E71F0
+alias  = "f_834071f0"
+ld     = "MESSAGE_DIALOG_CLEAR_MESSAGE"
+note   = "MessageDialogScreen::ClearMessage(screen)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.EuiAnimGetCurrentFrame]
+offset = 0x2D2B70
+alias  = "f_802f2b70"
+ld     = "EUI_ANIM_GET_CURRENT_FRAME"
+note   = "eui::Anim::getCurrentFrame(anim) -> f32"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.EuiAnimGetMaxFrame]
+offset = 0x2D1340
+alias  = "f_802f1340"
+ld     = "EUI_ANIM_GET_MAX_FRAME"
+note   = "eui::Anim::getMaxFrame(anim) -> u32"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.EuiAnimSetFrame]
+offset = 0x2D2D90
+alias  = "f_802f2d90"
+ld     = "EUI_ANIM_SET_FRAME"
+note   = "eui::Anim::setFrame(anim, frame)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.EuiPaneSetAlpha]
+offset = 0x2D8AC0
+alias  = "f_802f8ac0"
+ld     = "EUI_PANE_SET_ALPHA"
+note   = "eui::Pane::setAlpha(pane, alpha)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.CameraUpdate]
+offset = 0x3541FC0
+alias  = "f_83561fc0"
+ld     = "CAMERA_UPDATE"
+note   = "Camera::update(camera)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ProjectionExtractCameraParams]
+offset = 0xF705A0
+alias  = "f_80f905a0"
+ld     = "PROJECTION_EXTRACT_CAMERA_PARAMS"
+note   = "Projection::extractCameraParameters(proj, &near, &far, &aspect, &fovyRad, &offset)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ActorGetAttentionReceiver]
+offset = 0x2C24740
+alias  = "f_82c44740"
+ld     = "ACTOR_GET_ATTENTION_RECEIVER"
+note   = "Actor_GetAttentionReceiverComponent(actor) -> [[actor+0x270]+0x158]"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.AttentionReceiverGetLockOnTarget]
+offset = 0x2DC68E0
+alias  = "f_82de68e0"
+ld     = "ATTENTION_RECEIVER_GET_LOCKON_TARGET"
+note   = "AttentionReceiverComponent::getLockOnTargetActorLink(rcv)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ActorGetAttentionSender]
+offset = 0x2C24760
+alias  = "f_82c44760"
+ld     = "ACTOR_GET_ATTENTION_SENDER"
+note   = "Actor_GetAttentionSenderComponent(actor) -> [[actor+0x270]+0x160]"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.EventEntryUpdateAndCheckFinished]
+offset = 0xAAA2A0
+alias  = "f_80aca2a0"
+ld     = "EVENT_ENTRY_UPDATE_CHECK_FINISHED"
+note   = "EventEntry::UpdateAndCheckFinished(entry) -> bool (true = event finished, terminate)"
+source = "Gemini (disassembly, tested in game, 13 Nov 2026)"
+
+[function.SkipSettingGetIsDisableSkipPtr]
+offset = 0x3B3B8F0
+alias  = "f_83b5b8f0"
+ld     = "SKIP_SETTING_GET_IS_DISABLE_PTR"
+note   = "engine::event::SkipSetting::getIsDisableSkipPtr(setting) -> bool* (called by EventFlowchart/Timeline/Movie start)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.SkipSettingIsDisableSkip]
+offset = 0x3C0ED60
+alias  = "f_83c2ed60"
+ld     = "SKIP_SETTING_IS_DISABLE_SKIP"
+note   = "engine::event::SkipSetting::isDisableSkip(setting) -> bool (return at 0x83c2eda0)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.EventEntryForceKill]
+offset = 0x3B3AF30
+alias  = "f_83b5af30"
+ld     = "EVENT_ENTRY_FORCE_KILL"
+note   = "EventEntry_ForceKill(entry)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.SceneMgrGetAutoSaveMgr]
+offset = 0xBA7880
+alias  = "f_80bc7880"
+ld     = "SCENEMGR_GET_AUTOSAVEMGR"
+note   = "SceneMgr_GetAutoSaveMgr(sceneMgr) -> index 12 (+0x60)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.AutoSaveMgrRequestSave]
+offset = 0xBA7730
+alias  = "f_80bc7730"
+ld     = "AUTOSAVEMGR_REQUEST_SAVE"
+note   = "AutoSaveMgr::RequestSave(mgr, requestType, locationParam)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.AutoSaveMgrLoadTempSave]
+offset = 0x3277350
+alias  = "f_83297350"
+ld     = "AUTOSAVEMGR_LOAD_TEMP_SAVE"
+note   = "AutoSaveMgr::LoadTemporarySave(mgr)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.AutoSaveMgrIsReady]
+offset = 0xF8CC10
+alias  = "f_80facc10"
+ld     = "AUTOSAVEMGR_IS_READY"
+note   = "AutoSaveMgr::IsReady(mgr) -> bool"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ActorGetLifeComponent]
+offset = 0x833E00
+alias  = "f_80853e00"
+ld     = "ACTOR_GET_LIFE_COMP"
+note   = "Actor_GetLifeComponent(actor) -> [[actor+0x270]+0x2b8]"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.LifeComponentSubtractHpSite]
+offset = 0x49DCDC
+alias  = "f_804bdcdc"
+ld     = "LIFE_COMP_SUBTRACT_HP_SITE"
+note   = "HP subtraction instruction (sub w12, w10, w9) inside LifeComponent::update (f_804bd8c0)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.LifeComponentSetLife]
+offset = 0x2E47F60
+alias  = "f_82e67f60"
+ld     = "LIFE_COMP_SET_LIFE"
+note   = "LifeComponent::setLife(lifeComp, lifeData)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.LifeComponentSetInvincible]
+offset = 0x8D75E0
+alias  = "f_808f75e0"
+ld     = "LIFE_COMP_SET_INVINCIBLE"
+note   = "LifeComponent::setInvincible(lifeComp, enable, tagPtr)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ExecutePlayerUseNayruLove]
+offset = 0x2813B30
+alias  = "f_82833b30"
+ld     = "EXECUTE_PLAYER_USE_NAYRU_LOVE"
+note   = "ExecutePlayerUseNayruLove::enter"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ExecutePlayerNayruLoveGuard]
+offset = 0x27FD450
+alias  = "f_8281d450"
+ld     = "EXECUTE_PLAYER_NAYRU_LOVE_GUARD"
+note   = "ExecutePlayerReactionNayruLoveGuard::enter"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.SceneGetOwnedHorseMgr]
+offset = 0x100DCD0
+alias  = "f_8102dcd0"
+ld     = "SCENE_GET_OWNED_HORSE_MGR"
+note   = "Scene_GetOwnedHorseMgr(scene) -> index 17 (+0x88)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.SceneGetOwnedHorseMgrIfAllowed]
+offset = 0xB3CC40
+alias  = "f_80b5cc40"
+ld     = "SCENE_GET_OWNED_HORSE_MGR_IF_ALLOWED"
+note   = "Scene_GetOwnedHorseMgrIfAllowed(scene) (checks bit 5 of [scene+0x490] at 0x80b5cc7c)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ActorGetHorseComponent]
+offset = 0x2C1D690
+alias  = "f_82c3d690"
+ld     = "ACTOR_GET_HORSE_COMP"
+note   = "Actor_GetHorseComponent(actor) -> [[actor+0x270]+0x2a0]"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ActorGetQuadrupedComponent]
+offset = 0x2C1F6A0
+alias  = "f_82c3f6a0"
+ld     = "ACTOR_GET_QUADRUPED_COMP"
+note   = "Actor_GetQuadrupedComponent(actor) -> [[actor+0x270]+0x388]"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.OwnedHorseNotifySongListeners]
+offset = 0x329F480
+alias  = "f_832bf480"
+ld     = "OWNED_HORSE_NOTIFY_SONG_LISTENERS"
+note   = "OwnedHorseMgr::NotifyEponaSongListeners(mgr)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.HookshotInitShot]
+offset = 0x303FAA0
+alias  = "f_8305faa0"
+ld     = "HOOKSHOT_INIT_SHOT"
+note   = "Hookshot::initShot (computes max reach [hookshot+0x6c] and speed [hookshot+0x70])"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.HookshotUpdateChainExtension]
+offset = 0x3042060
+alias  = "f_83062060"
+ld     = "HOOKSHOT_UPDATE_CHAIN_EXTENSION"
+note   = "Hookshot::updateChainExtension (updates [hookshot+0x68])"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.HookshotEvaluateHitType]
+offset = 0x30450D0
+alias  = "f_830650d0"
+ld     = "HOOKSHOT_EVALUATE_HIT_TYPE"
+note   = "Hookshot::evaluateHitType (writes [ctrl+0x6dc]; surface check at 0x83065198)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.NaviMgrCheckHintTrigger]
+offset = 0x767630
+alias  = "f_80787630"
+ld     = "NAVIMGR_CHECK_HINT_TRIGGER"
+note   = "NaviMgr::checkHintTrigger (compares [naviMgr+0x14100] at 0x80787680)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.NpcFairyModuleUpdate]
+offset = 0x892000
+alias  = "f_808b2000"
+ld     = "NPC_FAIRY_MODULE_UPDATE"
+note   = "NpcFairyModule::update (sets FairyColor [module+0x84] at 0x808b3b74)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PouchMgrConsumeFairyRevival]
+offset = 0x33A81A0
+alias  = "f_833c81a0"
+ld     = "POUCHMGR_CONSUME_FAIRY_REVIVAL"
+note   = "PouchMgr::consumeFairyForRevival(pouchMgr)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PouchMgrGetBottleItem]
+offset = 0x404B80
+alias  = "f_80424b80"
+ld     = "POUCHMGR_GET_BOTTLE_ITEM"
+note   = "PouchMgr::getBottleItem(pouchMgr, slotIdx) -> itemId"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PouchMgrSetBottleItem]
+offset = 0x33A7280
+alias  = "f_833c7280"
+ld     = "POUCHMGR_SET_BOTTLE_ITEM"
+note   = "PouchMgr::setBottleItem(pouchMgr, slotIdx, itemId)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PlayerMgrInitAge]
+offset = 0x3A33A20
+alias  = "f_83a53a20"
+ld     = "PLAYERMGR_INIT_AGE"
+note   = "PlayerMgr::InitAge(playerMgr, isAdult) (writes [playerMgr+0x5c0])"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ActorPlacementResolvePlayerName]
+offset = 0x944800
+alias  = "f_80964800"
+ld     = "ACTOR_PLACEMENT_RESOLVE_PLAYER_NAME"
+note   = "ActorPlacementMgr::ResolvePlayerActorName(ctx)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.SceneMgrInitializeScene]
+offset = 0xB2B860
+alias  = "f_80b4b860"
+ld     = "SCENEMGR_INITIALIZE_SCENE"
+note   = "SceneMgr::InitializeScene(sceneMgr) (reads Sequence_IsChildhood 0xcea220d3)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.HoldIsChildhoodOrAdulthood]
+offset = 0x31E21F0
+alias  = "f_832021f0"
+ld     = "HOLD_IS_CHILDHOOD_OR_ADULTHOOD"
+note   = "HoldIsChildhoodOrAdulthood::execute"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PouchItemParamLoadByml]
+offset = 0x33A2500
+alias  = "f_833c2500"
+ld     = "POUCH_ITEM_PARAM_LOAD_BYML"
+note   = "PouchItemParam::loadByml (loads IsUsableAdult +0x48 at 0x833c25f8, IsUsableChild +0x49 at 0x833c2658)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PouchItemParamGetIsUsableAdultPtr]
+offset = 0xA6FFD0
+alias  = "f_80a8ffd0"
+ld     = "POUCH_ITEM_PARAM_GET_USABLE_ADULT"
+note   = "PouchItemParam::getIsUsableAdultPtr(param) -> &param->mIsUsableAdult (+0x48)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PouchItemParamGetIsUsableChildPtr]
+offset = 0xA72A80
+alias  = "f_80a92a80"
+ld     = "POUCH_ITEM_PARAM_GET_USABLE_CHILD"
+note   = "PouchItemParam::getIsUsableChildPtr(param) -> &param->mIsUsableChild (+0x49)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.UIMapIsWarpMelodyUsableAtAge]
+offset = 0x33E3BC0
+alias  = "f_83403bc0"
+ld     = "UI_MAP_IS_WARP_MELODY_USABLE"
+note   = "UIMapScreen::isWarpMelodyUsableAtCurrentEra"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PlayerCheckEnvImmunity]
+offset = 0x2DE54F0
+alias  = "f_82e054f0"
+ld     = "PLAYER_CHECK_ENV_IMMUNITY"
+note   = "Player::checkEnvironmentImmunity(playerActor, hazardId) (0=Heat, 5=Water, 12=Cold)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PlayerGetDiveDepth]
+offset = 0x3024740
+alias  = "f_83044740"
+ld     = "PLAYER_GET_DIVE_DEPTH"
+note   = "Player::getDiveDepth (reads PlayerStatus.DiveDepth 0xcfc9e270)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ExecutePlayerSwimDiveUpdate]
+offset = 0x280E760
+alias  = "f_8282e760"
+ld     = "EXECUTE_PLAYER_SWIM_DIVE_UPDATE"
+note   = "ExecutePlayerSwimDive::update (depth limit check at 0x8282ea38)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PlayerIsEquipIronBoots]
+offset = 0x2D0D680
+alias  = "f_82d2d680"
+ld     = "PLAYER_IS_EQUIP_IRON_BOOTS"
+note   = "Player::IsEquipIronBoots -> [playerComp+0x7f0] == 1"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PouchSubContent]
+offset = 0x33A4FA0
+alias  = "f_833c4fa0"
+ld     = "POUCH_SUB_CONTENT"
+note   = "POUCH_SUB_CONTENT(pouchMgr, &itemName, amount) (Infinite Ammo patch at 0x833c4fc8)"
+source = "Gemini (disassembly, tested in game, 13 Nov 2026)"
+
+[function.PouchMgrGetWalletMaxRupees]
+offset = 0xA676A0
+alias  = "f_80a876a0"
+ld     = "POUCHMGR_GET_WALLET_MAX_RUPEES"
+note   = "PouchMgr::getWalletMaxRupees(pouchMgr) -> 99/200/500"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PouchMgrUpdateRupeeCounter]
+offset = 0x5EBE0
+alias  = "f_8007ebe0"
+ld     = "POUCHMGR_UPDATE_RUPEE_COUNTER"
+note   = "PouchMgr::updateRupeeCounter(pouchMgr) (drains [pouchMgr+0x3bd4])"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.BowConsumeOnHandArrow]
+offset = 0x2DFF2D0
+alias  = "f_82e1f2d0"
+ld     = "BOW_CONSUME_ON_HAND_ARROW"
+note   = "Bow::consumeOnHandArrow (decrement at 0x82e1f710)"
+source = "Gemini (disassembly, tested in game, 13 Nov 2026)"
+
+[function.QueryIsCompleteGoldToken]
+offset = 0x2A2BCE0
+alias  = "f_82a4bce0"
+ld     = "QUERY_IS_COMPLETE_GOLD_TOKEN"
+note   = "QueryIsCompleteGoldToken::execute (checks >= 100 at 0x82a4bd84)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PouchMgrGetHeartPieceNum]
+offset = 0xA6D9C0
+alias  = "f_80a8d9c0"
+ld     = "POUCHMGR_GET_HEART_PIECE_NUM"
+note   = "PouchMgr::getHeartPieceNum(pouchMgr) -> 0..3"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.HudRenderDoubleDefenseLoop]
+offset = 0x33BBD80
+alias  = "f_833dbd80"
+ld     = "HUD_RENDER_DOUBLE_DEFENSE_LOOP"
+note   = "HUD_RenderDoubleDefenseLoop (renders white outline on 20 hearts)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.EnemyMuseumExchangePouch]
+offset = 0x28D7E10
+alias  = "f_828f7e10"
+ld     = "ENEMY_MUSEUM_EXCHANGE_POUCH"
+note   = "OneShotExchangeEnemyMuseumPouchAndState::execute"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PouchMgrRestoreEnemyMuseum]
+offset = 0x33AB1A0
+alias  = "f_833cb1a0"
+ld     = "POUCHMGR_RESTORE_ENEMY_MUSEUM"
+note   = "PouchMgr::restoreFromEnemyMuseum(pouchMgr)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.BossRushSetBestTimeInfo]
+offset = 0x2931750
+alias  = "f_82951750"
+ld     = "BOSSRUSH_SET_BEST_TIME_INFO"
+note   = "OneShotSetBestTimeInfoForBossRush::execute"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.DreamWorldSetWarpPoint]
+offset = 0x2933F30
+alias  = "f_82953f30"
+ld     = "DREAMWORLD_SET_WARP_POINT"
+note   = "OneShotSetDreamWorldWarpPoint::execute"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.QueryShopItemIsSoldOut]
+offset = 0xB987A0
+alias  = "f_80bb87a0"
+ld     = "QUERY_SHOP_ITEM_IS_SOLD_OUT"
+note   = "QueryShopItemIsSoldOut::execute (Never Sold Out patch at 0x80bb8844)"
+source = "Gemini (disassembly, tested in game, 13 Nov 2026)"
+
+[function.ShopIsSoldOutDaily]
+offset = 0xB98410
+alias  = "f_80bb8410"
+ld     = "SHOP_IS_SOLD_OUT_DAILY"
+note   = "ShopIsSoldOut_Daily"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.PouchCanAffordRupees]
+offset = 0xA67540
+alias  = "f_80a87540"
+ld     = "POUCH_CAN_AFFORD_RUPEES"
+note   = "Pouch_CanAffordRupees(pouchMgr, price, mode) -> bool"
+source = "Gemini (disassembly, tested in game, 13 Nov 2026)"
+
+[function.PlayerCurrentRupeeChange]
+offset = 0x576C60
+alias  = "f_80596c60"
+ld     = "PLAYER_CURRENT_RUPEE_CHANGE"
+note   = "PlayerCurrentRupeeChange"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.TimerMgrGetInstance]
+offset = 0x32B0260
+alias  = "f_832d0260"
+ld     = "TIMERMGR_GET_INSTANCE"
+note   = "TimerMgr::GetInstance() -> *0x84e13918"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.TimerMgrUpdate]
+offset = 0x32ADB40
+alias  = "f_832cdb40"
+ld     = "TIMERMGR_UPDATE"
+note   = "TimerMgr::Update(timerMgr)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.QueryPlayerIsEquipSinkLure]
+offset = 0x2AC4B60
+alias  = "f_82ae4b60"
+ld     = "QUERY_PLAYER_IS_EQUIP_SINK_LURE"
+note   = "QueryPlayerIsEquipSinkLure::execute"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ExecutePlayerChargeWaitUpdate]
+offset = 0x931EC0
+alias  = "f_80951ec0"
+ld     = "EXECUTE_PLAYER_CHARGE_WAIT_UPDATE"
+note   = "ExecutePlayerChargeWait::update (charges [playerComp+0x178c])"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ExecutePlayerChargeAttackEnter]
+offset = 0x27C6AC0
+alias  = "f_827e6ac0"
+ld     = "EXECUTE_PLAYER_CHARGE_ATTACK_ENTER"
+note   = "ExecutePlayerChargeAttack::enter"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.WeaponTypeToString]
+offset = 0x3249290
+alias  = "f_83269290"
+ld     = "WEAPON_TYPE_TO_STRING"
+note   = "WeaponTypeToString(weaponType) -> const char*"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.ChangeIsCauseDurabilityDmg]
+offset = 0x28BF0D0
+alias  = "f_828df0d0"
+ld     = "CHANGE_IS_CAUSE_DURABILITY_DMG"
+note   = "OneShotChangeIsCauseDurabilityDamageOnTgHit::execute"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[function.QueryDisableShieldDekuBurn]
+offset = 0x2A0D980
+alias  = "f_82a2d980"
+ld     = "QUERY_DISABLE_SHIELD_DEKU_BURN"
+note   = "QueryGetDisableShieldDekuBurningFromGameBancParam::execute"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
 # ---- globals ----
 
 [global.CameraManagerSlot]
@@ -356,6 +1056,84 @@ ld     = "EVENTMGR_PTR"
 note   = "the EventMgr pointer variable"
 source = "gleedgleed (pull request 1): disassembly, in game"
 
+[global.SceneMgrPtr]
+offset = 0x4E97648
+ld     = "SCENEMGR_PTR"
+note   = "the SceneMgr pointer variable"
+source = "sloperina; Gemini (disassembly, 13 Nov 2026)"
+
+[global.WorldMgrPtr]
+offset = 0x4E7EAB0
+ld     = "WORLDMGR_PTR"
+note   = "the WorldMgr pointer variable ([worldMgr+0x578] = TimeMgr*)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[global.GlobalGameParameterTablePtr]
+offset = 0x4E6C7A8
+ld     = "GLOBAL_GAME_PARAM_TABLE_PTR"
+note   = "the GlobalGameParameterTable pointer variable ([+0x20] = MelodyScoreBook*)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[global.BgmMgrPtr]
+offset = 0x4DDA6B0
+ld     = "BGMMGR_PTR"
+note   = "the BgmMgr (altoBgmMgr) pointer variable"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[global.SoundMgrPtr]
+offset = 0x4E20C08
+ld     = "SOUNDMGR_PTR"
+note   = "the SoundMgr pointer variable"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[global.AreaBgmMgrPtr]
+offset = 0x4DD39E8
+ld     = "AREABGMMGR_PTR"
+note   = "the AreaBgmMgr pointer variable"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[global.ActorMgrPtr]
+offset = 0x4E90D90
+ld     = "ACTORMGR_PTR"
+note   = "the ActorMgr pointer variable"
+source = "sloperina; Gemini (disassembly, 13 Nov 2026)"
+
+[global.ActorPlacementMgrPtr]
+offset = 0x4E91888
+ld     = "ACTOR_PLACEMENT_MGR_PTR"
+note   = "the ActorPlacementMgr pointer variable"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[global.PlayerMgrPtr]
+offset = 0x4E7CFA8
+ld     = "PLAYERMGR_PTR"
+note   = "the PlayerMgr pointer variable ([+0x590] = pos, [+0x5c0] = isAdult)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[global.UIScreenMgrPtr]
+offset = 0x4E84518
+ld     = "UISCREENMGR_PTR"
+note   = "the UIScreenManager pointer variable"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[global.MessageDialogCtrlPtr]
+offset = 0x4E790B8
+ld     = "MESSAGEDIALOG_CTRL_PTR"
+note   = "the MessageDialogCtrl pointer variable"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[global.AttentionMgrPtr]
+offset = 0x4E24B28
+ld     = "ATTENTIONMGR_PTR"
+note   = "the AttentionMgr (Z-Targeting) pointer variable"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
+[global.TimerMgrPtr]
+offset = 0x4DF3918
+ld     = "TIMERMGR_PTR"
+note   = "the TimerMgr singleton instance (s_TimerMgr)"
+source = "Gemini (disassembly, 13 Nov 2026)"
+
 # ---- vtables (asked for as "vtable.<Name>") ----
 
 [vtable.View]
@@ -373,6 +1151,10 @@ ld     = "VT_PLAYER"
 [vtable.Cct]
 offset = 0x4C34F10
 ld     = "VT_CCT"
+
+[vtable.PlayerGameParam]
+offset = 0x4B6D200
+ld     = "VT_PLAYER_GAME_PARAM"
 
 # ---- fields ----
 
