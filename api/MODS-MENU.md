@@ -89,8 +89,8 @@ their own pages. Rebinding works here too.
 
 ![The Controls tab, with a clash](menu/screenshot-controls.png)
 
-**About.** Core's version, the game version and build it found, how many mods are running, and
-later the log.
+**About.** Core's version ("KaeGae Core 0.9.1") and the game version and build it found ("Game
+1.1.1, build E0F3CCFA"), from Core 0.9.1; later how many mods are running, and the log.
 
 ## Keyboard keys (Core 0.7)
 

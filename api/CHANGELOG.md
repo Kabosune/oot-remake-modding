@@ -11,6 +11,19 @@ one (0.8.1, 0.8.2, ...). 1.0 comes when the basics won't need a redesign (the mo
 event and settings shapes, how mods are loaded, real hardware, the 1.0.0 symbol pack), not when
 every feature is in: after 1.0, new Cores never break older mods.
 
+## Core 0.9.1: the NSO header fix, versions on the About tab (29 November 2026; works in the game on 1.1.1, 29 November; `releases/kaegae-core.zip`)
+
+No new API: mods built for 0.5 to 0.9 run as before (the last number moves). Tested in Fritchii
+on 1.1.1 (29 November) with the usual mods; 1.0.0 not tried in the game.
+
+- **NSO0 header** (`tools/mknso.py`, every Core and core mod module): offsets `0x1C` and `0x2C`
+  are `ModuleNameOffset` and `ModuleNameSize`, not segment alignments. They held `1, 1`, a module
+  name inside the header, which kaiHEN on Switch 2 rejects as an invalid NSO (issue #2). Now
+  `0, 0`: no module name. Emulators didn't mind either way.
+- **The Mods menu's About tab** starts with Core's version ("KaeGae Core 0.9.1") and the game
+  version and build Core found ("Game 1.1.1, build E0F3CCFA"), so players can see which Core they
+  have without opening the log.
+
 ## Core 0.9.0: the pouch, for Equip Anything (17 November 2026; works in the game on 1.1.1, 18 November; `releases/kaegae-core.zip`)
 
 API 0.9: new things for mods (the middle number moves). Mods built for 0.5 to 0.8 keep running.

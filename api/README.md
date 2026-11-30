@@ -36,6 +36,7 @@ who patches what, and a small core module that mods call instead of patching the
 | Core 0.8.5: more names (Mouse Grab's ragdoll calls), the raw-offset warning, `[game] tested` | Works in the game (17 November, Fritchii v5.8.4, 1.0.0 and 1.1.1): Mouse Grab 0.4.0 runs on both. [Running on every game version](#running-on-every-game-version) |
 | Core 0.8.6: names for the world state (WorldMgr: time of day, weather, wind) | Its names work in Fritchii on 1.1.1 (18 November, in Core 0.9.0) with World Tools 0.1.0; 1.0.0 not tried. Not a release of its own: `releases/kaegae-core.zip` went from 0.8.5 to 0.9.0, which has them. [docs/world.md](../docs/world.md) |
 | Core 0.9.0: the pouch (`kae_on_pouch_equip`, `kae_pouch_unequip`, hook point `Pouch.Equip`) | Works in the game on 1.1.1 (18 November, Fritchii v6.1) with Equip Anything 1.0.1; on 1.0.0 the module tests and the patch check against the real main pass, not tried in the game. [CHANGELOG.md](CHANGELOG.md) |
+| Core 0.9.1: the NSO0 header fix for kaiHEN (Switch 2), Core's and the game's versions on the About tab | Works in the game on 1.1.1 (29 November, Fritchii); 1.0.0 not tried. On Switch 2 only the kaiHEN load tests in `releases/hardware-test/` so far ([issue #2](https://github.com/Kabosune/oot-remake-modding/issues/2)). [CHANGELOG.md](CHANGELOG.md) |
 
 ## Writing a mod
 

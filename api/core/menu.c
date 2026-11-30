@@ -118,13 +118,24 @@ int kae_settings_sized(const char *name, KaeItem *items, int count, uint32_t ite
 int kae_menu_open(void) { return menu.open; }
 
 void kp_menu_start(void) {
-    static const char *const about[] = {
-        "KaeGae Core: a shared base for Ocarina of Time mods.",
+    // Core's and the game's versions first, so players can tell which Core they have (bug reports).
+    static char game_line[48];
+    size_t n = 0;
+    for (const char *p = "Game "; *p; p++) game_line[n++] = *p;
+    for (const char *p = kp_build->version; *p && n < 16; p++) game_line[n++] = *p;
+    for (const char *p = ", build "; *p; p++) game_line[n++] = *p;
+    for (int i = 0; i < 8 && kp_build->build_id[i]; i++) game_line[n++] = kp_build->build_id[i];
+    game_line[n] = 0;
+    static const char *about[] = {
+        "KaeGae Core " KP_STR(KAE_API_MAJOR) "." KP_STR(KAE_API_MINOR) "." KP_STR(KAE_CORE_PATCH)
+            ": a shared base for Ocarina of Time mods.",
+        0,   // game_line
         "github.com/Kabosune/oot-remake-modding",
         "",
         "Open and close this menu with Minus and Plus together.",
         "Settings are not saved between runs.",
     };
+    about[1] = game_line;
     for (unsigned i = 0; i < sizeof about / sizeof *about; i++)
         menu.about[menu.nabout++] = about[i];
     saved_line = menu.nabout - 1;

@@ -397,6 +397,14 @@ Core are MIT-licensed like the rest of this repo, so GPL and proprietary mods ca
 | M5 | A hardware test and a second author's mod. Version 1.0 of the spec | It works outside our own setup |
 | M6 | The mod loader: Core loads mods from `sdmc:/kaegae/mods/`, with messages in the Mods menu (see "To do: a mod loader" above). Agreed 12 Nov, not started | Any number of mods, installed by copying one file each |
 
+Smaller to-dos, outside the steps above:
+
+- **Core's version on the About tab** (added 29 Nov; **done in Core 0.9.1**). The Mods menu's
+  About tab starts with "KaeGae Core 0.9.1" (from `KAE_API_MAJOR`, `KAE_API_MINOR` and
+  `KAE_CORE_PATCH`) and "Game 1.1.1, build E0F3CCFA", so players can see in the game which Core
+  and game they have and say so in bug reports, without opening the log. Still open: how many mods
+  are running, which [MODS-MENU.md](MODS-MENU.md) also lists for the About tab.
+
 ## Open questions (each needs an experiment)
 
 1. **Does `rtld` connect one added module's imports to another added module's exports?** It does
