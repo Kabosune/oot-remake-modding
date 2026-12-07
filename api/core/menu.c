@@ -140,7 +140,7 @@ void kp_menu_start(void) {
     bool longshot = kp_is_longshot();
     if (longshot) {
         menu.alt_chord = KAE_LONGSHOT_OPEN_CHORD;
-        about[4] = "Open and close this menu with L + Minus (or Minus + Plus on keyboard).";
+        about[4] = "Open and close this menu with L + Plus (or Minus + Plus on keyboard).";
     }
     for (unsigned i = 0; i < sizeof about / sizeof *about; i++)
         menu.about[menu.nabout++] = about[i];
@@ -155,7 +155,7 @@ void kp_menu_start(void) {
     if (!on)
         kp_log("Mods menu off: it needs the controller, the frame and drawing");
     else if (longshot)
-        kp_log("Mods menu: on Longshot, open and close with L + Minus (Longshot uses Minus + Plus for its own menu)");
+        kp_log("Mods menu: on Longshot, open and close with L + Plus (Longshot uses Minus + Plus for its own menu)");
 }
 
 bool kp_menu_on(void) { return on; }
@@ -240,8 +240,9 @@ void kp_menu_input(KaeInput *seen, KaeInput *real) {
         // then holds it back (the game sees it let go) and lets it through or plays it back
         // later: the game sees two presses, and the pause menu closes and opens again.
         uint64_t fresh = real->buttons & KAE_OPEN_CHORD & ~menu.prev;
-        // Instant +: a new + with no - held (now or at the menu's last step) isn't held back at all.
-        if (INSTANT_PLUS && !((real->buttons | menu.prev) & KAE_MINUS))
+        // Instant +: a new + with no chord partner (-, or alt_chord's other buttons) held isn't held back at all.
+        uint64_t plus_partner = KAE_MINUS | ((menu.alt_chord & KAE_PLUS) ? (menu.alt_chord & ~(uint64_t)KAE_PLUS) : 0);
+        if (INSTANT_PLUS && !((real->buttons | menu.prev) & plus_partner))
             fresh &= ~(uint64_t)KAE_PLUS;
         seen->buttons = (seen->buttons & ~(hide | fresh)) | press;
         injected = old_mods_keys() & ~real->buttons;

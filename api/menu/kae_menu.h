@@ -9,7 +9,7 @@
 #include "kaegae.h"
 
 #define KAE_OPEN_CHORD          (KAE_PLUS | KAE_MINUS)
-#define KAE_LONGSHOT_OPEN_CHORD (KAE_L | KAE_MINUS) /* Longshot reserves Minus + Plus for its own Insert menu */
+#define KAE_LONGSHOT_OPEN_CHORD (KAE_L | KAE_PLUS)  /* Longshot reserves Minus + Plus for its own Insert menu */
 #define KAE_CHORD_WINDOW 4       /* frames a lone + or - is held back, waiting for the other */
 
 typedef struct { uint64_t buttons; int32_t lx, ly, rx, ry; } KaePad;

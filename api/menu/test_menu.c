@@ -171,20 +171,29 @@ int main(int argc, char **argv)
     /* --- the chord closes it too */
     step(KAE_PLUS); step(KAE_PLUS | KAE_MINUS); step(0); CHECK(m.open);
     step(KAE_PLUS | KAE_MINUS); CHECK(!m.open); CHECK(step(KAE_PLUS) == 0); step(0);
-    /* --- Longshot alt_chord (L + Minus): L alone is never delayed; L then Minus, simultaneous, and Minus then L open */
+    /* --- Longshot alt_chord (L + Plus): L alone is never delayed; L then Plus, simultaneous, and Plus then L open */
     m.alt_chord = KAE_LONGSHOT_OPEN_CHORD;
     CHECK(step(KAE_L) == KAE_L); CHECK(step(KAE_L) == KAE_L);
-    CHECK(step(KAE_L | KAE_MINUS) == 0 && m.open);                            /* L held first, then Minus */
+    CHECK(step(KAE_L | KAE_PLUS) == 0 && m.open);                             /* L held first, then Plus; game never sees Plus */
     CHECK(step(KAE_L) == 0); CHECK(step(0) == 0);
-    CHECK(step(KAE_L | KAE_MINUS) == 0 && !m.open);                           /* L + Minus closes it too */
+    CHECK(step(KAE_L | KAE_PLUS) == 0 && !m.open);                            /* L + Plus closes it too */
     CHECK(step(KAE_L) == 0); CHECK(step(0) == 0);
-    CHECK(step(KAE_L | KAE_MINUS) == 0 && m.open);                            /* simultaneous open */
+    CHECK(step(KAE_L | KAE_PLUS) == 0 && m.open);                             /* simultaneous open */
     step(0); step(KAE_B); step(0); CHECK(!m.open);
-    CHECK(step(KAE_MINUS) == 0); CHECK(step(KAE_MINUS | KAE_L) == 0 && m.open); /* Minus then L within window */
+    CHECK(step(KAE_PLUS) == 0); CHECK(step(KAE_PLUS | KAE_L) == 0 && m.open); /* Plus then L within window; game never sees Plus */
     step(0); step(KAE_B); step(0); CHECK(!m.open);
-    for (int i = 0; i < KAE_CHORD_WINDOW + 1; i++) step(KAE_MINUS);
-    CHECK(step(KAE_MINUS | KAE_L) == (KAE_MINUS | KAE_L) && !m.open);         /* Minus held past window + L: no menu */
+    for (int i = 0; i < KAE_CHORD_WINDOW + 1; i++) step(KAE_PLUS);
+    CHECK(step(KAE_PLUS | KAE_L) == (KAE_PLUS | KAE_L) && !m.open);           /* Plus held past window + L: no menu */
     step(0); step(0);
+    /* --- Longshot alt_chord + instant_plus: lone Plus goes to game; L then Plus still opens without leaking Plus */
+    m.instant_plus = 1;
+    CHECK(step(KAE_PLUS) == KAE_PLUS); CHECK(step(KAE_PLUS | KAE_L) == (KAE_PLUS | KAE_L) && !m.open);
+    step(0); step(0);
+    CHECK(step(KAE_L) == KAE_L); CHECK(step(KAE_L | KAE_PLUS) == 0 && m.open);
+    step(0); step(KAE_L | KAE_PLUS); step(0); step(0); CHECK(!m.open);
+    CHECK(step(KAE_L | KAE_PLUS) == 0 && m.open);                             /* simultaneous with instant_plus */
+    step(0); step(KAE_B); step(0); CHECK(!m.open);
+    m.instant_plus = 0;
     m.alt_chord = 0;
 
     printf("%d checks, %d failed\n", checks, failures);

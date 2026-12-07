@@ -11,6 +11,34 @@ one (0.8.1, 0.8.2, ...). 1.0 comes when the basics won't need a redesign (the mo
 event and settings shapes, how mods are loaded, real hardware, the 1.0.0 symbol pack), not when
 every feature is in: after 1.0, new Cores never break older mods.
 
+## Core 0.9.2: Longshot v4.0.0 compatibility (6 December 2026; works in Longshot v4.0.0 on 1.1.1, 6 December; `releases/kaegae-core.zip`)
+
+No new API: mods built for 0.5 to 0.9 run as before (the last number moves). Core and all KaeGae
+mod release zips are rebuilt with `-fno-jump-tables` for Longshot v4.0.0's AOT lifter; Switch 2
+and Fritchii / Eden behaviour is unchanged. Tested live in Longshot v4.0.0 on 1.1.1 (`E0F3CCFA`)
+with Speedometer, First Person and the Mods menu.
+
+- **No jump tables in `subsdk*` modules** (`tools/kaemod.py`): Core and all mods now build with
+  `-fno-jump-tables` so Longshot's AOT lifter handles switch statements without crashing.
+- **Relocated `Camera.View` hook point** (`symbols/`, `registry/`, `api/core/hookpoints.S`): moved
+  from `f_804e48c0+0x7a8` (`0x4C5068` on 1.1.1 / `0x6641C8` on 1.0.0) to `+0x830` (`0x4C50F0` /
+  `0x664250`), staying clear of Longshot's own `camera.view` hook site while keeping the same
+  behaviour on both game versions.
+- **Dynamic PLT stubs for GOT-wrapped imports** (`tools/kaemod.py`, `symbols/`, `registry/`): the
+  8 PLT stubs Core wraps through `main`'s GOT (`GetNpadStyleSet`, 5× `GetNpadStates`,
+  `GetSixAxisSensorStates`, `nvnBootstrapLoader`) are patched at `+8` from `add` to `adds x16` so
+  Longshot's AOT lifter keeps `.got.plt` dispatch dynamic instead of constant-folding past Core's
+  wrappers.
+- **Longshot runtime detection & memory/storage handling** (`api/core/core.h`, `platform.c`,
+  `settings.c`, `keyboard.c`): detects Longshot via `svcGetInfo(RandomEntropy)`, accepts
+  Longshot's alias region in `kp_readable()` (since Longshot's `svcQueryMemory` omits
+  `AllocateAddressRegion` / VAMM ranges), saves settings to cache storage slot 15
+  (`kaegae/settings.txt`) instead of `MountSdCardForDebug`, and skips unimplemented keyboard reads.
+- **`L + Plus` Mods menu chord on Longshot** (`api/core/menu.c`, `api/menu/kae_menu.*`): because
+  Longshot reserves `Minus + Plus` for its own menu, Core opens and closes the Mods menu with
+  **`L + Plus`** on Longshot (with `Plus` suppressed from the game so the pause menu does not
+  toggle) and updates the footer/About hints accordingly.
+
 ## Core 0.9.1: the NSO header fix, versions on the About tab (29 November 2026; works in the game on 1.1.1, 29 November; `releases/kaegae-core.zip`)
 
 No new API: mods built for 0.5 to 0.9 run as before (the last number moves). Tested in Fritchii

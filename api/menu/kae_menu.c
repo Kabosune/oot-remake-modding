@@ -297,17 +297,19 @@ void kae_menu_input(KaeMenu *m, const KaePad *real, KaePad *game)
         }
         if (m->swallow) game->buttons = 0;
     } else {
-        /* instant +: a + that went down with no - held is the game's, straight away and while held */
-        if (m->instant_plus && (press & KAE_PLUS) && !(down & KAE_MINUS)) m->plus_free = 1;
+        /* instant +: a + that went down with no chord partner (-, or alt_chord's other buttons) held
+           is the game's, straight away and while held */
+        uint64_t plus_partner = KAE_MINUS | ((m->alt_chord & KAE_PLUS) ? (m->alt_chord & ~(uint64_t)KAE_PLUS) : 0);
+        if (m->instant_plus && (press & KAE_PLUS) && !(down & plus_partner)) m->plus_free = 1;
         if (!m->instant_plus || !(real->buttons & KAE_PLUS)) m->plus_free = 0;
         uint64_t held_back = KAE_OPEN_CHORD;
         if (m->plus_free) { chord &= ~(uint64_t)KAE_PLUS; held_back &= ~(uint64_t)KAE_PLUS; }
         if (m->replay_frames) { game->buttons |= m->replay; m->replay_frames--; }
         uint64_t alt = m->alt_chord;
         uint64_t alt_guarded = alt & KAE_OPEN_CHORD;
-        int alt_hit = alt && (real->buttons & alt) == alt &&
+        int alt_hit = alt && !(m->plus_free && (alt & KAE_PLUS)) && (real->buttons & alt) == alt &&
                       ((press & (alt_guarded ? alt_guarded : alt)) ||
-                       (m->pending && m->pending_frames <= KAE_CHORD_WINDOW));
+                       ((m->pending & alt_guarded) && m->pending_frames <= KAE_CHORD_WINDOW));
         if (alt_hit || (chord == KAE_OPEN_CHORD && m->pending && m->pending_frames <= KAE_CHORD_WINDOW)) {
             m->open = 1; m->swallow = 1; m->pending = 0; m->depth = 0; m->capture = 0;
             game->buttons = 0;
@@ -581,7 +583,13 @@ static void draw_menu(const KaeMenu *m, Canvas *c)
     }
     if (help) text(c, PX + 52, PY + PH - 112, help, 24, help_rgb);
     text(c, PX + 40, PY + PH - 46, hints, 22, C_DIM);
-    text_right(c, PX + PW - 40, PY + PH - 46, "Minus + Plus  Close", 22, C_DIM);
+    if (m->alt_chord) {
+        kae_binding_text(m->alt_chord, buf, sizeof buf);
+        str_add(buf, sizeof buf, "  Close");
+        text_right(c, PX + PW - 40, PY + PH - 46, buf, 22, C_DIM);
+    } else {
+        text_right(c, PX + PW - 40, PY + PH - 46, "Minus + Plus  Close", 22, C_DIM);
+    }
 }
 
 #ifdef KAE_MENU_ON_CORE

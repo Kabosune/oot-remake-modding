@@ -10,6 +10,7 @@ page, which is where to check what's current.
 | [zortos293/Lichii](https://github.com/zortos293/Lichii) | Switch 2 emulator (Eden / yuzu family) | loads exefs IPS and romfs mods from `load/<title id>/`; has built-in OoT patches |
 | Fritchii | a Lichii build with OoT visual fixes | what this repo's mods are tested on |
 | [NotRexed/Hookshot](https://github.com/NotRexed/Hookshot) | static recompilation to native Windows / Linux | has cheats (free camera, flight, teleport, inventory) whose findings this repo builds on |
+| Longshot (v4.0.0) | native PC static recompilation (successor to Hookshot) | loads exefs `subsdk*` modules and `.ips` patches; KaeGae Core 0.9.2+ and KaeGae mods run on 1.1.1 (`e0f3ccfa`, open Mods menu with `L + +`) |
 | NX2navi (tangerineturtle1) | another native port by static recompilation | [TechPowerUp](https://www.techpowerup.com/354592/zelda-ocarina-of-time-remake-gets-a-native-pc-port-through-static-recompilation) |
 | [cheemu21/kid-with-sword-remake](https://github.com/cheemu21/kid-with-sword-remake) | native iPhone / Mac app (nxnative fork) | |
 | [riyadhHDA/wichforks](https://github.com/riyadhHDA/wichforks) | guide to which emulator fork to use for which game | |

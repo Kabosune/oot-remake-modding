@@ -37,6 +37,7 @@ who patches what, and a small core module that mods call instead of patching the
 | Core 0.8.6: names for the world state (WorldMgr: time of day, weather, wind) | Its names work in Fritchii on 1.1.1 (18 November, in Core 0.9.0) with World Tools 0.1.0; 1.0.0 not tried. Not a release of its own: `releases/kaegae-core.zip` went from 0.8.5 to 0.9.0, which has them. [docs/world.md](../docs/world.md) |
 | Core 0.9.0: the pouch (`kae_on_pouch_equip`, `kae_pouch_unequip`, hook point `Pouch.Equip`) | Works in the game on 1.1.1 (18 November, Fritchii v6.1) with Equip Anything 1.0.1; on 1.0.0 the module tests and the patch check against the real main pass, not tried in the game. [CHANGELOG.md](CHANGELOG.md) |
 | Core 0.9.1: the NSO0 header fix for kaiHEN (Switch 2), Core's and the game's versions on the About tab | Works in the game on 1.1.1 (29 November, Fritchii); 1.0.0 not tried. On Switch 2 only the kaiHEN load tests in `releases/hardware-test/` so far ([issue #2](https://github.com/Kabosune/oot-remake-modding/issues/2)). [CHANGELOG.md](CHANGELOG.md) |
+| Core 0.9.2: Longshot v4.0.0 compatibility (`-fno-jump-tables`, relocated `Camera.View` hook, dynamic PLT stubs, alias-region memory check, cache storage settings, `L + Plus` menu chord) | Works in Longshot v4.0.0 on 1.1.1 (`E0F3CCFA`, 6 December) with Speedometer, First Person and the Mods menu; Switch 2 / Fritchii unchanged. [CHANGELOG.md](CHANGELOG.md) |
 
 ## Writing a mod
 
@@ -152,9 +153,15 @@ The first four need no game files. `--log` on the second prints the log of a ful
 Install `releases/kaegae-core.zip` and any mod built on it (Moon Jump or Speedometer show
 something right away), close and reopen the emulator, start the game. Core's
 log starts with `kaegae: Core 0.8.5 loaded, game 1.1.1, main at ...` (or `game 1.0.0`), then each mod's own lines
-(`kaegae [its.id]: ...`); while the emulator runs, the log is `eden_log.busy.txt`. The Mods menu (- and + together) lists every mod Core found, with the
+(`kaegae [its.id]: ...`); while the emulator runs, the log is `eden_log.busy.txt`. The Mods menu (`-` and `+` together on Switch 2 / Fritchii, or **`L + +`** on Longshot v4.0.0) lists every mod Core found, with the
 reason next to any it switched off. Close the emulator before changing mod folders: it locks a
 mod's exefs files while it runs.
+
+On **Longshot v4.0.0** (1.1.1 `e0f3ccfa`), install each mod by copying only its `exefs/` folder
+into the profile's `mods/<Mod Name>/` folder (**omit** KaeGae's `mod.toml` so Longshot does not
+try to parse it as a Longshot TypeScript manifest), give each extra mod a unique `subsdk2` ...
+`subsdk8` filename, then enable the mods and accept code permissions in Longshot Launcher → Mods.
+Settings are saved in Longshot's cache storage (`kaegae/settings.txt`).
 
 ## The first in-game tests (10 November 2026)
 

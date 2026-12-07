@@ -60,6 +60,10 @@ The cost: Core holds a lone − or + back for 4 controller polls (about 67 ms at
 see whether the other follows. If it doesn't, the press goes to the game, late by that much. A
 tap shorter than the wait is replayed so it isn't lost. No other button is delayed.
 
+On **Longshot v4.0.0** (from Core 0.9.2), Longshot reserves − and + for its own menu, so Core
+opens and closes the Mods menu with **`L + +`** (`L + Plus`) instead (keeping `Plus` from reaching
+the game when pressed with `L`), and saves settings in Longshot cache storage (`kaegae/settings.txt`).
+
 ## What's in it
 
 Three tabs, switched with L / R.
