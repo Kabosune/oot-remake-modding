@@ -68,6 +68,7 @@ static void count_keys(void) {
 }
 
 static uint64_t seen_buttons;       // every button reported since the last frame
+static int32_t seen_lx, seen_ly;    // strongest left-stick deflection reported since the last frame
 static uint64_t hide, press;        // what to take from, and add to, the game's reads this frame
 static bool hide_all;
 
@@ -136,6 +137,11 @@ void kp_menu_start(void) {
         "Settings are not saved between runs.",
     };
     about[1] = game_line;
+    bool longshot = kp_is_longshot();
+    if (longshot) {
+        menu.alt_chord = KAE_LONGSHOT_OPEN_CHORD;
+        about[4] = "Open and close this menu with L + Minus (or Minus + Plus on keyboard).";
+    }
     for (unsigned i = 0; i < sizeof about / sizeof *about; i++)
         menu.about[menu.nabout++] = about[i];
     saved_line = menu.nabout - 1;
@@ -148,6 +154,8 @@ void kp_menu_start(void) {
     on = kp_event_on[KP_EV_INPUT] && kp_event_on[KP_EV_FRAME] && kp_event_on[KP_EV_DRAW];
     if (!on)
         kp_log("Mods menu off: it needs the controller, the frame and drawing");
+    else if (longshot)
+        kp_log("Mods menu: on Longshot, open and close with L + Minus (Longshot uses Minus + Plus for its own menu)");
 }
 
 bool kp_menu_on(void) { return on; }
@@ -163,7 +171,8 @@ void kp_menu_frame(void) {
         loaded = true;
         kp_settings_load(all, all_count);
         if (kp_settings_on())
-            menu.about[saved_line] = "Settings are saved on the SD card: kaegae/settings.txt.";
+            menu.about[saved_line] = kp_is_longshot() ? "Settings are saved in Longshot cache: kaegae/settings.txt."
+                                                      : "Settings are saved on the SD card: kaegae/settings.txt.";
         count_keys();
     }
     menu.keyboard = kp_keyboard_on();
@@ -171,8 +180,9 @@ void kp_menu_frame(void) {
         for (int i = 0; i < 4; i++)
             menu.keys[i] = 0;
     menu.instant_plus = INSTANT_PLUS;
-    KaePad real = { seen_buttons, 0, 0, 0, 0 }, game;
+    KaePad real = { seen_buttons, seen_lx, seen_ly, 0, 0 }, game;
     seen_buttons = 0;
+    seen_lx = seen_ly = 0;
     bool was_open = menu.open;
     kae_menu_input(&menu, &real, &game);
     hide_all = menu.open || was_open;      // the press that closes the menu isn't the game's either
@@ -213,6 +223,14 @@ void kp_menu_input(KaeInput *seen, KaeInput *real) {
     if (!on || !real->connected)
         return;
     seen_buttons |= real->buttons & KAE_BINDING_MASK;
+    int64_t ax = real->lx < 0 ? -(int64_t)real->lx : (int64_t)real->lx;
+    int64_t sx = seen_lx < 0 ? -(int64_t)seen_lx : (int64_t)seen_lx;
+    int64_t ay = real->ly < 0 ? -(int64_t)real->ly : (int64_t)real->ly;
+    int64_t sy = seen_ly < 0 ? -(int64_t)seen_ly : (int64_t)seen_ly;
+    if (ax > sx)
+        seen_lx = real->lx;
+    if (ay > sy)
+        seen_ly = real->ly;
     if (hide_all) {
         seen->buttons = 0;
         seen->lx = seen->ly = seen->rx = seen->ry = 0;

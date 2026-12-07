@@ -8,7 +8,8 @@
 /* The buttons (KAE_A ...) and KaeItem are part of the public API. */
 #include "kaegae.h"
 
-#define KAE_OPEN_CHORD   (KAE_PLUS | KAE_MINUS)
+#define KAE_OPEN_CHORD          (KAE_PLUS | KAE_MINUS)
+#define KAE_LONGSHOT_OPEN_CHORD (KAE_L | KAE_MINUS) /* Longshot reserves Minus + Plus for its own Insert menu */
 #define KAE_CHORD_WINDOW 4       /* frames a lone + or - is held back, waiting for the other */
 
 typedef struct { uint64_t buttons; int32_t lx, ly, rx, ry; } KaePad;
@@ -49,6 +50,9 @@ typedef struct {
     /* Instant + (0.8.3): set by the caller. A + pressed while - isn't held goes to the game at once
        (no chord window); the menu then opens only with - held first, then +. */
     int instant_plus, plus_free;
+    /* Optional second open/close chord (0 = none), used on Longshot where Minus + Plus is stolen by
+       Longshot's own Insert menu. Any button of alt_chord outside KAE_OPEN_CHORD is never delayed. */
+    uint64_t alt_chord;
 } KaeMenu;
 
 void kae_menu_add(KaeMenu *m, KaePage *page);

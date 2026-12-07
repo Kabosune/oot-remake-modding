@@ -65,6 +65,11 @@ void kp_view(void *view, void *camera) {
         !kp_readable((uintptr_t)view + k.target, 12))
         return;
     KaeView v = { .size = sizeof v, .camera = view };
+    static bool saw_view;
+    if (!saw_view) {
+        saw_view = true;
+        kp_log("view: gameplay camera active");
+    }
     float *matrix = &AT(view, k.matrix, float);
     for (int i = 0; i < 12; i++)
         v.matrix[i] = matrix[i];

@@ -29,7 +29,7 @@ bool kp_keyboard_present(void) {
     return _ZN2nn3hid18InitializeKeyboardEv && _ZN2nn3hid16GetKeyboardStateEPNS0_13KeyboardStateE;
 }
 
-bool kp_keyboard_on(void) { return switched_on && kp_keyboard_present(); }
+bool kp_keyboard_on(void) { return switched_on && kp_keyboard_present() && !kp_is_longshot(); }
 
 void kp_keyboard_switch(bool on) {
     if (on != switched_on)

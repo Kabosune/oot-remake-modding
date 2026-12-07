@@ -287,7 +287,7 @@ void kae_menu_input(KaeMenu *m, const KaePad *real, KaePad *game)
         game->buttons = 0; game->lx = game->ly = game->rx = game->ry = 0;
         if (m->capture && m->key_capture) key_capture_step(m, press);
         else if (m->capture) capture_step(m, real->buttons & KAE_BINDING_MASK);
-        else if (chord == KAE_OPEN_CHORD) { m->open = 0; m->swallow = 1; }
+        else if (chord == KAE_OPEN_CHORD || (m->alt_chord && (real->buttons & m->alt_chord) == m->alt_chord)) { m->open = 0; m->swallow = 1; }
         else {
             uint64_t dirs = down & (KAE_UP | KAE_DOWN | KAE_LEFT | KAE_RIGHT);
             if (dirs && dirs == m->repeat_button) {           /* held direction repeats */
@@ -303,7 +303,12 @@ void kae_menu_input(KaeMenu *m, const KaePad *real, KaePad *game)
         uint64_t held_back = KAE_OPEN_CHORD;
         if (m->plus_free) { chord &= ~(uint64_t)KAE_PLUS; held_back &= ~(uint64_t)KAE_PLUS; }
         if (m->replay_frames) { game->buttons |= m->replay; m->replay_frames--; }
-        if (chord == KAE_OPEN_CHORD && m->pending && m->pending_frames <= KAE_CHORD_WINDOW) {
+        uint64_t alt = m->alt_chord;
+        uint64_t alt_guarded = alt & KAE_OPEN_CHORD;
+        int alt_hit = alt && (real->buttons & alt) == alt &&
+                      ((press & (alt_guarded ? alt_guarded : alt)) ||
+                       (m->pending && m->pending_frames <= KAE_CHORD_WINDOW));
+        if (alt_hit || (chord == KAE_OPEN_CHORD && m->pending && m->pending_frames <= KAE_CHORD_WINDOW)) {
             m->open = 1; m->swallow = 1; m->pending = 0; m->depth = 0; m->capture = 0;
             game->buttons = 0;
         } else if (chord) {

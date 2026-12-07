@@ -37,6 +37,11 @@ static int states(int style, npad_state_t *out, int count, const uint32_t *id) {
     int n = real_states[style](out, count, id);
     if (n <= 0 || !out || !id)
         return n;
+    static bool saw_read;
+    if (!saw_read && (out[0].attributes & 1)) {
+        saw_read = true;
+        kp_logf("input: first controller read (npad %u, style %d)", *id, style);
+    }
     KaeInput real = { sizeof real, *id, out[0].buttons, out[0].lx, out[0].ly, out[0].rx, out[0].ry,
                       (uint32_t)style, out[0].attributes & 1 };
     KaeInput seen = real;

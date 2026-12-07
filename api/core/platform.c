@@ -26,14 +26,51 @@ static int query(region_t *out, uintptr_t address) {
     return (int)x0;
 }
 
+static bool get_info(uint64_t id0, uint64_t *out) {
+#if defined(__aarch64__)
+    register uint64_t x0 __asm__("x0");
+    register uint64_t x1 __asm__("x1") = id0;
+    register uint64_t x2 __asm__("x2") = 0;
+    register uint64_t x3 __asm__("x3") = 0;
+    __asm__ volatile("svc #0x29" : "=r"(x0), "+r"(x1) : "r"(x2), "r"(x3) : "x4", "x5", "x6", "x7", "memory");
+    if ((uint32_t)x0 != 0)
+        return false;
+    *out = x1;
+    return true;
+#else
+    (void)id0;
+    (void)out;
+    return false;
+#endif
+}
+
 // The last region asked about is remembered: mods check many addresses in the same region.
 static region_t cached;
 static kp_lock_t lock;
+// Longshot's svcQueryMemory (host/hos_svc.c) reports stack, image, heap and system regions, but
+// omits nn::os::AllocateAddressRegion (e.g. Resource Memory at 0x7fxxxxxxxx) and Switch 2 VAMM
+// (0x3000000000..0x5000000000), returning state=0 for all of them. Both lie inside the alias
+// region [svcGetInfo(2), svcGetInfo(2) + svcGetInfo(3)) = [0x1000000000, 0x8000000000).
+static bool longshot_checked, longshot_has_alias;
+static uintptr_t longshot_alias_lo, longshot_alias_hi;
 
 bool kp_readable(uintptr_t address, size_t size) {
     if (address < 0x10000 || address + size < address)
         return false;
     kp_lock(&lock);
+    if (!longshot_checked) {
+        longshot_checked = true;
+        uint64_t lo = 0, span = 0;
+        if (kp_is_longshot() && get_info(2, &lo) && get_info(3, &span) && lo >= 0x10000 && lo + span > lo) {
+            longshot_alias_lo = (uintptr_t)lo;
+            longshot_alias_hi = (uintptr_t)(lo + span);
+            longshot_has_alias = true;
+        }
+    }
+    if (longshot_has_alias && address >= longshot_alias_lo && address + size <= longshot_alias_hi) {
+        kp_unlock(&lock);
+        return true;
+    }
     if (!(cached.size && address >= cached.base && address + size <= cached.base + cached.size)) {
         if (query(&cached, address) != 0)
             cached.size = 0;
