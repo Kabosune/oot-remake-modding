@@ -48,7 +48,6 @@ extern void nnMain(void);
 typedef uint64_t (*gd_unlock_t)(void *lock);
 
 static bool started;
-static uint32_t frames_run;
 
 /* the menu's combinations are actions (input.h): ACT_MENU (gz: R + C-down) and ACT_BACK */
 #define BACK_BUTTON BTN_B
@@ -344,7 +343,6 @@ static void frame(void)
     started = true;
     first_frame();
   }
-  frames_run++;
   sys_frame();
   input_update();
 

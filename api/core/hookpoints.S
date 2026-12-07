@@ -8,10 +8,11 @@
 //                              whose stub comes back here). Runs for every physics actor every
 //                              frame, on the game's thread; x0 = the actor. Only the arguments
 //                              (x0-x8, q0-q7) and the signed return address in x30 are live.
-//   slot 1  camera view       (0.8) f_804e48c0, right after it has written a view's matrix: the
-//                              instruction First Person 1.x hooked. x19 = camera, x20 = view. Mid-
-//                              function, so every register is live: the stub keeps x16, x17, x29
-//                              and x30 and the module's entry (core/view_entry.S) keeps the rest.
+//   slot 1  camera view       (0.8) f_804e48c0+0x830, after it has written a view's matrix (and
+//                              clear of Longshot's camera.view hook site at +0x7a8). x19 = camera,
+//                              x20 = view. Mid-function, so every register is live: the stub keeps
+//                              x16, x17, x29 and x30 and the module's entry (core/view_entry.S)
+//                              keeps the rest.
 //
 // Each stub has the tag just before it, so the module can tell its own stub from someone else's.
 
@@ -61,8 +62,8 @@ kp_hook_view:
     blr     x16                      // (x19 = camera, x20 = view)
 9:  ldp     x29, x30, [sp, #0x10]
     ldp     x16, x17, [sp], #0x20
-    ldr     x8, [x19, #0x20]         // the replaced instruction
-    b       HOOK_VIEW_RET
+    ldrb    w8, [x22, #0x54]         // the replaced instruction
+    b       KP_HOOK_VIEW_RET
 
     // slot 2  pouch equip       (0.9) PouchEquip's second instruction, after its pacibsp (so lr is
     //                            signed). x0 = PouchMgr, x1 = name, w2 = mode, w3 = flag. The

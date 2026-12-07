@@ -24,6 +24,7 @@ typedef struct { int32_t flags; } fs_write_option_t;
 
 #define WEAK __attribute__((weak))
 WEAK uint32_t _ZN2nn2fs19MountSdCardForDebugEPKc(const char *name);
+WEAK uint32_t _ZN2nn2fs17MountCacheStorageEPKci(const char *name, int index);
 WEAK uint32_t _ZN2nn2fs15CreateDirectoryEPKc(const char *path);
 WEAK uint32_t _ZN2nn2fs10CreateFileEPKcl(const char *path, int64_t size);
 WEAK uint32_t _ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci(fs_file_t *out, const char *path, int mode);
@@ -61,7 +62,9 @@ static bool mount(void) {
     kp_log("settings off: this build doesn't save them");
     return false;
 #endif
-    if (!_ZN2nn2fs19MountSdCardForDebugEPKc || !_ZN2nn2fs15CreateDirectoryEPKc || !_ZN2nn2fs10CreateFileEPKcl ||
+    bool longshot = kp_is_longshot();
+    if ((!longshot && !_ZN2nn2fs19MountSdCardForDebugEPKc) || (longshot && !_ZN2nn2fs17MountCacheStorageEPKci) ||
+        !_ZN2nn2fs15CreateDirectoryEPKc || !_ZN2nn2fs10CreateFileEPKcl ||
         !_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci || !_ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvm ||
         !_ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE || !_ZN2nn2fs11SetFileSizeENS0_10FileHandleEl ||
         !_ZN2nn2fs9CloseFileENS0_10FileHandleE || !_ZN2nn2fs19SetEnabledAutoAbortEb) {
@@ -69,12 +72,13 @@ static bool mount(void) {
         return false;
     }
     begin();
-    uint32_t r = _ZN2nn2fs19MountSdCardForDebugEPKc(MOUNT);
+    uint32_t r = longshot ? _ZN2nn2fs17MountCacheStorageEPKci(MOUNT, 15) : _ZN2nn2fs19MountSdCardForDebugEPKc(MOUNT);
     if (r == 0)
         _ZN2nn2fs15CreateDirectoryEPKc(DIR);   // fails when it's already there, which is fine
     end();
     if (r != 0) {
-        kp_logf("settings off: the SD card couldn't be opened (result 0x%x), so they aren't saved between runs", r);
+        kp_logf("settings off: the %s couldn't be opened (result 0x%x), so they aren't saved between runs",
+                longshot ? "cache storage" : "SD card", r);
         return false;
     }
     return true;

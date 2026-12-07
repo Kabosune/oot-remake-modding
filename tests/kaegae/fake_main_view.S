@@ -1,5 +1,5 @@
 // The part of the fake view update around Core's "Camera.View" hook point: x19 = camera, x20 = view,
-// the site is the real one's instruction (ldr x8, [x19, #0x20]) at the real one's address. Before
+// the site is the real one's instruction (ldrb w8, [x22, #0x54]) at the real one's address. Before
 // the site it fills the registers a C function may change with known values, after it stores them
 // to `out` (x2), so the test can see the hook kept them all.
     .section .text_view, "ax", %progbits
@@ -8,10 +8,11 @@
 view_update:                            // (camera, view, out)
     stp     x19, x20, [sp, #-0x30]!
     stp     x29, x30, [sp, #0x10]
-    str     x21, [sp, #0x20]
+    stp     x21, x22, [sp, #0x20]
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
+    mov     x22, x0
     mov     x0, #0x1000
     mov     x1, #0x1001
     mov     x3, #0x1003
@@ -34,9 +35,9 @@ view_update:                            // (camera, view, out)
     fmov    d31, #31.0
     cmp     x0, x0                      // Z set
     b       1f
-    .org    0x4C5068 - 0x4C4F00
-1:  ldr     x8, [x19, #0x20]            // Core's hook point "Camera.View"
-    cbz     x8, 2f
+    .org    0x168
+1:  ldrb    w8, [x22, #0x54]            // Core's hook point "Camera.View"
+    cbz     w8, 2f
     stp     x0, x1, [x21, #0x00]
     stp     x3, x4, [x21, #0x10]
     stp     x5, x6, [x21, #0x20]
@@ -49,7 +50,7 @@ view_update:                            // (camera, view, out)
     stp     d16, d31, [x21, #0x90]
     cset    x9, eq
     stp     x9, x8, [x21, #0xa0]
-2:  ldr     x21, [sp, #0x20]
+2:  ldp     x21, x22, [sp, #0x20]
     ldp     x29, x30, [sp, #0x10]
     ldp     x19, x20, [sp], #0x30
     ret

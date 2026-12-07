@@ -36,9 +36,16 @@ name   = "KaeGae Core"
 code   = ["0x3C46310..0x3C46400"]          # hook point stubs
 memory = ["0x4E9FB00..0x4E9FC00"]          # one function pointer per hook point
 hooks  = ["0x2C215E4",                     # hook point Actor.MoveUpdate
-          "0x4C5068",                      # hook point Camera.View (0.8)
-          "0xA7ACD4"]                      # hook point Pouch.Equip (0.9)
-shared = ["kabosune.first-person"]         # Camera.View is First Person 1.x's view hook: from Core 0.8, First Person 2 runs on Core instead
+          "0x4C50F0",                      # hook point Camera.View (relocated from 0x4C5068 for Longshot v4 camera.view compat)
+          "0xA7ACD4",                      # hook point Pouch.Equip (0.9)
+          "0x3C427E8",                     # PLT nn::hid::GetNpadStyleSet + 8 (dynamic GOT for Longshot AOT)
+          "0x3C427F8",                     # PLT nn::hid::GetNpadStates(JoyDual) + 8
+          "0x3C42808",                     # PLT nn::hid::GetNpadStates(FullKey) + 8
+          "0x3C42818",                     # PLT nn::hid::GetNpadStates(JoyLeft) + 8
+          "0x3C42828",                     # PLT nn::hid::GetNpadStates(JoyRight) + 8
+          "0x3C42838",                     # PLT nn::hid::GetNpadStates(Handheld) + 8
+          "0x3C428A8",                     # PLT nn::hid::GetSixAxisSensorStates + 8
+          "0x3C42A98"]                     # PLT nvnBootstrapLoader + 8
 
 [[claim]]
 owner  = "kabosune.first-person"

@@ -61,6 +61,27 @@ static inline uint64_t kp_tick(void) {
 }
 #define KP_TICKS_PER_MS 19200
 
+// Longshot (native PC static recomp) answers svcGetInfo(RandomEntropy) with a fixed deterministic
+// pair and stubs sm: IPC (so non-HLE nn::fs calls like MountSdCardForDebug abort inside sdk).
+static inline bool kp_is_longshot(void) {
+#if defined(__aarch64__)
+    uint64_t v[2];
+    for (uint64_t i = 0; i < 2; i++) {
+        register uint64_t x0 __asm__("x0");
+        register uint64_t x1 __asm__("x1") = 11;   // RandomEntropy
+        register uint64_t x2 __asm__("x2") = 0;
+        register uint64_t x3 __asm__("x3") = i;
+        __asm__ volatile("svc #0x29" : "=r"(x0), "+r"(x1) : "r"(x2), "r"(x3) : "x4", "x5", "x6", "x7", "memory");
+        if ((uint32_t)x0 != 0)
+            return false;
+        v[i] = x1;
+    }
+    return v[0] == 0x5A3C9E1F0B7D2468ULL && v[1] == (0x5A3C9E1F0B7D2468ULL ^ 0x9E3779B97F4A7C15ULL);
+#else
+    return false;
+#endif
+}
+
 // ---- the game: one entry per symbol pack (generated, see tools/kaegae_symbols.py) ----
 typedef struct { const char *name; uint32_t offset; } kp_sym_t;
 typedef struct { const char *name; uint32_t site; uint32_t slot; uint32_t menu_lo, menu_hi; } kp_hookpoint_t;   // menu: (0.9) the pause menu's code, for Pouch.Equip; 0..0 if none

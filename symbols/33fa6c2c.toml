@@ -31,12 +31,12 @@ context  = "x0 = actor; runs for every physics actor every frame on the game's t
 port     = "matched (1.1.1 0x2C215E4)"
 
 [hookpoint."Camera.View"]
-site     = 0x6641C8
+site     = 0x664250
 slot     = 1
 stub     = "kp_hook_view"
-replaces = 0xF9401268
+replaces = 0x394152C8
 context  = "x19 = camera, x20 = view; every view (menus too), mid-function: all registers live"
-port     = "matched (1.1.1 0x4C5068)"
+port     = "matched (1.1.1 0x4C50F0)"
 
 [hookpoint."Pouch.Equip"]
 site     = 0xA12F64
@@ -46,6 +46,40 @@ replaces = 0xD10603FF
 menu     = "0x3340000..0x3360000"   # the pause menu's code (its six PouchEquip calls are 0x334653C..0x335A9F8)
 context  = "x0 = PouchMgr, x1 = the item's name (a string whose first word is the char pointer), w2 = mode, w3 = flag; function entry, lr signed; 21 callers (the menu, area loads, events)"
 port     = "matched (1.1.1 0xA7ACD4)"
+
+# ---- PLT stubs kept dynamic for GOT-wrapped imports (add -> adds x16 at stub+8) ----
+
+[plt-dynamic."GetNpadStyleSet"]
+site     = 0x3BE2E98
+replaces = 0x91166210       # add x16, x16, #0x598
+
+[plt-dynamic."GetNpadStates.JoyDual"]
+site     = 0x3BE2EA8
+replaces = 0x91168210       # add x16, x16, #0x5a0
+
+[plt-dynamic."GetNpadStates.FullKey"]
+site     = 0x3BE2EB8
+replaces = 0x9116A210       # add x16, x16, #0x5a8
+
+[plt-dynamic."GetNpadStates.JoyLeft"]
+site     = 0x3BE2EC8
+replaces = 0x9116C210       # add x16, x16, #0x5b0
+
+[plt-dynamic."GetNpadStates.JoyRight"]
+site     = 0x3BE2ED8
+replaces = 0x9116E210       # add x16, x16, #0x5b8
+
+[plt-dynamic."GetNpadStates.Handheld"]
+site     = 0x3BE2EE8
+replaces = 0x91170210       # add x16, x16, #0x5c0
+
+[plt-dynamic."GetSixAxisSensorStates"]
+site     = 0x3BE2F58
+replaces = 0x9117E210       # add x16, x16, #0x5f8
+
+[plt-dynamic."nvnBootstrapLoader"]
+site     = 0x3BE3148
+replaces = 0x911BC210       # add x16, x16, #0x6f0
 
 [function.CctChangePosition]
 offset = 0x6D7730

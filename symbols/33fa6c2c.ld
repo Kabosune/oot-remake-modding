@@ -56,6 +56,7 @@ EVENTMGR_PTR                    = 0x84e443e0; /* EventMgrPtr */
 /* --- hook sites used by KaeGae Core (resume = site + 4) --- */
 HOOK_VIEW        = 0x806841c8;  /* in the camera view function, right after the view matrix is written: ldr x8, [x19, #0x20] */
 HOOK_VIEW_RET    = 0x806841cc;
+KP_HOOK_VIEW_RET = 0x80684254;  /* after KaeGae Core's Camera.View site (0x80684250: ldrb w8, [x22, #0x54]) */
 HOOK_MOVE        = 0x82bed710;  /* the movement update's first instruction: pacibsp; x0 = actor */
 HOOK_MOVE_RET    = 0x82bed714;
 MOVE_SECOND_RET  = 0x82bed718;  /* after the movement update's second instruction (str d10, [sp, #-0x80]!) */

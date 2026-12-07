@@ -124,6 +124,8 @@ def fake_pouch(pack):
 def write_fake_pouch(p, pack):
     for offset, words in fake_pouch(pack).items():
         p.write(MAIN_BASE + offset, struct.pack(f"<{len(words)}I", *words))
+    for entry in pack.get("plt-dynamic", {}).values():
+        p.write(MAIN_BASE + entry["site"], struct.pack("<I", entry["replaces"]))
 
 
 def apply_ips(p, ips, build=kaemod.HOOK_BUILD_ID):
@@ -1060,7 +1062,7 @@ def suite():
                               (CCT, MAIN_BASE + PACK["vtable"]["Cct"]["offset"]), (CCT + 0x20, BODY),
                               (BODY, MAIN_BASE + PACK["vtable"]["CctBody"]["offset"]),
                               (COMPONENTS + 0x260, BODY + 0x400),                         # his model
-                              (VIEW, MAIN_BASE + PACK["vtable"]["View"]["offset"]), (CAMERA + 0x20, 1),
+                              (VIEW, MAIN_BASE + PACK["vtable"]["View"]["offset"]), (CAMERA + 0x54, 1),
                               (MAIN_BASE + PACK["global"]["CameraManagerSlot"]["offset"], CELL), (CELL, MGR),
                               (MGR + 0x20, 1), (MGR + 0x28, CAMERAS), (CAMERAS, CAM0), (CAM0 + 0x78, VIEW)):
                 g.p.write(at, struct.pack("<Q", value))

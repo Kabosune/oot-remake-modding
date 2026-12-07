@@ -19,6 +19,7 @@ The zip holds one mod folder for an emulator's load folder: the modules, Core's 
 import argparse
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -60,6 +61,7 @@ CORE_IMPORTS = {
     "_ZN2nn3hid13GetNpadStatesEPNS0_17NpadJoyRightStateEiRKj": "sdk (weak)",
     # settings saved between runs (core/settings.c); names read from the game's sdk module
     "_ZN2nn2fs19MountSdCardForDebugEPKc": "sdk (weak)",
+    "_ZN2nn2fs17MountCacheStorageEPKci": "sdk (weak)",
     "_ZN2nn2fs15CreateDirectoryEPKc": "sdk (weak)",
     "_ZN2nn2fs10CreateFileEPKcl": "sdk (weak)",
     "_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci": "sdk (weak)",
@@ -74,6 +76,7 @@ CORE_IMPORTS = {
 }
 CFLAGS = ["--target=aarch64-none-elf", "-O2", "-fPIC", "-ffreestanding", "-fno-builtin", "-fno-plt", "-fvisibility=hidden",
           "-fno-stack-protector", "-fno-asynchronous-unwind-tables", "-fno-unwind-tables", "-mno-outline-atomics",
+          "-fno-jump-tables",
           "-Wall", "-Wextra", "-Werror", "-std=c11", f"-I{INCLUDE}"]
 
 # Core's patch to main: the hook point stubs (core/hookpoints.S), one IPS per game build. Each
@@ -254,6 +257,13 @@ def hook_patch(verify_main=None, build=HOOK_BUILD_ID):
     pack, ld, regions, sites = hook_builds()[build]
     cave = (regions[0][0], regions[0][1])
     records, used, _ = nxpatch.build_regions([CORE / "hookpoints.S"], ld, regions, sites, {}, cave=cave)
+    # Keep PLT stubs for Core's GOT-wrapped imports dynamic in AOT recompilers (e.g. Longshot v4):
+    # changing `add x16, x16, #lo12` -> `adds x16, x16, #lo12` preserves x16/x17/lazy-binding on
+    # Switch 2 and emulators while preventing static PLT constant-folding past main's .got.plt.
+    for name, entry in pack.get("plt-dynamic", {}).items():
+        orig = entry["replaces"]
+        assert (orig & 0xFFC003FF) == 0x91000210, f"{pack['path'].name}: plt-dynamic.{name}: expected add x16, x16, #imm"
+        records.append((entry["site"], struct.pack("<I", orig | 0x20000000), struct.pack("<I", orig)))
     if verify_main:
         nxpatch.verify(records, verify_main)
     return nxpatch.ips32(records), records

@@ -66,8 +66,9 @@ PLT_GETSIXAXIS       = 0x83c628a0; /* nn::hid::GetSixAxisSensorStates(SixAxisSen
 GAME_MOUSE_READ_RET  = 0x83b487b0; /* where the game's one GetMouseStates call returns (in f_83b48780) */
 
 /* --- hook sites used by mods in this repo (resume = site + 4) --- */
-HOOK_VIEW        = 0x804e5068;  /* in f_804e48c0, right after the view matrix is written: ldr x8, [x19, #0x20] */
+HOOK_VIEW        = 0x804e5068;  /* in f_804e48c0, right after the view matrix is written: ldr x8, [x19, #0x20] (First Person 1.x) */
 HOOK_VIEW_RET    = 0x804e506c;
+KP_HOOK_VIEW_RET = 0x804e50f4;  /* after KaeGae Core's Camera.View site (0x804e50f0: ldrb w8, [x22, #0x54]) */
 HOOK_ACTOR       = 0x82c41720;  /* in f_82c415e0 (movement update), x19 = actor: add x23, x19, #0x328 */
 HOOK_ACTOR_RET   = 0x82c41724;
 HOOK_VIEW2       = 0x804e506c;  /* in f_804e48c0, the instruction after HOOK_VIEW: cbz x8, 0x804e5b78 */

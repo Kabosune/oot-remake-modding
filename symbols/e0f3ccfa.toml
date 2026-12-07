@@ -30,10 +30,10 @@ replaces = 0xFC180FEA       # str d10, [sp, #-0x80]!
 context = "x0 = actor; runs for every physics actor every frame on the game's thread"
 
 [hookpoint."Camera.View"]
-site    = 0x4C5068          # f_804e48c0, right after a view's matrix is written (ldr x8, [x19, #0x20])
+site    = 0x4C50F0          # f_804e48c0+0x830, after a view's matrix is written (ldrb w8, [x22, #0x54]); clear of Longshot's camera.view at +0x7a8
 slot    = 1
 stub    = "kp_hook_view"
-replaces = 0xF9401268       # ldr x8, [x19, #0x20]
+replaces = 0x394152C8       # ldrb w8, [x22, #0x54]
 context = "x19 = camera, x20 = view; every view (menus too), mid-function: all registers live"
 
 [hookpoint."Pouch.Equip"]
@@ -43,6 +43,40 @@ stub    = "kp_hook_equip"
 replaces = 0xD10603FF       # sub sp, sp, #0x180
 menu    = "0x33A0000..0x33C0000"   # the pause menu's code: a call returning in here is the player's pick
 context = "x0 = PouchMgr, x1 = the item's name (a string whose first word is the char pointer), w2 = mode, w3 = flag; function entry, lr signed; 21 callers (the menu, area loads, events)"
+
+# ---- PLT stubs kept dynamic for GOT-wrapped imports (add -> adds x16 at stub+8) ----
+
+[plt-dynamic."GetNpadStyleSet"]
+site     = 0x3C427E8
+replaces = 0x9116E210       # add x16, x16, #0x5b8
+
+[plt-dynamic."GetNpadStates.JoyDual"]
+site     = 0x3C427F8
+replaces = 0x91170210       # add x16, x16, #0x5c0
+
+[plt-dynamic."GetNpadStates.FullKey"]
+site     = 0x3C42808
+replaces = 0x91172210       # add x16, x16, #0x5c8
+
+[plt-dynamic."GetNpadStates.JoyLeft"]
+site     = 0x3C42818
+replaces = 0x91174210       # add x16, x16, #0x5d0
+
+[plt-dynamic."GetNpadStates.JoyRight"]
+site     = 0x3C42828
+replaces = 0x91176210       # add x16, x16, #0x5d8
+
+[plt-dynamic."GetNpadStates.Handheld"]
+site     = 0x3C42838
+replaces = 0x91178210       # add x16, x16, #0x5e0
+
+[plt-dynamic."GetSixAxisSensorStates"]
+site     = 0x3C428A8
+replaces = 0x91186210       # add x16, x16, #0x618
+
+[plt-dynamic."nvnBootstrapLoader"]
+site     = 0x3C42A98
+replaces = 0x911C4210       # add x16, x16, #0x710
 
 # ---- functions ----
 

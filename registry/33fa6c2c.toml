@@ -28,8 +28,16 @@ name   = "KaeGae Core"
 code   = ["0x3BE6900..0x3BE6A00"]          # hook point stubs
 memory = ["0x4E2FB00..0x4E2FC00"]          # one function pointer per hook point
 hooks  = ["0x2BCD714",                     # hook point Actor.MoveUpdate
-          "0x6641C8",                      # hook point Camera.View
-          "0xA12F64"]                      # hook point Pouch.Equip (0.9)
+          "0x664250",                      # hook point Camera.View
+          "0xA12F64",                      # hook point Pouch.Equip (0.9)
+          "0x3BE2E98",                     # PLT nn::hid::GetNpadStyleSet + 8 (dynamic GOT for Longshot AOT)
+          "0x3BE2EA8",                     # PLT nn::hid::GetNpadStates(JoyDual) + 8
+          "0x3BE2EB8",                     # PLT nn::hid::GetNpadStates(FullKey) + 8
+          "0x3BE2EC8",                     # PLT nn::hid::GetNpadStates(JoyLeft) + 8
+          "0x3BE2ED8",                     # PLT nn::hid::GetNpadStates(JoyRight) + 8
+          "0x3BE2EE8",                     # PLT nn::hid::GetNpadStates(Handheld) + 8
+          "0x3BE2F58",                     # PLT nn::hid::GetSixAxisSensorStates + 8
+          "0x3BE3148"]                     # PLT nvnBootstrapLoader + 8
 
 # ---- claims read from mods that don't follow the standard ----
 

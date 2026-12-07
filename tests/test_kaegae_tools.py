@@ -283,7 +283,7 @@ def test_install(work):
         code, text = run("install", one, "--load-dir", load)
     finally:
         os.chmod(locked, 0o700)
-    if os.geteuid() != 0:                     # root ignores the permission, so the lock can't be shown
+    if hasattr(os, "geteuid") and os.geteuid() != 0:   # root (and Windows chmod) ignores the permission, so the lock can't be shown
         ok(code == 2 and "Nothing in the load folder was changed" in text, f"a locked folder stops the install: {text}")
     ok(not any(p.name.startswith(".") for p in (load / TITLE).iterdir()), "no temporary folder is ever left in the game's folder")
     ok((load / TITLE / "One" / "exefs" / "subsdk2").read_bytes() == b"One", "and the installed mod is untouched")
