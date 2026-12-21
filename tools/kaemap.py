@@ -88,7 +88,7 @@ def load_map(path):
     tile = float(m.get("tile", 4.0))
     if tile <= 0:
         raise MapError("tile must be above 0")
-    if m.get("lighting", "mixed") not in ("mixed", "field"):
+    if m.get("lighting", "field") not in ("mixed", "field"):
         raise MapError('lighting is "mixed" or "field"')
     boxes = []
     for kind in ("box", "stairs"):
@@ -115,7 +115,7 @@ def load_map(path):
                     boxes.append({"lo": a2, "hi": b2, "visible": e.get("visible", True), "solid": e.get("solid", True)})
     if not any(b["solid"] for b in boxes):
         raise MapError("the map has no solid boxes")
-    return {"scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "mixed"), "boxes": boxes}
+    return {"scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "field"), "boxes": boxes}
 
 
 def tiles(m):

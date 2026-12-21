@@ -170,11 +170,12 @@ kaemap.build(arena, game, again)
 assert all(p.read_bytes() == (again / p.relative_to(mod)).read_bytes() for p in mod.rglob("*") if p.is_file()), "same map, same mod"
 
 
-lit = tmp / "lit"
-kaemap.build({**arena, "lighting": "field"}, game, lit)
-assert kaemap.verify(lit, game) == []
-settings = byml.loads((lit / "romfs" / new(bt.DEKU_BANC)).read_bytes())
-assert settings["EnvSetName"] == "Field" and settings["RenderingMode"] == 7 and "Other" not in settings
+field = byml.loads((r / new(bt.DEKU_BANC)).read_bytes())
+assert field["EnvSetName"] == "Field" and field["RenderingMode"] == 7 and "Other" not in field
+mixed = tmp / "mixed"
+kaemap.build({**arena, "lighting": "mixed"}, game, mixed)
+assert kaemap.verify(mixed, game) == []
+assert "EnvSetName" not in byml.loads((mixed / "romfs" / new(bt.DEKU_BANC)).read_bytes())
 
 
 def broken(rel, change, expect):

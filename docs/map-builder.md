@@ -5,22 +5,23 @@ Deku Tree door, with the real Deku Tree left alone. It follows the recipe that w
 ([custom-maps.md](custom-maps.md#making-a-new-scene-works-test-s22-17-nov-2026)) and uses the same code
 (`mods/custom-map-tests/build_tests.py`). Game version 1.1.1 only, romfs files only, no Core needed.
 
-**Status (21 Dec 2026): the first build of `maps/arena.toml` works** in Fritchii v6.5 on 1.1.1: it loaded with control and
-HUD 4 of 4 times (once after boot, three times after reloading the save in the same session) at about 60 FPS, and the
-blocks, floor heights, stairs and walls match the collision.
+**Status (21 Dec 2026): `maps/arena.toml` works** in Fritchii v6.5 on 1.1.1. Not tried on a real Switch 2, Longshot or 1.0.0.
 
-Seen in that run, still open:
+| Tried in the game | Result |
+|---|---|
+| Loading (first build) | 4 of 4 proper: once after boot, three times after reloading the save in the same session |
+| Collision | Floor, stairs, stage and ledges at their heights; walls and a pillar stop Link where he was walked into them |
+| Gaps between blocks | Sky showed through at first. None seen since the filler blocks went in |
+| The way out | Works, three times, with `lighting = "mixed"`: Kokiri Forest with HUD and control, and back in through the door. Not tried with `"field"` |
+| `lighting = "field"` | Loads, also after a save reload. Real shadows and clouds, and softer daylight than `"mixed"` |
+| Frame rate | About 60 FPS with 205 blocks; 47 to 60 with 548 |
 
-- Sky shows through thin gaps between the blocks. A second block inside each box closed the ones between tiles but not a
-  corner, and stuck out in places. The builder now uses smaller ones, deeper inside, that reach into the box next door:
-  not tried in the game yet.
-- There was no way out. The Deku Tree's exit door has no trigger of its own: an `Area` actor (its `Scale` is the half-size,
-  measured at Kokiri's door) is joined to it by an entry in `AiGroups`, and the builder dropped both. It now keeps them:
-  not tried in the game yet.
-- The stone and sky are much too bright in daylight, and the far end is very dark at night (time passes in the arena).
-  Being tried: `lighting = "field"` (below).
+Known flaws:
+
+- The sunlit floor is still very bright at noon.
 - The minimap still shows the Deku Tree's first floor.
-- Once the camera went into the stage after Link dropped off it; not reproduced.
+- Holding the stick while leaving can walk Link straight back in (the normal Deku Tree wasn't compared).
+- Close to a ledge or the stage the camera can go into a block (seen twice).
 
 ```
 python3 tools/kaemap.py check   maps/arena.toml
@@ -44,14 +45,14 @@ All numbers are metres. `(0, 0, 0)` is the ground under Link where he arrives, `
 | `scene` | The scene's internal name (letters, digits, `_`), e.g. `KaeGae_Arena` |
 | `name` | The mod folder's name |
 | `tile` | Visible blocks are cut into pieces of at most this size (default 4), so the stone texture isn't stretched far |
-| `lighting` | `"mixed"` (default): Hyrule Field's sky and sun with the Deku Tree's other light settings. `"field"`: Hyrule Field's `RenderingMode`, `EnvSetName`, effects and shadows too (an experiment) |
+| `lighting` | `"field"` (default): Hyrule Field's sky, sun, effects and shadows. `"mixed"`: its sky and sun, with the Deku Tree's other light settings (harsher, no shadows) |
 | `[[box]]` | `from` and `to`: two opposite corners, the lower numbers in `from` |
 | `[[stairs]]` | The same, plus `steps` and `up` (`"+x"`, `"-x"`, `"+z"`, `"-z"`: the way they climb) |
 | `mirror` | On either: `"x"`, `"z"` or `"xz"` adds the mirrored copies |
 | `visible`, `solid` | On either: `visible = false` is an invisible wall, `solid = false` is only for looks |
 
 The way out is always in the same place: behind Link, about 3 to 9 m from where he arrives (x -3 to 3, z 3 to 9 on the map).
-Walking in there should take him back to Kokiri Forest. Leave level floor (y 0) there, up to z 9.5; the arena has a doorway
+Walking in there takes him back to Kokiri Forest. Leave level floor (y 0) there, up to z 9.5; the arena has a doorway
 and a passage.
 
 Every block is the game's 1 m stone block (`Land_SacredForest_Prop_A_06`), scaled. Enemies, chests and other textures aren't
