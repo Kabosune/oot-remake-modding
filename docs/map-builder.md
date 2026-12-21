@@ -5,8 +5,8 @@ Deku Tree door, with the real Deku Tree left alone. It follows the recipe that w
 ([custom-maps.md](custom-maps.md#making-a-new-scene-works-test-s22-17-nov-2026)) and uses the same code
 (`mods/custom-map-tests/build_tests.py`). Game version 1.1.1 only, romfs files only, no Core needed.
 
-**Status (21 Dec 2026): not run in the game yet.** The builder and its checks pass on made-up game files
-(`tests/test_kaemap.py`).
+**Status (21 Dec 2026): not run in the game yet.** The arena builds from the real 1.1.1 files on Windows and `verify` finds
+no problems in it; `tests/test_kaemap.py` checks the builder on made-up files.
 
 ```
 python3 tools/kaemap.py check   maps/arena.toml

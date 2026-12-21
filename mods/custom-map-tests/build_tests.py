@@ -1732,7 +1732,7 @@ def new_scene(game, files, scene, keep_foliage=False, door_event="keep", dungeon
     bp["Banc"]["Main"] = f"Work/Banc/Scene/{scene}/{scene}.bcett.json"
     for rel in (DEKU_S, DEKU_D):                  # S5: each placement file names its scene by the same path (all 160
         files[rel.replace(DEKU, scene)][0]["FilePath"] = bp["Banc"]["Main"]   # of the game's match; S3 kept the old one)
-    probes = sorted(str(p.relative_to(game.r)) for p in (game.r / "Bake/Probe/Scene" / DEKU).iterdir())
+    probes = sorted(p.relative_to(game.r).as_posix() for p in (game.r / "Bake/Probe/Scene" / DEKU).iterdir())
     for rel in DEKU_SCENE_FILES + probes:
         raw = game.raw(rel) if rel.endswith(".zs") else (game.r / rel).read_bytes()
         did = byml.frame_dict_id(game.r / rel) if rel.endswith(".zs") else 0
