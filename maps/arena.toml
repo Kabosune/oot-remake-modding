@@ -1,0 +1,57 @@
+# A small walled arena. Metres; (0, 0, 0) is the ground under Link where he arrives, -z is ahead of him, y is up.
+# Format: docs/map-builder.md
+scene = "KaeGae_Arena"
+name = "Arena"
+
+[[box]]                         # the floor
+from = [-16, -1, -36]
+to = [16, 0, 4]
+
+[[box]]                         # side walls
+from = [16, -1, -37]
+to = [17, 5, 5]
+mirror = "x"
+
+[[box]]                         # far wall
+from = [-16, -1, -37]
+to = [16, 5, -36]
+
+[[box]]                         # wall behind Link
+from = [-16, -1, 4]
+to = [16, 5, 5]
+
+[[box]]                         # stage at the far end
+from = [-8, 0, -36]
+to = [8, 1.5, -28]
+
+[[stairs]]
+from = [-3, 0, -28]
+to = [3, 1.25, -25.5]
+steps = 5
+up = "-z"
+
+[[box]]                         # ledges along both sides
+from = [13, 0, -24]
+to = [16, 2.5, -8]
+mirror = "x"
+
+[[stairs]]
+from = [13, 0, -8]
+to = [16, 2.25, -3.5]
+steps = 9
+up = "-z"
+mirror = "x"
+
+[[box]]                         # four pillars
+from = [6, 0, -11]
+to = [7.5, 4, -9.5]
+mirror = "x"
+
+[[box]]
+from = [6, 0, -21]
+to = [7.5, 4, -19.5]
+mirror = "x"
+
+[[box]]                         # low block in the middle
+from = [-1, 0, -16]
+to = [1, 0.5, -14]

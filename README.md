@@ -87,6 +87,7 @@ say what's wrong with it.
 - [romfs](docs/romfs.md): what's in the game's 26 GB of data, its compression, how to look inside, and the resource size table.
 - [Scenes, scene changes and spawn points](docs/warps.md): how doors / exits name their destination, and all 465 spawn points with coordinates.
 - [Custom maps](docs/custom-maps.md): every file a scene is made of (Inside the Deku Tree as the example), format versions, and the ways in.
+- [Map builder](docs/map-builder.md): make a map of your own from a small text file, and what is checked before you start the game.
 - [Field enemy spawning](docs/enemy-spawning.md): Stalchildren, Leevers and Guay come from ten loose data files (counts, intervals, strong versions).
 - [Event flows](docs/event-flow.md): the 914 cutscene and dialogue scripts (BFEVFL), what actions and flag checks they use, and a table of all 2,423 story flags.
 - [Tuning data](docs/tuning.md): Link's movement, damage, healing, Epona, songs and the scene / item tables as data files; the script node catalogue; leftover debug modes; how enum hashes work.
@@ -118,12 +119,14 @@ tools/evflags.py           list the story flags the event scripts set and check 
 tools/msbtmod.py           read and change dialogue / menu text (MSBT in the Mals packs) and write a .zs
 tools/asbtool.py           read and check animation graphs (AS/*.root.asb)
 tools/rstb_set.py          raise entries in the resource size table for romfs mods whose files grew
+tools/kaemap.py            build a custom map from a text file (maps/), check it, draw a preview
 tools/gen_commands.py      regenerate the script-command table from a flat main
 tools/ghidra_label_commands.py  name those functions in Ghidra
 api/                       KaeGae, the proposed modding standard: the design, Core (api/core), its API (api/include)
 tools/kaemod.py            build KaeGae Core and core mods into exefs modules
 tools/kaegae_symbols.py   symbol packs (symbols/<build>.toml) -> the table compiled into Core
 tools/mknso.py             pack a linked module into an NSO
+maps/                      map files for tools/kaemap.py
 mods/<mod>/                source (.S, .c), build.py, README
 tests/                     Unicorn tests that run the hooks on a patched main with fake game objects;
                            KaeGae's tests (test_kaegae_unit.py, test_kaegae_modules.py, test_kaegae_symbols.py) need no game files
