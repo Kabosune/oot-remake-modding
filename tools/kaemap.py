@@ -35,6 +35,7 @@ NEAR = 80.0
 MAX_BLOCKS = 12000      # 12,749 blocks reloaded fine three times (S32), 25,471 didn't (S28)
 STEP = 0.3              # a step Link walks up (0.25 m stairs: B23)
 HEADROOM = 1.8
+CORE = 0.05             # how far the gap-closing block inside a box stays behind its faces
 ENTRANCE = {"DestinationAnchor", "MapIconEntranceAnchor", "FieldAndDungeonEntranceEventRequestActor"}   # S19, S22
 KEYS = {"box": {"from", "to", "mirror", "visible", "solid"},
         "stairs": {"from", "to", "mirror", "visible", "solid", "steps", "up"}}
@@ -123,6 +124,28 @@ def tiles(m):
     return out
 
 
+def cores(m):
+    """One more block inside each visible box, to close the thin gaps between its tiles (seen in the game, 21 Dec: the
+    stone block's edges are bevelled). A side fully covered by another box reaches a little into it, which closes the
+    joints between boxes too; every other side stays a little behind the tiles."""
+    vis = [(np.array(b["lo"]), np.array(b["hi"])) for b in m["boxes"] if b["visible"]]
+    out = []
+    for lo, hi in vis:
+        if (hi - lo).min() < 4 * CORE:
+            continue
+        a, b = lo + CORE, hi - CORE
+        for axis in range(3):
+            side = [i for i in range(3) if i != axis]
+            for lo2, hi2 in vis:
+                if (lo2[side] <= lo[side] + 1e-6).all() and (hi2[side] >= hi[side] - 1e-6).all():
+                    if abs(hi2[axis] - lo[axis]) < 1e-6:
+                        a[axis] = lo[axis] - CORE
+                    if abs(lo2[axis] - hi[axis]) < 1e-6:
+                        b[axis] = hi[axis] + CORE
+        out.append((tuple(a), tuple(b)))
+    return out
+
+
 def host_parts(boxes):
     """Split [(lo, hi)] into groups one collision host can carry."""
     lo, hi = np.min([b[0] for b in boxes], 0), np.max([b[1] for b in boxes], 0)
@@ -169,7 +192,7 @@ def check_map(m):
     """-> (errors, warnings, facts), all lists of text."""
     errors, warnings = [], []
     solid = [(b["lo"], b["hi"]) for b in m["boxes"] if b["solid"]]
-    blocks = tiles(m)
+    blocks = tiles(m) + cores(m)
     parts = host_parts(solid)
     under = [hi for lo, hi in solid if lo[0] < 0 < hi[0] and lo[2] < 0 < hi[2]]
     if not any(-1.0 <= hi[1] <= 0.01 for hi in under):
@@ -223,7 +246,7 @@ def build(m, game, out):
         entries.update(e)
         names.append(name)
     files.update(bt.host_rows(game, names, bt.FLAG_HEAP + 2 * 1024 * 1024))
-    blocks = tiles(m)
+    blocks = tiles(m) + cores(m)
     dy["Actors"] += [bt.cube_actor(lo, hi, bt.SPAWN) for lo, hi in blocks]
     banc = game.byml(bt.DEKU_BANC)
     for k, v in bt.S6_BANC.items():

@@ -12,6 +12,7 @@ import tempfile
 import zlib
 from pathlib import Path
 
+import numpy as np
 import zstandard
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,6 +66,11 @@ assert flat == (100.0, 140.0), flat
 stair = "[[stairs]]\nfrom = [-1, 0, -5]\nto = [1, 1, -3]\nsteps = 4\nup = '-z'\n"
 up = kaemap.walkable([(b["lo"], b["hi"]) for b in layout(FLOOR + ledge + stair)["boxes"]])
 assert up[0] == up[1], up
+# the gap-closing blocks: into a box that covers the whole side, behind the tiles everywhere else
+wall = box([5, -1, -5], [6, 3, 5])
+floor_core, wall_core = kaemap.cores(layout(FLOOR + wall))
+assert np.allclose(floor_core, ((-4.95, -0.95, -4.95), (5.05, -0.05, 4.95)))
+assert np.allclose(wall_core, ((5.05, -0.95, -4.95), (5.95, 2.95, 4.95)))
 # collision is split into hosts the game accepts
 many = [((x, 0, z), (x + 1, 1, z + 1)) for x in range(60) for z in range(60)]
 parts = kaemap.host_parts(many)
