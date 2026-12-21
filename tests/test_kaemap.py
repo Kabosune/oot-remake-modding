@@ -62,15 +62,18 @@ assert [(s["lo"][2], s["hi"][1]) for s in steps] == [(-1, 0.25), (-2, 0.5), (-3,
 # walking: 1 m up is a wall, stairs lead onto it
 ledge = box([-5, 0, -9], [5, 1, -5])
 flat = kaemap.walkable([(b["lo"], b["hi"]) for b in layout(FLOOR + ledge)["boxes"]])
-assert flat == (100.0, 140.0), flat
+assert flat[:2] == (100.0, 140.0) and not flat[2], flat
 stair = "[[stairs]]\nfrom = [-1, 0, -5]\nto = [1, 1, -3]\nsteps = 4\nup = '-z'\n"
 up = kaemap.walkable([(b["lo"], b["hi"]) for b in layout(FLOOR + ledge + stair)["boxes"]])
 assert up[0] == up[1], up
-# the gap-closing blocks: into a box that covers the whole side, behind the tiles everywhere else
+# the gap-closing blocks: behind the box's faces, but into the box next door
 wall = box([5, -1, -5], [6, 3, 5])
-floor_core, wall_core = kaemap.cores(layout(FLOOR + wall))
-assert np.allclose(floor_core, ((-4.95, -0.95, -4.95), (5.05, -0.05, 4.95)))
-assert np.allclose(wall_core, ((5.05, -0.95, -4.95), (5.95, 2.95, 4.95)))
+near = lambda got, want: np.allclose(sorted(got), sorted(want))  # noqa: E731
+slab, post = [kaemap.fillers(layout("tile = 20\n" + FLOOR + w)) for w in ("", wall)]
+assert near(slab, [((-4.9, -0.9, -4.9), (4.9, -0.1, 4.9))]), slab
+assert near(post, [((-4.9, -0.9, -4.9), (5.3, -0.1, 4.9)), ((5.1, -0.9, -4.9), (5.9, 2.9, 4.9))]), post
+# and cut between the tiles' joints: tiles meet at x 0, fillers at -2.5 and 2.5
+assert sorted({round(lo[0], 6) for lo, _ in kaemap.fillers(layout("tile = 5\n" + FLOOR))}) == [-4.9, -2.5, 2.5]
 # collision is split into hosts the game accepts
 many = [((x, 0, z), (x + 1, 1, z + 1)) for x in range(60) for z in range(60)]
 parts = kaemap.host_parts(many)
@@ -103,13 +106,17 @@ def actor(gyaml, n, **dynamic):
 DOOR = "FieldAndDungeonEntranceEventRequestActor"
 BANC = f"Work/Banc/Scene/{bt.DEKU}/{bt.DEKU}.bcett.json"
 put("Pack/ZsDic.pack.zs", zsmod.sarc_pack({f"{i}.zsdic": d for i, d in raw_dicts.items()}), 0)
-groups = {k: [1] for k in ("AiGroups", "FarDeleteGroups", "SimultaneousGroups", "PlgGdTable")}
+pair = [{"Id": byml.U64(5), "Path": "Door"}, {"Id": byml.U64(6), "Path": "Area"}]
+other = [{"Id": byml.U64(2), "Path": "Enemy"}, {"Id": byml.U64(7), "Path": "Area"}]
+groups = {k: [{"Hash": byml.U64(900), "References": other}, {"Hash": byml.U64(901), "References": pair}]
+          for k in ("AiGroups", "FarDeleteGroups", "SimultaneousGroups")} | {"PlgGdTable": [1]}
 put(bt.DEKU_S, {"FilePath": BANC, "PhiveHeader": {"PlacementGroups": [1]}, **groups, "Actors": [
-    actor(g, i + 1) for i, g in enumerate(["StartPos", "Enemy_X", "DestinationAnchor", "MapIconEntranceAnchor", DOOR])]}, 3)
+    actor(g, i + 1) for i, g in enumerate(["StartPos", "Enemy_X", "DestinationAnchor", "MapIconEntranceAnchor", DOOR, "Area", "Area"])]}, 3)
 put(bt.DEKU_D, {"FilePath": BANC, "Actors": [actor("Land_X", 99)]}, 3)
 put(bt.KOKIRI, {"FilePath": "x", "Actors": [actor(DOOR, 5, NextBancParamNameChild="Other", NextBancParamNameAdult="Other"),
                                             actor(DOOR, 6, NextBancParamNameChild=bt.DEKU, NextBancParamNameAdult=bt.DEKU)]}, 3)
 put(bt.DEKU_BANC, {"Banc": {"Main": BANC}, "FoliageScene": "x", "IsEnableBakeLight": True, "WorldMgrName": "x"})
+put(kaemap.FIELD_BANC, {"RenderingMode": byml.U32(7), "EnvSetName": "Field", "SceneShadowSetting": {"A": True}, "Other": 1})
 put(bt.DEKU_AABB, {k: {"X": 0.0, "Y": 0.0, "Z": 0.0} for k in ("Min", "Max")})
 for rel in [bt.EMPTY_COMPOUND, bt.SMALL_VSTATS, bt.DEKU_VSTATS, bt.DEKU_COMPOUND, f"Bake/Probe/Scene/{bt.DEKU}/meta.bkprmb.zs"]:
     put(rel, b"data " + rel.encode())
@@ -146,6 +153,8 @@ new = lambda rel: rel.replace(bt.DEKU, scene)  # noqa: E731
 r = mod / "romfs"
 static = byml.read(r / new(bt.DEKU_S), game.dicts)
 assert "Enemy_X" not in {a["Gyaml"] for a in static["Actors"]}
+assert [a["Hash"] for a in static["Actors"] if a["Gyaml"] == "Area"] == [6], "only the exit's own trigger area"
+assert [g["Hash"] for g in static["AiGroups"]] == [901] and static["PlgGdTable"] == []
 assert not (r / bt.DEKU_S).exists(), "the real Deku Tree must stay untouched"
 # the collision ends up where the map says: host position + box offset = Link's arrival + the map's coordinates
 import zstool  # noqa: E402
@@ -159,6 +168,13 @@ for b, want in zip(shape["Box"], (b for b in arena["boxes"] if b["solid"]), stri
 again = tmp / "again"
 kaemap.build(arena, game, again)
 assert all(p.read_bytes() == (again / p.relative_to(mod)).read_bytes() for p in mod.rglob("*") if p.is_file()), "same map, same mod"
+
+
+lit = tmp / "lit"
+kaemap.build({**arena, "lighting": "field"}, game, lit)
+assert kaemap.verify(lit, game) == []
+settings = byml.loads((lit / "romfs" / new(bt.DEKU_BANC)).read_bytes())
+assert settings["EnvSetName"] == "Field" and settings["RenderingMode"] == 7 and "Other" not in settings
 
 
 def broken(rel, change, expect):
@@ -182,6 +198,8 @@ def drop(gyaml):
 
 broken(new(bt.DEKU_S), lambda t: t.update(FilePath=BANC), "FilePath")
 broken(new(bt.DEKU_S), drop("DestinationAnchor"), "no DestinationAnchor placed")
+broken(new(bt.DEKU_S), lambda t: t.update(AiGroups=[]), "no way out")
+broken(new(bt.DEKU_S), drop("Area"), "no way out")
 broken(new(bt.DEKU_S), drop("_Host_"), "no collision hosts")
 broken(new(bt.DEKU_S), lambda t: t["Actors"].append(t["Actors"][0]), "share a Hash")
 broken(new(bt.DEKU_D), lambda t: t["Actors"].append(actor("Typo_Actor", 12345)), "Typo_Actor: a new actor without a pack")

@@ -35,8 +35,12 @@ NEAR = 80.0
 MAX_BLOCKS = 12000      # 12,749 blocks reloaded fine three times (S32), 25,471 didn't (S28)
 STEP = 0.3              # a step Link walks up (0.25 m stairs: B23)
 HEADROOM = 1.8
-CORE = 0.05             # how far the gap-closing block inside a box stays behind its faces
+INSET = 0.1             # how far the gap-closing blocks inside a box stay behind its faces
 ENTRANCE = {"DestinationAnchor", "MapIconEntranceAnchor", "FieldAndDungeonEntranceEventRequestActor"}   # S19, S22
+EXIT = "FieldAndDungeonEntranceEventRequestActor"
+FIELD_BANC = "Banc/GameBancParam/HyruleField_Child.game__banc__GameBancParam.bgyml"
+FIELD_LIGHT = ("RenderingMode", "EnvSetName", "EnvEffectType", "CloudEnvType", "SceneShadowSetting")
+WAY_OUT = [(0.0, 3.5), (0.0, 9.0)]   # x, z: from inside the exit's trigger area to where the game walks Link as he leaves
 KEYS = {"box": {"from", "to", "mirror", "visible", "solid"},
         "stairs": {"from", "to", "mirror", "visible", "solid", "steps", "up"}}
 
@@ -75,7 +79,7 @@ def _stairs(lo, hi, steps, up):
 def load_map(path):
     """-> {"scene", "name", "tile", "boxes": [{"lo", "hi", "visible", "solid"}]}, all in metres from Link's arrival."""
     m = tomllib.loads(Path(path).read_text(encoding="utf-8"))
-    unknown = set(m) - {"scene", "name", "tile", "box", "stairs"}
+    unknown = set(m) - {"scene", "name", "tile", "lighting", "box", "stairs"}
     if unknown:
         raise MapError(f"unknown setting: {', '.join(sorted(unknown))}")
     scene = m.get("scene", "")
@@ -84,6 +88,8 @@ def load_map(path):
     tile = float(m.get("tile", 4.0))
     if tile <= 0:
         raise MapError("tile must be above 0")
+    if m.get("lighting", "mixed") not in ("mixed", "field"):
+        raise MapError('lighting is "mixed" or "field"')
     boxes = []
     for kind in ("box", "stairs"):
         for n, e in enumerate(m.get(kind, []), 1):
@@ -109,7 +115,7 @@ def load_map(path):
                     boxes.append({"lo": a2, "hi": b2, "visible": e.get("visible", True), "solid": e.get("solid", True)})
     if not any(b["solid"] for b in boxes):
         raise MapError("the map has no solid boxes")
-    return {"scene": scene, "name": m.get("name", scene), "tile": tile, "boxes": boxes}
+    return {"scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "mixed"), "boxes": boxes}
 
 
 def tiles(m):
@@ -124,25 +130,43 @@ def tiles(m):
     return out
 
 
-def cores(m):
-    """One more block inside each visible box, to close the thin gaps between its tiles (seen in the game, 21 Dec: the
-    stone block's edges are bevelled). A side fully covered by another box reaches a little into it, which closes the
-    joints between boxes too; every other side stays a little behind the tiles."""
+def fillers(m):
+    """Blocks inside the visible boxes that close the thin gaps between their tiles (the stone's edges are recessed, and
+    sky showed through: 21 Dec). They're cut halfway between the tiles' joints, stay INSET behind the box's faces, and
+    reach into whatever block is next door, so a joint never has one behind it."""
     vis = [(np.array(b["lo"]), np.array(b["hi"])) for b in m["boxes"] if b["visible"]]
+
+    def covered(lo, hi, axis, at):
+        """Is the face lo..hi, moved to `at` along `axis`, all inside visible boxes? (checked at 3 x 3 points)"""
+        side = [i for i in range(3) if i != axis]
+        for u in (0.01, 0.5, 0.99):
+            for v in (0.01, 0.5, 0.99):
+                p = np.empty(3)
+                p[axis] = at
+                p[side] = lo[side] + (hi - lo)[side] * (u, v)
+                if not any((l2 <= p).all() and (p <= h2).all() for l2, h2 in vis):
+                    return False
+        return True
+
     out = []
     for lo, hi in vis:
-        if (hi - lo).min() < 4 * CORE:
+        if (hi - lo).min() < 4 * INSET:
             continue
-        a, b = lo + CORE, hi - CORE
-        for axis in range(3):
-            side = [i for i in range(3) if i != axis]
-            for lo2, hi2 in vis:
-                if (lo2[side] <= lo[side] + 1e-6).all() and (hi2[side] >= hi[side] - 1e-6).all():
-                    if abs(hi2[axis] - lo[axis]) < 1e-6:
-                        a[axis] = lo[axis] - CORE
-                    if abs(lo2[axis] - hi[axis]) < 1e-6:
-                        b[axis] = hi[axis] + CORE
-        out.append((tuple(a), tuple(b)))
+        cuts = []
+        for i in range(3):
+            n = max(int(np.ceil((hi[i] - lo[i]) / m["tile"] - 1e-9)), 1)
+            size = (hi[i] - lo[i]) / n
+            cuts.append([lo[i]] + ([lo[i] + size * (k + 0.5) for k in range(n)] if n > 1 else []) + [hi[i]])
+        for idx in np.ndindex(*(len(c) - 1 for c in cuts)):
+            a = np.array([cuts[i][k] for i, k in enumerate(idx)])
+            b = np.array([cuts[i][k + 1] for i, k in enumerate(idx)])
+            a2, b2 = a.copy(), b.copy()
+            for i in range(3):
+                if a[i] == lo[i]:
+                    a2[i] += next((-r for r in (0.3, 0.1) if covered(a, b, i, a[i] - r) and covered(a, b, i, a[i] - r / 2)), INSET)
+                if b[i] == hi[i]:
+                    b2[i] -= next((-r for r in (0.3, 0.1) if covered(a, b, i, b[i] + r) and covered(a, b, i, b[i] + r / 2)), INSET)
+            out.append((tuple(a2), tuple(b2)))
     return out
 
 
@@ -160,7 +184,8 @@ def host_parts(boxes):
 # ---------------------------------------------------------------- checks on the layout
 
 def walkable(boxes, cell=0.5):
-    """(floor area Link can walk to from the spawn, all floor area with headroom), in m2. Steps up to STEP; he may drop."""
+    """(floor area Link can walk to from the spawn, all floor area with headroom, whether he reaches the way out), in m2.
+    Steps up to STEP; he may drop."""
     lo, hi = np.min([b[0] for b in boxes], 0), np.max([b[1] for b in boxes], 0)
     nx, nz = int(np.ceil((hi[0] - lo[0]) / cell)), int(np.ceil((hi[2] - lo[2]) / cell))
     if nx * nz > 1_000_000:
@@ -185,14 +210,17 @@ def walkable(boxes, cell=0.5):
             if can and (c, max(can)) not in seen:
                 seen.add((c, max(can)))
                 todo.append((c, max(can)))
-    return len(seen) * cell ** 2, sum(len(f) for f in floors.values()) * cell ** 2
+    out = all(any(((int((x - lo[0]) // cell), int((z - lo[2]) // cell)), t) in seen
+                  for t in floors.get((int((x - lo[0]) // cell), int((z - lo[2]) // cell)), []) if abs(t) < 0.5)
+              for x, z in WAY_OUT)
+    return len(seen) * cell ** 2, sum(len(f) for f in floors.values()) * cell ** 2, out
 
 
 def check_map(m):
     """-> (errors, warnings, facts), all lists of text."""
     errors, warnings = [], []
     solid = [(b["lo"], b["hi"]) for b in m["boxes"] if b["solid"]]
-    blocks = tiles(m) + cores(m)
+    blocks = tiles(m) + fillers(m)
     parts = host_parts(solid)
     under = [hi for lo, hi in solid if lo[0] < 0 < hi[0] and lo[2] < 0 < hi[2]]
     if not any(-1.0 <= hi[1] <= 0.01 for hi in under):
@@ -221,10 +249,32 @@ def check_map(m):
     if walk:
         facts.append(f"Link can walk to {walk[0]:.0f} of {walk[1]:.0f} m2 of floor (the rest, such as wall tops, "
                      "needs climbing or jumping)")
+        if not walk[2]:
+            warnings.append("no way out: Link needs level floor behind him, from (0, 0, 0) to z 9 (docs/map-builder.md)")
     return errors, warnings, facts
 
 
 # ---------------------------------------------------------------- building
+
+def mentions(value, number):
+    """Does a BYML value have `number` (an actor's Hash) anywhere in it?"""
+    if isinstance(value, dict):
+        return any(mentions(v, number) for v in value.values())
+    if isinstance(value, list):
+        return any(mentions(v, number) for v in value)
+    return not isinstance(value, (bool, str, bytes, float)) and value == number
+
+
+def exit_trigger(static):
+    """What makes the Deku Tree's exit door work, from its Static placement: (its trigger `Area` actors, {group list:
+    the entries that join door and area}). The door has no trigger of its own."""
+    doors = [a["Hash"] for a in static["Actors"] if a["Gyaml"] == EXIT]
+    joined = [g for g in static["AiGroups"] if any(mentions(g, d) for d in doors)]
+    areas = [a for a in static["Actors"] if a["Gyaml"] == "Area" and mentions(joined, a["Hash"])]
+    kept = doors + [a["Hash"] for a in areas]
+    return areas, {k: [g for g in static[k] if all(mentions(g, h) for h in kept)]
+                   for k in ("AiGroups", "FarDeleteGroups", "SimultaneousGroups")}
+
 
 def build(m, game, out):
     """The map as a mod in `out` (romfs/...): S22's scene, with this map's boxes instead of the Minecraft ones."""
@@ -233,6 +283,9 @@ def build(m, game, out):
     st, dy = bt.emptied_deku(game)
     for table, rel in ((st, bt.DEKU_S), (dy, bt.DEKU_D)):
         table["Actors"] += [a for a in game.byml(rel)["Actors"] if a["Gyaml"] in ENTRANCE]
+    areas, groups = exit_trigger(game.byml(bt.DEKU_S))
+    st["Actors"] += areas
+    st.update(groups)
     files, entries, extra, names = {}, {}, {}, []
     solid = [(b["lo"], b["hi"]) for b in m["boxes"] if b["solid"]]
     for i, part in enumerate(host_parts(solid)):
@@ -246,7 +299,7 @@ def build(m, game, out):
         entries.update(e)
         names.append(name)
     files.update(bt.host_rows(game, names, bt.FLAG_HEAP + 2 * 1024 * 1024))
-    blocks = tiles(m) + cores(m)
+    blocks = tiles(m) + fillers(m)
     dy["Actors"] += [bt.cube_actor(lo, hi, bt.SPAWN) for lo, hi in blocks]
     banc = game.byml(bt.DEKU_BANC)
     for k, v in bt.S6_BANC.items():
@@ -254,6 +307,12 @@ def build(m, game, out):
             banc.pop(k, None)
         else:
             banc[k] = v
+    if m["lighting"] == "field":
+        field = game.byml(FIELD_BANC)
+        for k in FIELD_LIGHT:
+            if k in field:
+                banc[k] = field[k]
+        entries[bt.DEKU_BANC.replace(bt.DEKU, scene)] = bt.rstb_entry(game, bt.DEKU_BANC) + 4096   # the added lines
     box = game.byml(bt.DEKU_AABB)
     lo = np.add(bt.SPAWN, np.min([b["lo"] for b in m["boxes"]], 0)) - 20
     hi = np.add(bt.SPAWN, np.max([b["hi"] for b in m["boxes"]], 0)) + 20
@@ -305,6 +364,9 @@ def verify(mod, game):
     here = {a["Gyaml"] for a in actors}
     for g in sorted((ENTRANCE | {"StartPos"}) - here):
         bad.append(f"no {g} placed (no control and no UI after the door, S13)")
+    areas, groups = exit_trigger(read(new(bt.DEKU_S)))
+    if not areas or not groups["AiGroups"]:
+        bad.append("the exit door has no trigger area joined to it: no way out")
     hashes = [a["Hash"] for a in actors]
     if len(set(hashes)) != len(hashes):
         bad.append("two placed actors share a Hash")
@@ -324,7 +386,7 @@ def verify(mod, game):
 
     vanilla_ids = {row["__RowId"] for row in game.byml(bt.ACTORINFO)}
     hosts = 0
-    for name in sorted(here - ENTRANCE - {"StartPos"}):
+    for name in sorted(here - ENTRANCE - {"StartPos", "Area"}):
         if any(name not in tables[t] for t in (bt.ACTORINFO, bt.GAMEACTORINFO)):
             bad.append(f"{name}: placed, but has no ActorInfo / GameActorInfo row")
         pack = r / f"Pack/Actor/{name}.pack.zs"

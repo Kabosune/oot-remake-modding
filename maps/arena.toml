@@ -16,9 +16,27 @@ mirror = "x"
 from = [-16, -1, -37]
 to = [16, 5, -36]
 
-[[box]]                         # wall behind Link
-from = [-16, -1, 4]
+[[box]]                         # wall behind Link, with a doorway
+from = [2.5, -1, 4]
 to = [16, 5, 5]
+mirror = "x"
+
+[[box]]                         # above the doorway
+from = [-2.5, 3.5, 4]
+to = [2.5, 5, 5]
+
+[[box]]                         # the way out: a passage back to Kokiri Forest
+from = [-2.5, -1, 4]
+to = [2.5, 0, 11]
+
+[[box]]
+from = [2.5, -1, 5]
+to = [3.5, 5, 11]
+mirror = "x"
+
+[[box]]
+from = [-3.5, -1, 11]
+to = [3.5, 5, 12]
 
 [[box]]                         # stage at the far end
 from = [-8, 0, -36]
