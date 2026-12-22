@@ -20,8 +20,10 @@ console) or **unknown**.
   Fixing only the code reads would most likely have given another crash at the logo.
 - **The debug log is not the cause**, and the NSO header fix probably wasn't either. See [corrections](#corrections-to-what-we-told-the-tester).
 - **Core 0.9.4 changes both** ([what changed](#fixes-in-core-094)). It works in Fritchii on 1.1.1 (22 December 2026). **Nobody has run it on a
-  console, so whether it stops the crash isn't known.** Next is [one test on a console](#4-tests-for-the-tester). The older zips in `releases/hardware-test/`
-  aren't worth the tester's time: `no-debug-log` has both faults.
+  console, so whether it stops the crash isn't known.** Next is [one test on a console](#4-tests-for-the-tester), with
+  [`kaegae-core-0.9.4-kaihen.zip`](../releases/hardware-test/kaegae-core-0.9.4-kaihen.zip).
+- **The older kaiHEN zips are outdated:** `kaegae-core-kaihen-load-only.zip` and `kaegae-core-kaihen-no-debug-log.zip` are Core 0.9.2, and `no-debug-log`
+  has both faults. They are only still there because issue 2 links to them.
 
 ## 1. kaiHEN since 28 November
 
@@ -58,7 +60,7 @@ hooks that way, with no `.ips` and no replaced `main`.
 
 ## 2. The claims in the last issue comment
 
-Read from the shipped zips in `releases/hardware-test/`, not from the build script.
+Read from the zips in `releases/hardware-test/` at that time (the older ones), not from the build script.
 
 | Module | Header fields `0x1C`, `0x2C` | `svc 0x27` | BTI / PAC instructions | Hashes |
 |---|---|---|---|---|
@@ -218,24 +220,63 @@ show what a console does.
 
 ## 4. Tests for the tester
 
-With Core 0.9.4 ("fixed Core" below), one at a time, on 1.1.1, with no other mods for this game and no older KaeGae Core left behind. On a kaiHEN build
-newer than 20261201.1, turn `attach` off for the game, so that a crash can only be ours. In `sdmc:/kaihen/config/kaihen.ini`:
+For kaiHEN, on game 1.1.1. One step at a time, and only the steps the results ask for. **Don't use the older zips** `kaegae-core-kaihen-load-only.zip` and
+`kaegae-core-kaihen-no-debug-log.zip`: they are Core 0.9.2.
 
-```ini
-[game.0400486024dec000]
-attach = 0
-```
+| Step | Zip | When |
+|---|---|---|
+| **1. Core 0.9.4, no `.ips`** | [`kaegae-core-0.9.4-kaihen.zip`](../releases/hardware-test/kaegae-core-0.9.4-kaihen.zip): the same module as in the released `kaegae-core.zip` | first |
+| **2. Load only** | [`kaegae-core-0.9.4-kaihen-load-only.zip`](../releases/hardware-test/kaegae-core-0.9.4-kaihen-load-only.zip): the same Core, but its start returns at once | only if step 1 crashes at the logo |
+| **3. Hook points and First Person** | [`kaegae-core.zip`](../releases/kaegae-core.zip) and [`first-person.zip`](../releases/first-person.zip), and a `main` the tester patches | only if the menu opens in step 1 |
+
+### Before step 1, and again before each other step
+
+1. Close the game.
+2. Take these off the microSD card. Move them to a computer if you want to keep them.
+   - **The whole folder `/kaihen/contents/0400486024dec000/`**, if it's there. It holds every kaiHEN mod for this game: an older `subsdk1`, other mods' modules, and a
+     replaced `main`. An old `main` matters most, because it can hide the crash we're looking for.
+   - In `/kaihen/exefs_patches/`, only the folders with KaeGae or First Person patches (in issue 2: `oot_kaegae-core` and `oot_first_person_no_keyboard`).
+3. On a kaiHEN build newer than 20261201.1, turn `attach` off for the game, so that a crash can only be ours. In `/kaihen/config/kaihen.ini`:
+
+   ```ini
+   [game.0400486024dec000]
+   attach = 0
+   ```
+
+### Steps 1 and 2: installing the zip
+
+Unpack it and copy its `kaihen` folder to the root of the card, merging it with the `kaihen` folder there. Nothing needs renaming. The module has to end up
+exactly here: `/kaihen/contents/0400486024dec000/exefs/subsdk1`. kaiHEN reads mods when a game starts, so it needs no restart itself. After a start, the last line of
+`/kaihen/layeredfs/status.txt` names the folder the mods were read from: if it isn't the one above, the test didn't count.
 
 | Step | Do | Result and meaning |
 |---|---|---|
-| **1. Fixed Core, no `.ips`** | Start the game, load a save, press `-` and `+` together | **Menu opens:** loading, import slots and drawing all work. Go to step 3 |
+| **1** | Start the game, load a save, press `-` and `+` together | **Menu opens:** loading, import slots and drawing all work. Go to step 3 |
 | | | **Game runs, no menu:** loading works. The import slots weren't changed: not found, or not writable. Find out which before having Core export the functions itself ("Still open"). No step 2 needed |
 | | | **Crash at the logo:** note the error code, do step 2 |
 | | | **Crash later, or when the menu opens:** drawing. Note the error code and stop |
-| **2. Fixed load-only** (only after a crash at the logo; not built yet, the one in `releases/hardware-test/` is older) | Start the game | **Runs:** the crash is in what Core does at startup. **Crashes:** the console doesn't accept the module itself |
-| **3. Fixed Core with its hooks, and First Person 2.x** | Press R3 in the game | Shows whether the hook points work. It needs a loader that applies Core's `.ips`, or a `main` the tester patches with it from their own dump: all of the patch, with its marker. In steps 1 and 2 the hook points are off |
+| **2** | Start the game | **Runs:** the crash is in what Core does at startup. **Crashes:** the console doesn't accept the module itself. Note the error code |
+
+In steps 1 and 2 the hook points are off, because kaiHEN skips our `.ips` for this game.
+
+### Step 3: by hand
+
+It can't be one zip of ours, because it needs a patched `main`, which is a game file. The tester makes it from their own dump: uncompressed, with all of Core's `.ips` in it (the
+marker too) and the [header changes in section 1](#1-kaihen-since-28-november). Leave the execute-only bit (`0x40`) set, or the test says nothing about unreadable code. Put these three files in
+`/kaihen/contents/0400486024dec000/exefs/`:
+
+| File | From |
+|---|---|
+| `main` | the tester's own patched one |
+| `subsdk1` | `kaegae-core.zip`, `exefs/subsdk1` |
+| `subsdk2` | `first-person.zip`, `exefs/subsdk2` |
+
+Load a save and press R3. First person switching on means the hook points work.
 
 In the best case that is two starts of the game. The error code on the crash screen is worth more than another test.
+
+**What was checked on a PC:** in the strict console mode, on the real `main` of 1.0.0 and 1.1.1, Core 0.9.4 starts without its `.ips` with the hook points off, and the load-only
+module makes no system call and writes no memory (`tests/test_kaegae_console.py`). Neither zip has run on a console.
 
 ## Corrections to what we told the tester
 

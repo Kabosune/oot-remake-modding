@@ -162,6 +162,19 @@ def test_shipped_zips():
     core_zip = REPO / "releases/kaegae-core.zip"
     assert core_zip.exists()
     with zipfile.ZipFile(core_zip) as z:
+        released = z.read("0400486024DEC000/KaeGae Core/exefs/subsdk1")
+    for rel, load_only in (("releases/hardware-test/kaegae-core-0.9.4-kaihen.zip", False),
+                           ("releases/hardware-test/kaegae-core-0.9.4-kaihen-load-only.zip", True)):
+        with zipfile.ZipFile(REPO / rel) as z:
+            names = sorted(z.namelist())
+            assert names == ["README.txt", "kaihen/contents/0400486024dec000/exefs/subsdk1"], (rel, names)
+            nso = z.read(names[1])
+        info = parse_and_check_nso(nso, rel)
+        assert (info["svc27_count"] == 0) == load_only, f"{rel}: {info['svc27_count']} svc #0x27"
+        if not load_only and kaemod.core_version() == "0.9.4":
+            assert nso == released, f"{rel}: not the module in releases/kaegae-core.zip"
+        print(f"{rel}: ok")
+    with zipfile.ZipFile(core_zip) as z:
         info = parse_and_check_nso(z.read("0400486024DEC000/KaeGae Core/exefs/subsdk1"), "releases/kaegae-core.zip")
         assert info["svc27_count"] >= 1
         print(f"releases/kaegae-core.zip: ok (name_off=0, name_sz=0, bss={info['bss']:#x}, svc27={info['svc27_count']})")

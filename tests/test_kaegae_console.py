@@ -11,6 +11,8 @@ every mod in this repo that runs on it, built as they ship (tools/kaemod.py).
   MOD0        all thirteen words of the module header are there and point at the right things
   hook stubs  the tag before them was raised when they changed, and Core and its .ips agree on the marker
   a main      Core's start with the right .ips, an old one, another mod's and none; another build ID
+  load only   a zip with "load-only" in its name: its start makes no system call, writes no memory and
+              runs nothing outside itself (with a main)
 
 The scan follows branches and jumps, but not calls or returns: past those the compiler already
 expects x0-x17 and the caller-saved v registers to be gone. A changed x1-x7 handed to a call would
@@ -26,7 +28,7 @@ import zipfile
 from pathlib import Path
 
 from capstone import CS_ARCH_ARM64, CS_MODE_ARM, Cs
-from unicorn import UcError
+from unicorn import UC_HOOK_CODE, UC_HOOK_INTR, UC_HOOK_MEM_WRITE, UcError
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
@@ -126,11 +128,12 @@ def in_zip(path):
         return {f"{Path(path).name} {n.rsplit('/', 1)[-1]}": z.read(n) for n in z.namelist() if "/subsdk" in n}
 
 
-def start_on(image, core, ips, sdk, readable=False, build_id=None):
+def start_on(image, core, ips, sdk, readable=False, build_id=None, seen=None):
     """Core's start on a real main, patched with `ips`, in strict console mode (with `readable`, main's
     code can be read all the same). Only main's import slots are relocated, and the part of its data its
     own start code locks (up to the page of the first slot) is read-only. Returns (pack, log, number of
-    import slots changed, the hook slots)."""
+    import slots changed, the hook slots). `seen`, a dict, gets what the start did: how many system calls,
+    memory writes (the stack included), instructions, and instructions outside Core's module."""
     import test_kaegae_modules as modules
     emu = modules.emu
     build = kaemod.main_build(image)
@@ -166,6 +169,16 @@ def start_on(image, core, ips, sdk, readable=False, build_id=None):
     p.link()
     assert not p.unresolved, p.unresolved
     before = {slot: p.u64(base + slot) for slot in slots}
+    if seen is not None:
+        module = p.modules[1]
+        seen.update(calls=0, writes=0, instructions=0, outside=0)
+
+        def step(uc, at, size, _):
+            seen["instructions"] += 1
+            seen["outside"] += not module.base <= at < module.base + module.size
+        p.uc.hook_add(UC_HOOK_CODE, step)
+        p.uc.hook_add(UC_HOOK_MEM_WRITE, lambda *_: seen.update(writes=seen["writes"] + 1))
+        p.uc.hook_add(UC_HOOK_INTR, lambda *_: seen.update(calls=seen["calls"] + 1))
     p.call(p.modules[1].init)
     changed = sum(p.u64(base + slot) != was for slot, was in before.items())
     return "\n  ".join(p.log), changed, struct.unpack("<3Q", p.read(base + pack["core"]["hook-slots"], 24))
@@ -203,6 +216,25 @@ def check_real_main(image, core):
     log, changed, slots = start_on(image, core, own, sdk, build_id=other)
     assert f"its build ID is {other}" in log and "unknown game build, doing nothing" in log and not changed and not any(slots), log
     print("the same main with another build ID: ok (refused, nothing changed in it)")
+
+
+def check_load_only(image, name, core, full):
+    """A load-only module's start does nothing at all, in strict console mode. `full`, a normal Core
+    if there is one, shows that the same count sees a start that does something."""
+    import test_kaegae_modules as modules
+    build = kaemod.main_build(image)
+    pack = kaemod.hook_builds()[build][0]
+    with tempfile.TemporaryDirectory() as tmp:
+        sdk = modules.build_fakes(Path(tmp), pack=pack)[1]["sdk"]
+    did = {}
+    log, changed, slots = start_on(image, core, None, sdk, seen=did)
+    assert not (log or changed or any(slots) or did["calls"] or did["writes"] or did["outside"]) and did["instructions"], (name, did, log)
+    print(f"{name} on the real main of {pack['version']}: ok (no system call, no write, {did['instructions']} instruction(s) run)")
+    if full:
+        did = {}
+        start_on(image, full, None, sdk, seen=did)
+        assert did["calls"] and did["writes"] and did["outside"] == 0, did
+        print(f"  the full Core, counted the same way: {did['calls']} system calls, {did['writes']} writes")
 
 
 def stub_slots(patch, pack):
@@ -301,11 +333,16 @@ def main():
     print("all modules: ok (no register read after a system call may have changed it, complete MOD0 headers)")
     check_strict_mode()
     check_tag()
-    core = next((nso for name, nso in modules.items() if name == "Core" or name.endswith(kaemod.CORE_SLOT)), None)
-    if core:
+    cores = {name: nso for name, nso in modules.items() if name == "Core" or name.endswith(kaemod.CORE_SLOT)}
+    load_only = {name: nso for name, nso in cores.items() if "load-only" in name}
+    full = list(dict.fromkeys(nso for name, nso in cores.items() if name not in load_only))      # the same module once
+    for core in full:
         check_markers(core)
     for image in mains:
-        check_real_main(image, core)
+        for core in full:
+            check_real_main(image, core)
+        for name, nso in load_only.items():
+            check_load_only(image, name, nso, full[0] if full else None)
 
 
 if __name__ == "__main__":
