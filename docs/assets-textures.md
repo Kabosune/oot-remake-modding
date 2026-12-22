@@ -9,6 +9,8 @@ Each finding has a label:
 - **Claimed**: the linked author says so. We didn't try it.
 - **Guess**: our own reading, not confirmed.
 
+Where a number is out of 6,271 or 1,488 textures, it comes from a random sample of the 20,667 files in `Tex/`.
+
 Already covered elsewhere, so only linked here: [romfs and compression](romfs.md), [lights at run time](lights.md),
 [weather, time and wind](world.md), [the stone block's textures and model](custom-maps.md#looks-minecraft-block-textures-started-17-nov-2026),
 [own models](custom-models.md).
@@ -53,19 +55,24 @@ File counts are from our list of the 1.1.1 romfs (**checked**). "Dictionary" is 
 
 ### The file
 
-- **BNTX, one texture per file under `Tex/`** (checked on four files). The platform tag is `Ounc`. The format codes match the Switch 1's.
+- **BNTX, one texture per file under `Tex/`** (checked: all 6,271 sampled). The platform tag is `Ounc`, and the
+  name inside is always the file's name. The format codes match the Switch 1's.
 - **The byte order inside a tile differs from the Switch 1.** A Switch 1 tool gives blocky noise. [`tools/bntx.py`](../tools/bntx.py) has
   the right order. KeroJester ran into the same thing and found the same order from Hookshot's renderer
   ([notes, section 18](https://github.com/KeroJester/HookshotMods/blob/main/RESEARCH_NOTES.md), claimed).
 - **Not TXTG.** Tears of the Kingdom keeps textures as `.txtg` in `TexToGo`. Here the romfs has no `.txtg` file, though the text `.txtg` is still in
   `main` (checked). TotK texture tools need support for this game.
-- **Formats:** ASTC in several block sizes, BC1, BC3, BC4, BC5, BC7 and plain RGBA8 or RG8. We saw ASTC 8x5, 6x6 and 5x5, and BC4. The rest are claimed by
-  [zootr-nx](https://github.com/TurtIeSocks/zootr-nx) and [nx2kit](https://github.com/Santitub/nx2kit). nx2kit also lists BC6H for HDR pictures.
-- `Tex/MaterialAlb.bntx.zs` holds the terrain's colours, one layer per ground material (claimed by nx2kit). Arrays, cube maps and 3D textures also exist (claimed by Longshot
-  and BfresStudio).
+- **Formats** (checked, 6,271 textures): BC4 in 2,028, ASTC 5x5 in 1,456, ASTC 8x5 in 539, 8x6 in 493 and 6x6 in 367, BC5 in 262, BC7 in 246, BC1 in 197, BC6H (HDR) in 157,
+  ASTC 8x8 in 157 and 12x12 in 121. BC3 and the other ASTC sizes are rare. 46 textures use format `0x15` and 23 use `0x0A`, which we didn't identify. Plain RGBA8 and RG8 are claimed by
+  [zootr-nx](https://github.com/TurtIeSocks/zootr-nx) and [nx2kit](https://github.com/Santitub/nx2kit), but the sample had none.
+- **Sizes** (checked): the longest side is most often 512, 768 or 1024. 29 of the 6,271 are 4096 wide or high, and the largest is 7756. Many sizes aren't powers of two.
+- **Arrays:** 391 of the 6,271 hold several layers (checked). `Tex/MaterialAlb.bntx.zs` has 90 layers of 1365 x 1365 (checked). They're the terrain's colours, one per ground material
+  (claimed by nx2kit). Cube maps and 3D textures also exist (claimed by Longshot and BfresStudio).
+- **Mip levels:** nearly every texture has them. Baked light (`un3`, `uf3`, `t0`) and textures ending in `_Vpp` and `_Vsp` have one level (checked).
 
-`tools/bntx.py` expects the texture's header at `0x208`. On one of our four files it is at `0x200`, and the tool stops with "not a one-texture .bntx".
-The safe way is to follow the pointers: the u64 at `0x28` leads to a list, whose first entry is the header (checked on that file).
+**The texture's header moves with the length of the name.** It is at `0x208` in only 34% of files, and mostly at `0x200`, `0x210` or `0x218` in the rest (checked). `tools/bntx.py`
+expects `0x208`, so it stops with "not a one-texture .bntx with BRTI at 0x208" on two files out of three. The safe way is to follow the pointers: the u64 at `0x28` leads to a list,
+whose first entry is the header. That worked on all 1,488 textures we tried.
 
 ### What the name tells you
 
@@ -84,7 +91,10 @@ The last part of the name says what the texture is for. Counts are from our file
 | `_Emc`, `_Emm` | 310, 141 | Glow colour, glow mask |
 | `_Thc` | 283 | Thickness, for light through skin ([KeroJester](https://github.com/KeroJester/HookshotMods/blob/main/RESEARCH_NOTES.md)) |
 | `_Gn0`, `_Gn2`, `_Gn3` | 22, 45, 96 | Depends on the material: `_Gn0` is the hair's highlight gradient (zootr-nx), `_Gn2` a second normal map on young Link (KeroJester) |
-| `_Fi`, `_Fc`, `_Fia`, `_Fca` | 419, 26, 85, 77 | Used by effects. Guess: intensity or colour, with or without alpha |
+| `_Fi`, `_Fc`, `_Fia`, `_Fca` | 419, 26, 85, 77 | Used by effects. Guess: intensity or colour, with or without alpha. Their usual formats fit that: BC4, BC1, BC5, BC7 |
+
+The format usually follows from the ending (checked in the sample): `_Nrm` is ASTC 5x5 in 95% of files, `_Rgh` BC4 in 96%, `_Mtl` BC4 in 98% and `_AO` BC4 in 81%. `_Alb` varies: ASTC 8x5, 8x6,
+6x6 or 8x8, BC1 or BC7, always sRGB. So look at the file you replace instead of assuming a format.
 
 How the name starts matters too: `CmnTex_` (2,700 files) means shared by many models, and `RBake_` (1,430) is baked light.
 
@@ -93,8 +103,10 @@ too (claimed, [zootr-nx's file list](https://github.com/TurtIeSocks/zootr-nx/blo
 copy the texture under a new name of the same length and point that model at the copy. Our Minecraft blocks did exactly that and worked in the game
 ([how](custom-maps.md#looks-minecraft-block-textures-started-17-nov-2026)).
 
-A model can also name a texture that has no file of its own: `UnifyTex` points that name at another file (claimed by zootr-nx and BfresStudio).
-We have the path but not the file, so its layout isn't checked.
+A model can also name a texture that has no file of its own: `UnifyTex` points that name at another file. The table is a plain BYML list of
+"name = file to use" (checked). For example, `Armor_Adult_Gauntlet_Gold_Jewelry_Emc` leads to `Obj_TBox_A_03_Jewelry_Emc`, so repainting that chest texture should also change the
+gauntlets. Search the table for your texture's name on the right-hand side before you change it. `byml.py` writes the table back to the same bytes. That the game follows an
+edited table is not tested.
 
 ### Size and format rules
 
@@ -104,7 +116,8 @@ We have the path but not the file, so its layout isn't checked.
   since both use 16 bytes for 4x4 pixels.
 - **Another size is where reports differ.** [Asset Swapper](https://github.com/lucliner/oot-asset-swapper/blob/main/docs/asset-swap.md) saw the game stall on the loading screen
   after changing a texture's size. Longshot's docs blame files that outgrow the size table. The
-  [texture tutorial](https://gamebanana.com/tuts/20573) has you make a new table. **Guess:** the stall was a missing table entry, not a ban on larger textures.
+  [texture tutorial](https://gamebanana.com/tuts/20573) has you make a new table. **Guess:** the stall was a missing table entry, not a ban on larger textures:
+  the game's own go up to 7756 pixels (checked).
 - **Rewrite every mip level**, not only the first, or the old texture shows at a distance.
 
 ## Materials
@@ -133,7 +146,8 @@ Where the fields are, from the start of a material (`FMAT`). The offsets are fro
 | `0x58` | Pointer to the parameter values |
 
 A parameter table entry is `0x18` bytes: name hash at `0x08`, place of the value at `0x10` (u16), type at `0x12`. Type `0x0F` is four floats.
-The hash `68e131e72bcd91ad` is the first colour parameter, which most shaders use as the material's own colour (claimed by zootr-nx).
+The hash `68e131e72bcd91ad` is `ns_param_color0`, the first colour parameter (checked in `Shader/ExternalBinaryString`, which gives the names of 454 hashes). Most shaders use it as the
+material's own colour (claimed by zootr-nx). The other general ones are `ns_param_color1` to `5`, `ns_param_scalar0` to `7` and `ns_param_vector0` and `1`.
 
 What a few options mean (claimed by [BfresStudio](https://github.com/BladesawStudios/BfresStudio/blob/main/docs/reference/shader-options.md)):
 `o_special_material_behave` is 4 for skin, 5 for hair, 6 for frozen and 8 for eyes. The `ns_..._select` options say where a value comes from: 0 to 7 a texture slot,
@@ -194,11 +208,12 @@ which change caused it isn't known. So change values that are already there.
 
 ## Effects
 
-- **Each owner has a bundle:** `Effect/<owner>...vsetb.byml.zs`. `static` holds the ones loaded at startup (claimed by zootr-nx).
+- **Each owner has a bundle:** `Effect/<owner>...vsetb.byml.zs`. `static` holds the ones loaded at startup (claimed by zootr-nx). `EffectFileInfo` lists it, alone, as
+  `StaticEsetb` (checked).
 - **The bundle is a BYML** with `Esets` (the effect names), `Textures`, `PtclBin`, `guid` and `name` (checked on `Dm_Npc_Navi`). Its textures are ordinary `Tex/` files,
   so repainting those is the easy way in.
-- **`PtclBin` is the effect data**, with the magic `BFFH`. `main` contains source paths of `vfx3`, Nintendo's effect library (checked). We found no public description of the format.
-  The older `PTCL` tools in Switch Toolbox are for other versions.
+- **`PtclBin` is the effect data**, with the magic `BFFH`. `main` contains source paths of `vfx3`, Nintendo's effect library (checked). nx2kit describes the
+  [outer container](https://github.com/Santitub/nx2kit/blob/main/crates/nx2-formats/src/bffh.rs) that `BFFH` files share. We found no public description of the effect data inside it. The older `PTCL` tools in Switch Toolbox are for other versions.
 - **Colours can be found and changed in place.** zootr-nx worked out the pattern
   ([`vfx.rs`](https://github.com/TurtIeSocks/zootr-nx/blob/main/crates/ounce-formats/src/vfx.rs)): a 16-byte header, which is a name hash (u64), a kind (u32, low byte `0x09`) and the type
   `0x0C0D` (u32), then four floats: red, green, blue, 0. Values can go above 1. On `Dm_Npc_Navi` this finds exactly three colours (checked).
@@ -302,7 +317,10 @@ Run on 22 December 2026 on copies outside the repo, 1.1.1 files, with this repo'
 |---|---|
 | Three textures (ASTC 8x5, ASTC 5x5, BC4): untile and retile all 10 mip levels | **Same bytes**, whole file |
 | The same three: compress and unpack again | Same data |
-| Fourth texture (ASTC 6x6, 1024 x 1024) | `bntx.py` **failed**: header at `0x200`, not `0x208`. Compress and unpack: same data |
+| 1,488 random textures with `bntx.py` as it is | 489 read. **999 failed**: the header isn't at `0x208` |
+| The same 1,488, with the header found by its pointer: untile and retile | 1,319 give the **same bytes**, none differ. 85 **failed**: `bntx.py` doesn't know the format. 84 arrays not tried |
+| 248 of them: compress and unpack again | Same data |
+| `UnifyTex` table: read and rewrite with `byml.py` | Same bytes |
 | Recolour the ASTC 8x5 texture red, all mips | Same file size, first changed byte is the first pixel byte. Decoded again, the average error on the first level is 0.63 of 255 |
 | Two models: read materials, then change one colour | Read correctly. File size the same, 4 bytes changed |
 | `Dm_Npc_Navi` effect: find and change its colours | 3 found, 28 bytes changed, same size, reads back after compression |
@@ -311,11 +329,15 @@ Run on 22 December 2026 on copies outside the repo, 1.1.1 files, with this repo'
 | `Bootup` and `ResidentCommon` packs: unpack and repack | Same bytes |
 | Change two palette values with `zsmod.py` | Same size, 5 bytes changed, `check` passes |
 
+The formats `bntx.py` doesn't know yet: ASTC 12x12 (`0x3A`, for example `Mt_Eye_Enemy_Bubble_Emc`), 10x8 (`0x37`, `Mt_Leaf_Enemy_Dekubaba_Withered_Alb`), 10x10 (`0x38`), 12x10 (`0x39`), and the
+unidentified `0x15` (`Shape_Crack_VsGanon_00_Attack_L_Vrp`) and `0x0A` (`InsideTheDekuTree`).
+
 None of the changed files was tried in the game.
 
 ## Known limits
 
-- The extracted romfs folder on the test PC is gone, so we checked a handful of files, not all 20,667 textures.
+- Textures were checked on a large random sample. These were **not** checked beyond the few files named above: materials and their options, how many models share a texture, the insides of
+  effects and shader archives, repacking packs other than the three listed, and how the size table's numbers relate to file sizes.
 - Changing a texture that many models share changes all of them.
 - Mods that change the same `.bfres`, effect file or `EnvPalette.pack` clash. A plain texture swap only clashes with another swap of the same texture.
 - A Longshot mod in a deep folder could crash the game when a file's full path reached 260 characters, on v3.2.0 ([issue 2580](https://git.magicbean.dev/MagicBeanDev/Longshot/issues/2580), closed).
@@ -326,7 +348,7 @@ None of the changed files was tried in the game.
 
 1. **Does a larger texture load with a correct size table?** It decides whether HD packs can work on emulators and consoles.
 2. **How is `PtclBin` built?** With names for its fields, size, speed and lifetime could be changed, not only colours.
-3. **What does `UnifyTex` contain?** It decides which texture swaps silently hit other models, and may allow redirects without touching the model.
+3. **Does the game follow an edited `UnifyTex`?** It would allow redirects without touching the model.
 4. **Which palette keys are safe to add or change?** The crash in test D2 was never narrowed down.
 5. **Do the loose `agl` files work as mods?** Bloom, colour correction and depth of field would then be small, separate files.
 6. **How does an ELink2 entry pick an effect?** Needed to play an existing effect at a new moment.
