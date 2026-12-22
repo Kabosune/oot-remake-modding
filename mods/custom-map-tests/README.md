@@ -947,15 +947,31 @@ Test: the same map with far fewer blocks (well under 20,000), entered several ti
 
 **S34 result (20 Nov 2026): still does improper loading.** Freeing 21.0 MiB from `KaeGae_MapHost_00..13`'s `InstanceHeapSize` (`2,124,064 → 551,200`) did not fix it, **ruling out the shared host-heap hypothesis**. Next: either reduce total PreActor count (e.g. per-material greedy merging) or inspect PreActor / host creation on scene reload in `main`.
 
-**Likely cause found in `main` (22 Dec 2026, not tested yet):** the game's list of nearby objects holds 17,550, and what doesn't
-fit is skipped without an error. S32 fits, S28 and S33 don't. Details: `docs/custom-maps.md`, "The list of nearby
+**Likely cause found in `main` (22 Dec 2026, not proven in the game):** the game's list of nearby objects holds 17,550, and what doesn't
+fit is skipped without an error. S32 fits, S28 and S33 don't. In a replay of the fill rules, S28 and S33 lose the collision host
+under the entrance. Details: `docs/custom-maps.md`, "The list of nearby
 objects holds 17,550".
 
 | Test | What it changes (one change per test) | Blocks | Tells us |
 |---|---|---|---|
-| S35. S33 with block `LoadRadius` 30 m | S33 with `KaeGae_MC_00..44` `LoadRadius` lowered from 180 m to 30 m in `RSDB/ActorInfo` (40 m with `UnloadRadiusOffset`; at most 12,749 blocks then count as nearby at the entrance) | 65,858 | The total stays the same, only the nearby count drops. 8 of 8 proper: it was the list. Still improper: something that grows with the total (memory or loading time) |
+| **S36. S34 with host `LoadRadius` 400 m (run this one first)** | S34 with `KaeGae_MapHost_00..13` `LoadRadius` raised from 200 m to 400 m: 14 values in `RSDB/ActorInfo`, same unpacked size | 65,858 | Block count, nearby count and memory settings stay the same, only the hosts' place in the list changes. 6 of 6 proper while S34 fails: the full list was the cause, and this is the fix |
+| S35. S33 with block `LoadRadius` 30 m | S33 with `KaeGae_MC_00..44` `LoadRadius` lowered from 180 m to 30 m in `RSDB/ActorInfo` (40 m with `UnloadRadiusOffset`; 8,451 objects then count as nearby at the entrance in the replay) | 65,858 | The total stays the same, but two things change: the nearby count drops, and the hosts come before the blocks. 8 of 8 proper: it was the list, but not which of the two mattered. Still improper: something that grows with the total (memory or loading time). No game actor type has a `LoadRadius` under 100 m, so this cell size is untried |
 
-How to run S35: 8 entries in one session, loading the save from before the door each time. S33 fails within about 2, so 8 proper
+**S36 is being built and has not been run.** It can be made from a built S34, without the romfs, the `.glb` or the textures.
+
+How to run S36: first S34 in the same session, until it fails once (up to 6 loads), as the control. Then S36, 6 loads, loading the save from
+before the door each time. If S34 fails about half the time, 6 lucky loads in a row have about a 2 % chance.
+
+| Result | Signs | Meaning |
+|---|---|---|
+| Pass | 6 of 6: Link lands, HUD and control work | The full list was the cause, and this is the fix |
+| Fail | Black screen, no control, y keeps falling | The hosts' place in the list isn't the (whole) cause. Wait 60 seconds: a late landing points to timing, none to memory or something else |
+| No answer | S34 never fails either | Repeat before concluding anything |
+
+Optional, on one proper load of each: noclip from the entrance to x = -80, wait a few seconds, go to x = 64, z = 18 and switch noclip off
+above the ground. By the replay S34 should have no floor there, and S36 should.
+
+How to run S35, if it's still needed: 8 entries in one session, loading the save from before the door each time. S33 fails within about 2, so 8 proper
 loads in a row wouldn't be luck. If one is improper, wait 60 seconds and note whether Link lands: late
 collision would point to loading time, none at all to memory.
 

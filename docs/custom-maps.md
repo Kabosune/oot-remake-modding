@@ -32,7 +32,7 @@ The most used geometry pieces in the Dynamic file: `Land_Deku_CaveProp_B_09` (16
 |---|---|---|
 | `.bfres` | `FRES`, version bytes `00 04 0a 00` (10.4); textures not embedded, material names point at `Tex/*_Alb`, `_Nrm`, `_Rgh` | Switch-Toolbox opens them ([romfs.md](romfs.md)); writing this version for this game not tried |
 | `.bntx` | version `01 01 04 00`, platform tag `Ounc` (not `NX  `) | [`tools/bntx.py`](../tools/bntx.py) reads them (info, mip 0 as a PNG): block-linear like the Switch 1 but with a different order inside each GOB (17 Nov); a writer not tried |
-| `.bphsh` | `Phive` header, Havok `SDKV20250200` (2025.2) tagfile, `hknpMeshShape` | no public writer found (12 Nov 2026). The [zeldamods wiki page](https://epd.zeldamods.org/wiki/Bphsh) covers Havok 2023.2 |
+| `.bphsh` | `Phive` header, Havok `SDKV20250200` (2025.2) tagfile, `hknpMeshShape` | [`tools/phsh.py`](https://github.com/Kabosune/oot-remake-modding/blob/claude/project-thread-ylf9dj/tools/phsh.py) on the island branch reads and writes them, and Link stands on a mesh it made. [PhiveSharp](https://github.com/BladesawStudios/PhiveSharp) (AGPL-3.0) reads and rewrites Tears of the Kingdom's; not tried on this game's. The [zeldamods wiki page](https://epd.zeldamods.org/wiki/Bphsh) covers Havok 2023.2 |
 | `.bphnm` | `Phive` header | not looked at |
 | `.tscb` | `TSCB` version `0d 01` | TotK-like |
 
@@ -211,7 +211,7 @@ What a new scene `X` gets so far (builder: `new_scene()` in `mods/custom-map-tes
 | Scene settings | `Banc/GameBancParam/X.game__banc__GameBancParam.bgyml` | `Banc.Main` → `Work/Banc/Scene/X/X.bcett.json`. Other lines point to files by path (`BaseLocation`, `DungeonParam`, `LocationalLightScenePlacement`, `WorldMgrName`) and can keep pointing at the old scene's |
 | Placement | `Banc/X/X_Static.bcett.byml.zs`, `_Dynamic` | |
 | Files looked up by the scene's name | `Bake/Light/X.bklight`, `Bake/Scene/X_G_i_j.bkres`, `Bake/Probe/Scene/X/*`, `Game/AdjacentRoomsInfo/X`, `Game/BakeSceneLayerConfig/X`, `Game/VolumeStatsAABB/X`, `PreComputedCulling/X/Boxes.bbox`, `Phive/NavMesh/X`, `Phive/StaticCompoundBody/X/X.bphsc`, `Phive/VolumeStats/X/X.bpvsts` + `X.phive__VolumeStatsSourceParam` | The `.bkres` files name their baked textures (`RBake_Scene_<old>_G_*`) inside, so the textures need no copies |
-| Scene list | RSDB `GameBancInfo` | One row per scene (`__RowId`, `BancMain`, `SoundSceneryName`), sorted by `__RowId` |
+| Scene list | RSDB `GameBancInfo` | One row per scene (`__RowId`, `BancMain`, `SoundSceneryName`), sorted by `__RowId`. **A new scene should sort last** (a name like `Zz...`): ocarina-forge reports that saves record a map by its row's place, so a row between the game's own made a Kokiri Forest save show as corrupted ([formats.md](https://github.com/glinesbdev/ocarina-forge/blob/main/docs/formats.md), "New maps"; seen on Longshot, not checked here). `KaeGae_...` sorts before `KokiriForest...` |
 | Per-scene data by scene name | `Banc/BancBasedResource/` **and** `AoC1/Banc/BancBasedResource/` | Two sets (the `AoC1` one adds the Master Quest `_MQ` scenes): `StartPos`, `LocationArea` (every scene has one), `MapParam`, `NoEscapeRangeArea`, `GmdReset` |
 | The door | e.g. Kokiri Forest's `FieldAndDungeonEntranceEventRequestActor` `FrontDekuTree` | `NextBancParamNameChild` / `Adult` → `X`, `NextStartPosName`, `NextEventName` |
 
@@ -321,7 +321,7 @@ stone's own pixels). 44 materials end up on visible cells.
 - **Reload improper loading (>~20k total PreActors):** S32 (12,749 blocks) loads properly 3/3 times across save reloads,
   while S28 (25,471) and S33 (65,858) hit improper loading after 1–2 reloads in the same session. S34 lowered the 14
   `KaeGae_MapHost` heaps from `+2 MiB` to `+512 KiB` (−21 MiB) and still hit improper loading, ruling out host heaps.
-  Likely cause, from reading `main` (not tested in the game yet): the next section.
+  Likely cause, from reading `main` (not proven in the game): the next section.
 
 ### The list of nearby objects holds 17,550 (22 Dec 2026)
 
@@ -334,28 +334,54 @@ Read in `main` 1.1.1 (offsets in `main`). The class and field names are descript
 | `0x34cb20` | Fills a list: goes through the map's cells and adds each placed object within `LoadRadius` + `UnloadRadiusOffset` of Link |
 | `0x34d014` | The limit: when the list is full, the object is **skipped, with no error or log line** |
 | `0xafa950` | The thread that refills the list, then handles each object on it (`0x96c20`) |
-| `0x675c50` | Puts an object into its cell, at the **front**, so what was added last is looked at first |
-| `0x675ab0` | Refills all cells, file by file, in the order of the slots the placement files got |
+| `0x675c50` | Puts an object into its cell, at the **front**: what was added last is looked at first, but only within that cell |
+| `0x34db40`, `0x675c98` | Picks the size of an object's cell from half its `LoadRadius` times its scale |
+| `0x34cbd0`, `0x34d674` | Goes through the cells from the largest size to the smallest, then by z, then by x |
+| `0x675ab0` | Refills all cells, file by file, in the order of the slots the placement files got. Not the only way in: the loader can also add objects directly (`0xbfbf78`) |
 
-The blocks' `LoadRadius` is 180 m (+10), so on this map nearly every block counts as nearby, wherever Link stands:
+**Confirmed** below means read in the code, **likely** and **unknown** mean what they say. None of it is proven in the game: that
+this limit causes the improper loading is **likely**.
 
-| Test | Objects | Fits in 17,550 | Result |
-|---|---|---|---|
-| S26 | 9,397 | yes | loads |
-| S30, S32 | 12,749 | yes | loads (S32 3 of 3) |
-| S28 | 25,471 | no | 3 of 5 loads improper |
-| S33, S34 | 65,858 | no | improper after a reload or two |
+- **Confirmed:** the size is a constant. No scene or data file sets it.
+- **Confirmed:** far-reaching objects come first. A `LoadRadius` under 160 m (at scale 1) gives 80 m cells, 160 to 319 gives 160 m
+  cells, 320 to 639 gives 320 m cells, and so on up to 10,240 m. Blocks (180 m) and `KaeGae_MapHost`s (200 m) share a
+  size, so they compete for places.
+- **Likely:** blocks and hosts are on this list. The type bits that choose the list were not traced to where they are set. This is the
+  biggest gap.
+- **Likely:** a skipped object isn't created. The step that starts it (`0x96c20`) runs for listed objects; a few of its other callers
+  were not traced.
 
-If a `KaeGae_MapHost` is among the skipped objects, there's no floor: Link falls from the start position for ever and the
-arrival never ends, which is what S28 showed. S28 also failed on first entries, so it isn't only about reloading.
+The blocks count as nearby within 190 m (`LoadRadius` 180 + 10), so on this map nearly every block does, wherever Link stands. The
+fill rules were replayed outside the game on the built S34's placement, with Link at the entrance. S28 and S30 were rebuilt from it:
 
-Not explained yet: why the same files sometimes load. A guess: the slots, so the order, change with what was
-loaded before. Full maps (S27, S29, S33) loading properly at all, and S33 drawing everywhere, don't follow from the limit alone.
+| Test | Blocks | Nearby in the replay | Hosts skipped (of 14) | Result in the game |
+|---|---|---|---|---|
+| S26 | 9,397 | not replayed, fits | | loads |
+| S30, S32 | 12,749 | 12,816 | none | loads (S32 3 of 3) |
+| S28 | 25,471 | 25,536 | 7 or 10, by file order | 3 of 5 loads improper |
+| S33, S34 | 65,858 | 65,931 | 10 or 14, by file order | improper after a reload or two |
 
-Also there: the cells hold at most 139,850 objects in total (`0xd5a930`), which no test reached.
+The hosts most likely under the entrance (`KaeGae_MapHost_11`, with 06 beside it) are skipped in every case that overflows. Then there's
+no floor: Link falls from the start position for ever and the arrival never ends, which is what S28 showed. S28 also failed on first
+entries, so it isn't only about reloading. That hosts can be skipped is **confirmed** for the fill rules, **likely** for the real game.
 
-**Test S35** (not built or run yet) checks it: S33 with the blocks' `LoadRadius` 30 m instead of 180. If it holds, the limit for a map is about
-17,000 objects *near Link*, not in total.
+**Why the same files sometimes load: likely timing, not proven.** File order can change, but the entrance host is skipped either way, so
+order doesn't explain it. The hosts' file is small and the blocks' file is huge. If the hosts are placed in an earlier pass, they can be
+created before the blocks fill the list. The real timing is **unknown**.
+
+S33 drawing everywhere doesn't speak against the limit: drawing **likely** uses another path, since S30's drawn blocks stopped in file
+order, not in this list's cell order.
+
+**What the limit means for a map:** with hosts that come first, only blocks past 17,550 should be skipped. With hosts at 200 m, stay under
+about 17,000 objects near Link.
+
+**A second limit, confirmed in the code:** the cells hold at most 139,850 objects in total (`0xd5a930`, `0xfc0438`). Going over it isn't
+silent: `0x675c60` would write to address 0 and crash. No test reached it.
+
+**Next test, S36 (being built, not run yet):** S34 with only the 14 hosts' `LoadRadius` raised from 200 to 400 m, so they get their places
+before any block. In the replay no host is skipped then, in either file order; 320 m is the least that works. The game uses 400 m itself, for 114
+actor types. S35 (S33 with the blocks at 30 m, never built) is the weaker test, because it changes two things. Both are in
+[the test log](../mods/custom-map-tests/README.md).
 
 ## Placement and size table notes
 
