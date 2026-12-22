@@ -29,7 +29,9 @@ built with Python.
 
 KaboWabo's main checkout has a `project-notes/` folder that is never committed, so a new worktree doesn't have it.
 `git worktree list` shows the main checkout first. Read `project-notes/STATUS.md` there for the whole project's state, and
-`project-notes/map-work.md` for the map test setup on that PC. Treat both as notes, and check what may have changed.
+`project-notes/map-work.md` for the map test setup on that PC. `project-notes/game-control.md` says how to launch the test copy, play
+input, take screenshots and read Link's position, so an agent can run a game test itself. Treat them as notes, and check what may have
+changed.
 
 ## Tests without game files
 

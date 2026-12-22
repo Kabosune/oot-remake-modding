@@ -38,6 +38,9 @@ The island test also froze once on a black screen, after a warp to the Market by
 Only one map can be installed at a time: the arena and the island change the same Kokiri Forest door, and each ships its own
 size table. Ask KaboWabo before starting the emulator.
 
+An agent on KaboWabo's PC can run these itself, with scripted controller input and screenshots. The how-to is in the local notes,
+`project-notes/game-control.md` in the main checkout (see [AGENTS.md](../../AGENTS.md#local-notes)). It needs the screen while it runs.
+
 ### 1. The island's models
 
 Build `maps/island.toml` from the island branch (run `python3 maps/island/make.py` first), install it, go in by the Deku Tree door.
