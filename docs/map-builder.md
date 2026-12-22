@@ -62,7 +62,8 @@ supported yet.
 ## Your own models
 
 `[[mesh]]` brings in an OBJ file (from Blender or a script; metres, Y up) and `[[material]]` says how each of its materials
-looks. Collision follows the triangles, so slopes, ramps and round shapes work like the model looks.
+looks. Collision is made from the same triangles, so slopes, ramps and round shapes should be solid just as they look. That is
+the design; only standing on level ground has been tried in the game.
 [`maps/island.toml`](../maps/island.toml) is an example; run `python3 maps/island/make.py` first, which makes its models and
 textures. Boxes and meshes can be mixed.
 
