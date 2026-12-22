@@ -9,7 +9,7 @@ symbol pack was made (17 November 2026), and how to add to it.
 
 KaeGae has no symbol pack for either, so **stay on 1.1.1 to use the mods**. We haven't had either
 version's files here: everything in this table is reported by others, not checked by us (as of
-21 December 2026).
+22 December 2026; no newer version was found then).
 
 | | 1.1.2 | 1.1.3 |
 |---|---|---|
@@ -21,6 +21,47 @@ version's files here: everything in this table is reported by others, not checke
 nxnative also reports that 1.1.3 rebuilt `main` only (`subsdk0` and `sdk` are 1.1.1's), that it found
 all 25 functions it uses once each, and that 20 of the 8,384 `Pack/` files in both versions changed.
 So `tools/port_pack.py` can probably make most of a 1.1.3 pack, but nobody has tried it here.
+
+### A 1.1.1 to 1.1.3 address table (seen 22 December 2026)
+
+Longshot is adding 1.1.3 in an open pull request by omgitsgela
+([4188](https://git.magicbean.dev/MagicBeanDev/Longshot/pulls/4188), still in progress, GPL-3.0-or-later). Its
+`game/sites/sites.toml` gives 574 places in `main` for both versions, found by matching code.
+
+- **Checked here, 1.1.1 side:** 266 of its rows come with the instructions expected there. All 266 match our 1.1.1 `main.bin`.
+- **Not checked, 1.1.3 side:** we have no 1.1.3 `main`. One place, the frame ratio at `main+0x6A3F30`, is also what nxnative
+  gives for 1.1.3.
+- The distance between the versions isn't constant (over 200 different ones), so there is no shortcut offset.
+
+24 names in our [1.1.1 pack](../symbols/e0f3ccfa.toml) are at exactly an address in that table. **Use the last column to check a port
+against, not as a finished pack**: run `tools/port_pack.py` on a real 1.1.3 `main` and compare.
+
+| Name | 1.1.1 (`main+`) | 1.1.3 (`main+`), claimed |
+|---|---|---|
+| `CctChangePosition` | `0x6B2530` | `0x69B1B0` |
+| `SetActorLife` | `0x49D8C0` | `0x519A60` |
+| `BodySetLinearVelocity` | `0x12DBE0` | `0x1F4C80` |
+| `PouchAddContent` | `0x110D570` | `0x10EDE90` |
+| `PouchGetContentNum` | `0x5963E0` | `0x57E920` |
+| `PouchEquip` | `0xA7ACD0` | `0xAB4D60` |
+| `PouchUnequip` | `0x33A6A40` | `0x337E480` |
+| `DropReadParams` | `0xBD1C00` | `0xBC8F20` |
+| `WindowSetMessage` | `0xA6C460` | `0x67D340` |
+| `DungeonAddSmallKey` | `0x3283160` | `0x32522A0` |
+| `DungeonSetBossKey` | `0x32830E0` | `0x3252220` |
+| `DungeonSetMap` | `0x3282FE0` | `0x3252120` |
+| `DungeonSetCompass` | `0x3283060` | `0x32521A0` |
+| `GameDataFindStruct` | `0x9B3EB0` | `0x92D010` |
+| `GameDataGetInt` | `0x17B3B0` | `0x12EE90` |
+| `GameDataSetInt` | `0x9B39E0` | `0x92CB00` |
+| `GameDataSetBoolByHash` | `0x682B20` | `0x631A90` |
+| `GameDataSetEnumByHash` | `0x3E0980` | `0x3FD5A0` |
+| `EventRequestInit` | `0xD79F10` | `0xD57E20` |
+| `EventRequest` | `0xD7A820` | `0xD58730` |
+| `ActorSetPosition` | `0x944E70` | `0x94B5F0` |
+| `ActorSetTransform` | `0xC6FD60` | `0xDD1110` |
+| `FrameworkFrame` | `0x3B4EA90` | `0x3B30360` |
+| `WmSetTime` | `0x34522D0` | `0x342AC10` |
 
 ## What carries over and what doesn't
 

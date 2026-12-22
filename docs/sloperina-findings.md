@@ -4,8 +4,8 @@
 this game. Its [`docs/FINDINGS.md`](https://github.com/PracticeROM/sloperina/blob/master/docs/FINDINGS.md)
 is a long, careful record of how the game's data works, on the same build as this repo (E0F3CCFA).
 This page is our summary of the parts that matter for mods here, read from their repository at
-commit `cad5995` (9 November 2026, release 0.0.3), with later sections for 0.0.4, 0.0.4.1 and
-0.0.4.2.
+commit `cad5995` (9 November 2026, release 0.0.3), with later sections for 0.0.4, 0.0.4.1,
+0.0.4.2 and [everything up to 0.0.20](#new-up-to-0020-read-22-december-2026).
 
 - **Everything below is their finding, not ours**, unless the "Checked here" column says otherwise.
   Go to their document for the detail, the method and what they tried that didn't work.
@@ -273,6 +273,68 @@ What this means here:
   rather than `IsPause`, or they'll sit over the menu for a few frames.
 - Core takes its memory from the same small heap. Keep its blocks small and taken at start, and say in
   the log when one is refused.
+
+## New up to 0.0.20 (read 22 December 2026)
+
+Release v0.0.20 (19 December), read from their repository on 22 December. `docs/FINDINGS.md` has grown to about
+3,000 lines; this covers the parts a mod here is most likely to want. "In game" is their test, not ours. 1.0.0
+addresses are in brackets where they give one.
+
+**What we checked:** each function below marked "place" is where a function starts in our own 1.1.1 `main.bin`, and
+for most we counted the direct calls to it. That confirms the address, not what it does.
+
+### Making and removing actors
+
+| Address | What | Checked here |
+|---|---|---|
+| `0x80392a70` (`main+0x372A70`) [1.0.0 `main+0x97FEB0`] | Make an actor: `(mgr, &name, arg, handle, queue, 0, 0, 0, false, &result, 0)`. In game | Place, 38 calls. Squadala and Longshot give the same address |
+| `0x84eb1888` (`main+0x4E91888`) [`main+0x4E21428`] | Pointer to the actor manager it takes | Squadala and Longshot use the same one |
+| `0x800c6490` (`main+0xA6490`) [`main+0xC4FA0`] | Ask for an actor to be deleted: `(actor, reason)`. No drop, no death effect, not counted as a kill. In game | Place, 119 calls. Longshot has the same |
+| `0x803c8bb0` (`main+0x3A8BB0`) [`main+0x3EF850`] | Ask for an actor's death: `(D, reason, 0, internal)`, `D` = `[[actor+0x270]+0x1C0]` | Place, 29 calls |
+| `0x82d2a540` (`main+0x2D0A540`) [`main+0x2CB69B0`] | The same for another actor: `(&D, reason, 0)`. In game | Place |
+
+- The argument for making one is 0xA0 bytes, zeroed: position `+0x00`, rotation (3x3) `+0x0C`, scale `+0x30`, instance name `+0x40`
+  (never null; `""` is fine), flags `+0x98` (1 position, 2 rotation, 4 scale).
+- **Any actor that has a pack can be made on any map**; the game loads the pack itself. They made an Armos in Kokiri Forest.
+- A name without a row in `RSDB/ActorInfo` uses up a template slot for good, so check names first.
+- Not checked by them: characters with event flows, doors and bosses made this way, and what many at once do to memory.
+- Death reasons, in order from 0: `AI`, `ChemicalCriticalHitFire`, `Drowned`, `Eaten`, `PickedUp`, `Exploded`, `Burned`, `Unequiped`,
+  `FallIntoAbyss`, `PhysicsKinematicCollision`, `LifeDepleted`, `LifeCondition`, `UpperCrushed`, `SideCrushed`, `Frozen`,
+  `AutoPlacementMgr`. **Checked here:** the same 16 names in the same order start at `main+0x3EF8090` in our dump.
+- Each actor's `DeathReasonProcedures` table (`System/CombinationDataTableData/`) says which reasons it listens to. They
+  use `FallIntoAbyss` to remove an enemy: it fades out with no drop, and bosses refuse it.
+- Characters, props and scenery mostly have no Death component. Those need the delete request.
+
+### Quests and events
+
+- **ChallengeMgr holds every quest's stage**: `*[main+0x4E29950]` [`main+0x4DB9998`]. Writing the `Step_<quest>` field in the save
+  changes dialogue but not where characters stand.
+- **Set a stage** with `0x82d154a0` (`main+0x2CF54A0`) [`main+0x2CA16F0`]: `(mgr, quest, stage, flag, reset, force)`. The quest is the murmur3
+  hash of its name without `Step_`, the stage the hash of the stage's name. It refuses a quest that is not ready or complete unless
+  `force` is set. The manager writes the save itself. In game: completing the Deku Tree this way moved Mido off the path.
+  Checked here: the place (3 calls), and that `Meet_DekuTree` hashes to the `0x4DBCA27F` they give. The script command that calls it,
+  `OneShotChallengeSetStep` (`0x828de1a0`), is at the same address in our [command table](script-commands.md).
+- After writing `Step_*` fields yourself, setting the byte `mgr+0x72` to 1 makes the manager read them all again.
+- **Start any event by name** (found by [NovaOOT/OOT-PC](https://github.com/NovaOOT/OOT-PC), MIT). Make a 0x1B20-byte request with
+  `EventRequestInit` (`main+0xD79F10`), write the name into the text at `+0x1A90`, then call `EventRequest` (`main+0xD7A820`). Names are rows of
+  `RSDB/EventSetting`. Both functions are already in our [symbol pack](../symbols/e0f3ccfa.toml).
+- An event placed "at the starter" needs one: its transform goes in the request at `+0x1918` before the call. Without it they
+  got the shopkeeper at the world's origin and Link in the void.
+- **Is a minigame or boss fight running?** `GameSafetyMgr` (vtable `main+0x4BA1058`): `+0x50` holds what is switched off right now
+  (bit 6 saving, 7 warping, 8 field enemy spawning, 9 opening chests, 12 time), `+0x54` the hash of the rule's name.
+
+### Placed objects
+
+- `[actor+0x3D8]` leads to the object's entry in the map file: its hash at `+0x88`, its `Dynamic` parameters at `+0xB0`. That is
+  how to read what a chest holds without opening it. In game.
+- An actor has two names: its pack at `+0x260` and its actor name at `+0x20`. They differ for chests (`Obj_TBox_A_01` runs as
+  `TBox_Field_Iron`), so compare the right one.
+
+### Also in there, not summarised
+
+Read their page for these: guards' sight (9.36), who can be targeted (9.37), hitboxes (9.39), guarding (9.42, 9.43),
+pickup range (9.44), drowning (9.47), the item wheel (9.48), lifting (9.50), Twinrova (9.53), void-outs (9.25),
+free camera (9.30), time of day (9.31), map markers (9.33) and sound groups (9.52).
 
 ## Working with Lichii
 
