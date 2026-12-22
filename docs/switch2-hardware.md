@@ -2,7 +2,7 @@
 
 What it takes for KaeGae Core and the mods to run on a console instead of an emulator, for
 [issue 2](https://github.com/Kabosune/oot-remake-modding/issues/2). Written 21 December 2026 from the source code of the
-loaders, public documentation, our shipped zips and a 1.1.1 `main`. **Nothing here was run on a console**: the only console
+loaders, public documentation, our shipped zips and the 1.1.1 `main`, `rtld` and `sdk`. **Nothing here was run on a console**: the only console
 results are the tester's reports in the issue.
 
 Each claim is marked **confirmed** (read directly in a file or source), **likely** (the evidence points one way, not seen on a
@@ -14,7 +14,7 @@ console) or **unknown**.
   `main` is marked execute-only: the processor may run its code, but reading it as data is an error. Emulators seem to let the
   read through.
 - Core does such a read at the very start, before its first log line. First Person 1.x did its first one on the R3 press.
-  That is where each of them crashed.
+  That fits when each of them crashed.
 - **The debug log is not the cause**, and the NSO header fix probably wasn't either. See [corrections](#corrections-to-what-we-told-the-tester).
 - **Next:** fix Core first (three small changes, below), then ask for one test. The zips there now aren't worth the tester's
   time: `no-debug-log` still does the forbidden read.
@@ -71,15 +71,15 @@ So both kaiHEN zips are what we said they are (**confirmed**). The reasons we ga
 - **BTI: very unlikely.** Our modules contain no BTI instructions, aren't built with `-mbranch-protection`, and 1.1.1's `main`
   has no BTI instructions either (**confirmed**). [Switchbrew](https://switchbrew.org/wiki/Security_Mitigations) describes
   return-address signing for games, which doesn't affect code that doesn't use it.
-- **`main`'s GOT being read-only: possible, still unknown.** All the import slots Core changes lie inside the range that
-  `main` gives as "read-only after relocation" (**confirmed**: slots at `0x4CBF540`..`0x4CC05D0`, range
-  `0x484D000`..`0x4CD0000`). Whether the console's `rtld` really locks that range before our module starts is **unknown**.
-  kaiHEN's own frame counter checks that a slot is writable before changing it. Core doesn't.
-  A crash of `no-debug-log` wouldn't show this, because the read in section 3 comes first.
+- **`main`'s GOT being read-only: unlikely.** The import slots Core changes (`0x4CBF5B8`..`0x4CBF710`) lie inside the range
+  that `main` gives as "read-only after relocation" (`0x484D000`..`0x4CD0000`). But `main`'s start code only makes
+  `0x484D000`..`0x4CBF000` read-only, because `main` binds its imports on first use, and `rtld` has to write each slot then
+  (**confirmed** in the 1.1.1 `main`, `rtld` and `sdk`; not seen on a console). Checking that a slot is writable before
+  changing it is still a sensible safeguard; kaiHEN's own frame counter does so.
 
 ## 3. What can fail on a console but pass on an emulator
 
-Ranked, most likely first.
+Numbers 1 to 3 could crash the game at startup, the most likely first. Numbers 4 to 6 come later in the game.
 
 ### 1. Reading `main`'s code (likely the crash)
 
@@ -88,6 +88,7 @@ Ranked, most likely first.
 | 1.1.1's `main` has flag `0x40`; two format references call it execute-only memory: [Switchbrew](https://switchbrew.org/wiki/NSO0), [nintendo-formats](https://nintendo-formats.com/libs/switch/nso0.html) | confirmed |
 | Switchbrew says newer Switch 2 games may use it, for the main module only | confirmed that it says so |
 | The game's 15.8 million code words contain no load that reads a constant from the code section, which is what a compiler does for execute-only code | confirmed |
+| The game's own `rtld` and `sdk` handle a module whose code can't be read: they then take the module header from the start of its read-only data. 1.1.1's `main` has that second header at `0x3C47000` | confirmed |
 | Core reads `main + 4`, in the code section, at startup (`api/core/core.c:17`), before its first log line | confirmed |
 | First Person 1.x keeps its number constants in the code section. The first one is read right after the R3 check, **before** the keyboard read and with either hide setting. Both First Person test zips still have them | confirmed |
 | ns2jb-modloader keeps flag `0x40` when it patches `main` ([`lazy-nso.c`](https://github.com/SebaaMG/ns2jb-modloader/blob/50d473e/native/lazy-nso.c)), so First Person ran with it | confirmed |
@@ -97,7 +98,7 @@ What speaks against it: exlaunch-ounce only recognises modules whose code is rea
 mentions this game. Its notes don't say which game its full test ran on, or that it read `main`'s code. One crash code would
 settle it: `2168-0002` (data abort) fits this explanation, `2168-0008` would be a forbidden system call.
 
-Three places in Core do it: `core.c:17`, `imports.c:37` (`module + 4`) and `hooks.c:38` (the check for our own patch). The
+Three files in Core do it: `core.c:17`, `imports.c:37` (`module + 4`) and `hooks.c:38` and `45` (the check for our own patch). The
 mods' own code wasn't searched completely.
 
 ### 2. A module header that is too short (likely a real bug, unknown whether this game trips on it)
@@ -106,11 +107,12 @@ Our `MOD0` header (`api/core/crt0.S`) ends after the module object. Newer SDK mo
 ([Switchbrew](https://switchbrew.org/wiki/MOD)). In our modules, text strings sit where those fields should be
 (**confirmed**). kaiHEN's `attach` had the same fault: when a game asked for its list of modules, the SDK used that data as
 offsets and the game crashed ([pull request 80](https://github.com/ouncebrew/kaihen/pull/80)). `main` doesn't contain the name
-of that function (**confirmed**), but the SDK may use it internally (**unknown**). Even the load-only build has this fault.
+of that function (**confirmed**), but the SDK has it and may call it itself (**unknown**). Even the load-only build has this fault.
 
-### 3. A read-only import table (unknown)
+### 3. A read-only import table (unlikely)
 
-See section 2. If the table is locked, Core's first write to it crashes the game.
+See section 2. The game's own code leaves these slots writable. If something else locked them, Core's first write would crash
+the game.
 
 ### 4. NVN drawing (unknown)
 
@@ -147,9 +149,10 @@ stop-on-error behaviour off around the call, so the expected result is only that
    the hook point off when the code can't be read.
 2. **Complete the `MOD0` header** in `api/core/crt0.S`, as pull request 80 does for `attach`: an empty read-only range, a
    module name and the build ID, then zeros.
-3. **Check that an import slot is writable** before changing it, and leave that feature off if it isn't. The game then starts
-   without a Mods menu instead of crashing.
-4. If the slots do turn out to be locked: Core could export `nvnBootstrapLoader` and the controller functions under their own
+3. **Check that an import slot is writable** before changing it, and leave that feature off if it isn't. This is only a
+   safeguard: the slots should be writable. If they aren't, the game starts without a Mods menu instead of crashing.
+4. **Only if a test shows that the slots can't be written**, which isn't expected: Core could export `nvnBootstrapLoader`
+   and the controller functions under their own
    names. exlaunch-ounce's notes say `rtld` looks names up in load order and added modules come before `sdk`, so `main`
    should then be linked to Core directly. Not tried.
 5. **First Person 1.x and other code placed inside `main`:** build constants with instructions instead of loading them from
@@ -170,7 +173,7 @@ attach = 0
 | Step | Do | Result and meaning |
 |---|---|---|
 | **1. Fixed Core, no `.ips`** | Start the game, load a save, press `-` and `+` together | **Menu opens:** loading, import slots and drawing all work. Go to step 3 |
-| | | **Game runs, no menu:** loading works. The import slots are probably locked: fix 4 next. No step 2 needed |
+| | | **Game runs, no menu:** loading works. The import slots weren't changed: not found, or not writable. Find out which before trying fix 4. No step 2 needed |
 | | | **Crash at the logo:** note the error code, do step 2 |
 | | | **Crash later, or when the menu opens:** drawing. Note the error code and stop |
 | **2. Fixed load-only** (only after a crash at the logo) | Start the game | **Runs:** the crash is in what Core does at startup. **Crashes:** the console doesn't accept the module itself |
@@ -184,7 +187,7 @@ In the best case that is two starts of the game. The error code on the crash scr
 - "kaiHEN rejects the file as `InvalidNso`" is wrong for our module. kaiHEN doesn't run that check on it.
 - BTI isn't the next suspect, and we don't build with `-mbranch-protection=standard`.
 - "If load-only boots and no-debug-log crashes, the GOT is read-only" doesn't follow. The read of `main`'s code comes earlier
-  and explains the same result.
+  and explains the same result, and the game's own code leaves those slots writable.
 - The keyboard was not a likely cause of the First Person crash. `first-person-no-keyboard` and
   `first-person-no-keyboard-no-hide` would probably crash on R3 as well, where their patch is applied.
 - The `main` workaround needs the header changes listed in section 1.
@@ -193,6 +196,7 @@ In the best case that is two starts of the game. The error code on the crash scr
 ## What could not be checked
 
 - Anything on a console, including whether execute-only is enforced for this game and what the crash codes were.
-- The game's `rtld` and `sdk`: when the import table gets locked, and whether the SDK lists the modules at startup.
+- Whether the SDK lists the loaded modules at startup. The game's `rtld` and `sdk` were only read for how they find modules
+  and lock the import table.
 - Nintendo's own loader, for its view of the old header values.
 - 1.0.0's `main`: its flags are recorded as `0xFF` too ([game versions](game-versions.md)), but its code wasn't examined here.
