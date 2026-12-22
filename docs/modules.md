@@ -23,6 +23,9 @@ to `subsdk8` to mods; sloperinaGZ uses `subsdk9`. A mod folder's `exefs/` can ho
 - Imports resolve against the other modules by name. `main` exports `nnMain` and `aligned_alloc`;
   `sdk` exports `nvnBootstrapLoader` and the `nn::hid` functions. The build refuses imports it
   doesn't know about (`CORE_IMPORTS` in `tools/kaemod.py`, `[core.imports]` in a mod's `mod.toml`).
+- `main`'s code is marked execute-only: run it, but don't read it as data (its read-only data and `.data` are fine).
+  An inline `svc` lists `KAE_SVC_CHANGES` (`api/include/kae_svc.h`). Emulators forgive both mistakes, a console may not
+  ([switch2-hardware.md](switch2-hardware.md)); `tests/test_kaegae_console.py` checks the second.
 - Core finds `main`'s base from `nnMain` and recognises the build by where `nnMain` and MOD0 are
   (`[detect]` in `symbols/<build>.toml`). The base moves from run to run (seen: `0x8052f000`,
   `0x801df000`). Mods get addresses by name (`kae_sym`), or the base itself (`kae_game_base`).
@@ -45,7 +48,7 @@ to `subsdk8` to mods; sloperinaGZ uses `subsdk9`. A mod folder's `exefs/` can ho
   `actor_move` event. Slot 1 (Core 0.8) is `Camera.View`, `f_804e48c0` right after it writes a
   view's matrix (`0x804e5068`, First Person 1.x's old site): mid-function, so the stub keeps x16,
   x17, x29, x30 and Core's `view_entry.S` the rest. Mods get it as the `view` event. Core checks
-  each stub's tag before writing its slot.
+  each stub's tag before writing its slot, where `main`'s code can be read.
   `tests/test_kaegae_hooks.py` runs the stub on a real main.
 
 ## Drawing (tested)

@@ -2,7 +2,11 @@
 //
 // rtld reads the word at offset 4 to find MOD0, relocates the module, resolves its imports
 // against the other modules (main, sdk, other subsdk) and calls DT_INIT (kp_module_init, set by
-// the link command). MOD0's last word points at space rtld uses for its own record of the module.
+// the link command). MOD0's seventh word points at space rtld uses for its own record of the module.
+//
+// The six words after that came with newer SDKs (the game's own modules have them, and sdk may read
+// them when it lists the loaded modules): the part that is read-only after relocation (none here:
+// start = end), the module's name and its build ID note.
 
     .section .text.header, "ax", %progbits
     .global __kp_module_start
@@ -24,6 +28,19 @@ __kp_mod0:
     .word   __kp_eh_hdr_start   - __kp_mod0
     .word   __kp_eh_hdr_end     - __kp_mod0
     .word   __kp_rtld_object    - __kp_mod0
+    .word   __kp_data_start     - __kp_mod0      // read-only after relocation: start
+    .word   __kp_data_start     - __kp_mod0      // ... and end
+    .word   .Lname              - __kp_mod0
+    .word   .Lname_end          - __kp_mod0
+    .word   __kp_build_id_start - __kp_mod0
+    .word   __kp_build_id_end   - __kp_mod0
+.Lname:                             // 0, the length, the text and a 0 that isn't counted
+    .word   0
+    .word   .Lname_end - .Lname_text
+.Lname_text:
+    .ascii  "KaeGae"
+.Lname_end:
+    .byte   0
 
     .section .bss.rtld_object, "aw", %nobits
     .p2align 4

@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "kae_svc.h"
 #include "kaegae.h"
 
 // The oldest minor version of this major version that Core still runs mods for (see kaegae.h).
@@ -28,6 +29,7 @@ size_t kp_vformat(char *out, size_t cap, const char *format, va_list args);
 // ---- the system (platform.c; the tests swap in their own) ----
 void kp_debug_out(const char *text, size_t length);
 bool kp_readable(uintptr_t address, size_t size);   // mapped and readable
+bool kp_writable(uintptr_t address, size_t size);   // mapped, readable and writable
 
 // ---- locks (two threads call into Core: the game's and its render thread) ----
 typedef volatile char kp_lock_t;
@@ -37,7 +39,7 @@ typedef volatile char kp_lock_t;
 static inline void kp_sleep_ns(int64_t ns) {
 #if defined(__aarch64__)
     register int64_t x0 __asm__("x0") = ns;
-    __asm__ volatile("svc #0xB" : "+r"(x0) : : "x1", "x2", "x3", "x4", "x5", "x6", "x7", "memory");
+    __asm__ volatile("svc #0xB" : "+r"(x0) : : "x1", "x2", "x3", "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
 #else
     (void)ns;   // the PC unit tests: one thread, the lock is never contended
 #endif
@@ -53,7 +55,7 @@ static inline void kp_unlock(kp_lock_t *l) { __atomic_clear(l, __ATOMIC_RELEASE)
 static inline uint64_t kp_tick(void) {
 #if defined(__aarch64__)
     register uint64_t x0 __asm__("x0");
-    __asm__ volatile("svc #0x1E" : "=r"(x0) : : "x1", "x2", "x3", "x4", "x5", "x6", "x7", "memory");
+    __asm__ volatile("svc #0x1E" : "=r"(x0) : : "x1", "x2", "x3", "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
     return x0;
 #else
     return 0;
@@ -71,7 +73,7 @@ static inline bool kp_is_longshot(void) {
         register uint64_t x1 __asm__("x1") = 11;   // RandomEntropy
         register uint64_t x2 __asm__("x2") = 0;
         register uint64_t x3 __asm__("x3") = i;
-        __asm__ volatile("svc #0x29" : "=r"(x0), "+r"(x1) : "r"(x2), "r"(x3) : "x4", "x5", "x6", "x7", "memory");
+        __asm__ volatile("svc #0x29" : "=r"(x0), "+r"(x1), "+r"(x2), "+r"(x3) : : "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
         if ((uint32_t)x0 != 0)
             return false;
         v[i] = x1;
@@ -106,11 +108,12 @@ extern const unsigned kp_build_count;
 extern uintptr_t kp_main;            // main's base address, 0 if the build isn't known
 extern const kp_build_t *kp_build;
 
-// The address of the GOT slot through which `module` calls the import `name`, or 0.
-uintptr_t *kp_import_slot(uintptr_t module, const char *name);
+// The address of the GOT slot through which main calls the import `name`, or 0.
+uintptr_t *kp_import_slot(const char *name);
 // Puts `wrapper` in main's slot for the import `name`. Returns the function to call instead:
 // whatever another module had put there, or `own`, Core's own import of the same function.
-// Null, and nothing changed, if main doesn't import it or there would be nothing to call.
+// Null, and nothing changed, if main doesn't import it, there would be nothing to call, or the slot
+// can't be written.
 void *kp_wrap_import(const char *name, void *wrapper, void *own);
 
 // ---- mods ----

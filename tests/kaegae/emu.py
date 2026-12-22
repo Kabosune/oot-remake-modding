@@ -5,10 +5,20 @@ AArch64 modules, and this file does what the game's rtld and the system do aroun
   link      relocates every module and resolves its imports against the others, by name
   call      runs a function to its return
   svc       debug output is collected in `log`; memory queries answer from what is mapped
+
+An emulator forgives things a console may not, so there is a strict console mode with two parts:
+
+  lose_registers  after every system call the registers a call may change are changed: x8-x17 are 0,
+                  x1-x7 hold junk unless the call returns something in them, v0-v7 and v16-v31 are 0.
+                  Atmosphere's kernel does this (the v registers only when the thread was switched
+                  out during the call; here always).
+  execute_only    memory has the permissions the system would give it, and main's code can be run
+                  but not read (the game's main has that flag).
 """
 import struct
 
-from unicorn import Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_INTR
+from unicorn import (Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_INTR, UC_PROT_EXEC, UC_PROT_READ,
+                     UC_PROT_WRITE)
 from unicorn.arm64_const import *
 
 PAGE = 0x1000
@@ -47,7 +57,8 @@ class Module:
 
 
 class Process:
-    def __init__(self):
+    def __init__(self, lose_registers=False, execute_only=False):
+        self.lose_registers, self.execute_only = lose_registers, execute_only
         self.uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
         self.uc.reg_write(UC_ARM64_REG_CPACR_EL1, 0x300000)   # floating point on
         self.uc.mem_map(STACK_TOP - STACK_SIZE, STACK_SIZE)
@@ -82,6 +93,11 @@ class Process:
         for vaddr, data, _ in segments:
             self.write(base + vaddr, data)
         module = Module(name, base, size)
+        if self.execute_only:        # every module here ends with its read-only and its writable segment
+            ro, rw = (segments[i][0] & ~(PAGE - 1) for i in (-2, -1))
+            self.uc.mem_protect(base, ro, UC_PROT_EXEC if name == "main" else UC_PROT_READ | UC_PROT_EXEC)
+            self.uc.mem_protect(base + ro, rw - ro, UC_PROT_READ)
+            self.uc.mem_protect(base + rw, size - rw, UC_PROT_READ | UC_PROT_WRITE)
         self.modules.append(module)
         return module
 
@@ -164,9 +180,10 @@ class Process:
             uc.reg_write(UC_ARM64_REG_X0, 0)
         elif svc == 0x6:     # QueryMemory(info, _, address)
             out, address = uc.reg_read(UC_ARM64_REG_X0), uc.reg_read(UC_ARM64_REG_X2)
-            region = next(((s, e) for s, e, _ in uc.mem_regions() if s <= address <= e), None)
-            if region:
-                info = struct.pack("<QQIIIIII", region[0], region[1] - region[0] + 1, 3, 0, 3, 0, 0, 0)
+            region = next((r for r in uc.mem_regions() if r[0] <= address <= r[1]), None)
+            if region:               # Unicorn's permission bits are the system's: read 1, write 2, execute 4
+                permission = region[2] if self.execute_only else 3
+                info = struct.pack("<QQIIIIII", region[0], region[1] - region[0] + 1, 3, 0, permission, 0, 0, 0)
             else:
                 info = struct.pack("<QQIIIIII", address & ~(PAGE - 1), PAGE, 0, 0, 0, 0, 0, 0)
             self.write(out, info)
@@ -176,7 +193,16 @@ class Process:
         elif svc == 0x1E:    # GetSystemTick: 2 ms a call, so nothing Core caches is seen twice
             self.ticks += 38400
             uc.reg_write(UC_ARM64_REG_X0, self.ticks)
-        elif svc == 0x29:    # GetInfo: nothing to tell
-            uc.reg_write(UC_ARM64_REG_X0, 0xE401)
+        elif svc == 0x29:    # GetInfo(_, type, handle, subtype): random numbers in strict mode, else nothing to tell
+            known = self.lose_registers and uc.reg_read(UC_ARM64_REG_X1) == 11
+            uc.reg_write(UC_ARM64_REG_X0, 0 if known else 0xE401)
+            uc.reg_write(UC_ARM64_REG_X1, 0x243F6A8885A308D3 if known else 0)
         else:
             raise AssertionError(f"svc {svc:#x} isn't handled")
+        if self.lose_registers:
+            for i in range(2 if svc in (0x6, 0x29) else 1, 8):      # those two return something in x1 as well
+                uc.reg_write(UC_ARM64_REG_X0 + i, 0xBAD0BAD0BAD00000 + i)
+            for i in range(8, 18):
+                uc.reg_write(UC_ARM64_REG_X0 + i, 0)
+            for i in (*range(8), *range(16, 32)):
+                uc.reg_write(UC_ARM64_REG_Q0 + i, 0)

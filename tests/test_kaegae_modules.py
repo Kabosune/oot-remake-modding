@@ -2,7 +2,11 @@
 they ship (tools/kaemod.py), loaded and linked by a small stand-in for the game's rtld, and run
 in Unicorn against a fake game and a fake system module (tests/kaegae/).
 
-    python3 tests/test_kaegae_modules.py
+    python3 tests/test_kaegae_modules.py                       # everything
+    python3 tests/test_kaegae_modules.py 1.1.1 --console       # one game version, one mode (or --plain)
+
+Everything runs twice per game version: plain, and in strict console mode (tests/kaegae/emu.py),
+where system calls change every register they may and main's code can't be read.
 
 What this can show: Core's own logic on real AArch64 code, the module format, and that mods work
 as their own modules or linked into Core's, whichever module starts first. What it can't show is
@@ -32,6 +36,7 @@ import kaegae_symbols  # noqa: E402
 
 PACKS = {pack["version"]: pack for pack in kaegae_symbols.load_packs()}
 PACK = PACKS["1.1.1"]      # the fake game's version: main() runs every test once per version (sets this)
+CONSOLE = False            # strict console mode: main() runs every test without and with it (sets this)
 CORE_VERSION = kaemod.core_version()
 MAIN_BASE, SDK_BASE, CORE_BASE, MOD_BASE = 0x8052F000, 0x70000000, 0x90000000, 0x91000000
 VIEW_LEAD = 0x168          # fake_main_view.S: from the start of view_update to its hook point site
@@ -52,7 +57,7 @@ SECTIONS {{
   . = {move:#x};
   .text_move : {{ KEEP(*(.text_move)) }} :move
   . = {mod0:#x};
-  .rodata   : {{ KEEP(*(.rodata.mod0)) *(.rodata .rodata.*) }} :ro
+  .rodata   : {{ KEEP(*(.rodata.mod0)) *(.rodata .rodata.*) HIDDEN(__kp_build_id_start = .); HIDDEN(__kp_build_id_end = .); }} :ro
   .hash     : {{ *(.hash) }} :ro
   .gnu.hash : {{ *(.gnu.hash) }} :ro
   .dynsym   : {{ *(.dynsym) }} :ro
@@ -61,10 +66,11 @@ SECTIONS {{
   .rela.plt : {{ *(.rela.plt) }} :ro
   .eh_frame_hdr : {{ HIDDEN(__kp_eh_hdr_start = .); *(.eh_frame_hdr) HIDDEN(__kp_eh_hdr_end = .); }} :ro
   . = ALIGN(0x1000);
-  .data     : {{ *(.data .data.*) }} :rw
+  .data     : {{ HIDDEN(__kp_data_start = .); *(.data .data.*) }} :rw
   .dynamic  : {{ HIDDEN(__kp_dynamic = .); *(.dynamic) }} :rw :dyn
   .got      : {{ *(.got) }} :rw
   .got.plt  : {{ *(.got.plt) }} :rw
+  . = ALIGN(0x1000);
   .bss (NOLOAD) : {{ HIDDEN(__kp_bss_start = .); *(.bss.rtld_object) *(.bss .bss.*) *(COMMON) HIDDEN(__kp_bss_end = .); }} :rw
   /DISCARD/ : {{ *(.interp) *(.comment) *(.note*) *(.ARM.attributes) }}
 }}
@@ -146,10 +152,10 @@ class Game:
     """A process with the fake game in it and the built modules loaded, linked and started."""
 
     def __init__(self, fakes, files, order="core-first", lazy=True, patched=True, sdk="sdk", with_core=True,
-                 other_hook=False, pack=None):
+                 other_hook=False, pack=None, lock_imports=False):
         pack = pack or PACK
         main_elf, sdks = fakes
-        p = self.p = emu.Process()
+        p = self.p = emu.Process(lose_registers=CONSOLE, execute_only=CONSOLE)
         self.main = p.load("main", MAIN_BASE, emu.elf_segments(main_elf), size=pack["detect"]["size"])
         write_fake_pouch(p, pack)
         if patched:
@@ -170,6 +176,11 @@ class Game:
             assert at >= 0 and at % 8 == 0, "main's slot for nvnBootstrapLoader wasn't found"
             slot = start + at
             p.write(slot, struct.pack("<Q", self.sdk.exports["sdk_other_hook"]))
+        if lock_imports:   # main's import table made read-only after linking, as "read-only after relocation" would
+            assert not lazy and CONSOLE, "lock_imports needs main's imports bound (lazy=False) and strict console mode"
+            mod0 = MAIN_BASE + pack["detect"]["mod0"]
+            start = MAIN_BASE + (emu.elf_segments(main_elf)[-1][0] & ~0xFFF)
+            p.uc.mem_protect(start, mod0 + p.u32(mod0 + 8) - start, emu.UC_PROT_READ)      # up to its .bss
         for m in (added if order == "core-first" else added[::-1]):
             if m.init:
                 p.call(m.init)
@@ -479,14 +490,29 @@ def suite():
         print("settings with no SD card: ok (off, said once, the menu works)")
 
         g = Game(fakes, separate, patched=False)
-        g.expect("hook point Actor.MoveUpdate off: main isn't patched")
+        if CONSOLE:   # Core can't see that the patch is missing: it fills its slots, and nothing calls them
+            g.expect("hook point in place: Actor.MoveUpdate (not checked")
+        else:
+            g.expect("hook point Actor.MoveUpdate off: main isn't patched")
         g.game("game_boot")
-        g.expect("event.actor_move: no", "start: has 1110110", "start: subscribed 0 0 -3 0",
-                 "mod kaegae.hello 0.5.0 started", "mod kaegae.test-probe 1.2.3 started")
+        if not CONSOLE:
+            g.expect("event.actor_move: no", "start: has 1110110", "start: subscribed 0 0 -3 0")
+        g.expect("mod kaegae.hello 0.5.0 started", "mod kaegae.test-probe 1.2.3 started")
         for _ in range(3):
             g.frame()
         g.expect("report: frames 3 inputs 6 moves 0 draws 3")
         print("without Core's patch to main: ok (actor_move off, everything else on)")
+
+        if CONSOLE:
+            g = Game(fakes, separate, lazy=False, lock_imports=True)
+            g.expect("import nvnBootstrapLoader left alone: its slot can't be written",
+                     "drawing off", "input off", "motion off", "Mods menu off")
+            g.game("game_boot")
+            g.set_controller(3)
+            for _ in range(2):
+                g.frame()
+            assert g.states(0)[0][0] == 3 and g.rects() == [] and g.sdk_int("sdk_presents") == 2
+            print("a locked import table: ok (Core says so and changes nothing, the game runs)")
 
         g = Game(fakes, separate, lazy=False, other_hook=True)
         check_full_run(g)
@@ -541,21 +567,23 @@ def suite():
               "has its settings page)")
         # mods built for API 0.5 and released before 0.6, unchanged, on this Core (0.6 and later run them):
         # tests/kaegae/old-mods holds the zips as they were released
-        old = {}
-        for zip_name, slot in (("slopped-up-sloperina-0.2.1-api0.5.zip", "subsdk2"), ("mouse-grab-0.2.0-api0.5.zip", "subsdk3")):
-            with zipfile.ZipFile(HERE / "old-mods" / zip_name) as z:
-                (module,) = [n for n in z.namelist() if "/exefs/subsdk" in n]
-                assert 'api = "0.5"' in z.read(next(n for n in z.namelist() if n.endswith("mod.toml"))).decode()
-                old[f"exefs/{slot}"] = z.read(module)
-        core_only = kaemod.build([], False, tmp / "core-only")
-        g = Game(fakes, {**core_only, **old})
-        g.p.uc.mem_map(0x40000000, 0x10000)
-        g.game("game_boot")
-        for _ in range(3):
-            g.frame(actor=0x40000000)
-        g.expect(f"Core {CORE_VERSION} loaded", "mod kabosune.slopped-up-sloperina 0.2.1 started", "mod kabosune.mouse-grab 0.2.0 started")
-        assert not g.logged(" is off"), g.logged(" is off")
-        print("mods built for API 0.5 on Core 0.8: ok (the released Slopped Up Sloperina and Mouse Grab start)")
+        if not CONSOLE:
+            old = {}
+            for zip_name, slot in (("slopped-up-sloperina-0.2.1-api0.5.zip", "subsdk2"), ("mouse-grab-0.2.0-api0.5.zip", "subsdk3")):
+                with zipfile.ZipFile(HERE / "old-mods" / zip_name) as z:
+                    (module,) = [n for n in z.namelist() if "/exefs/subsdk" in n]
+                    assert 'api = "0.5"' in z.read(next(n for n in z.namelist() if n.endswith("mod.toml"))).decode()
+                    old[f"exefs/{slot}"] = z.read(module)
+            core_only = kaemod.build([], False, tmp / "core-only")
+            g = Game(fakes, {**core_only, **old})
+            g.p.uc.mem_map(0x40000000, 0x10000)
+            g.game("game_boot")
+            for _ in range(3):
+                g.frame(actor=0x40000000)
+            g.expect(f"Core {CORE_VERSION} loaded", "mod kabosune.slopped-up-sloperina 0.2.1 started", "mod kabosune.mouse-grab 0.2.0 started")
+            assert not g.logged(" is off"), g.logged(" is off")
+            print("mods built for API 0.5 on Core 0.8: ok (the released Slopped Up Sloperina and Mouse Grab start)")
+        # (not in strict console mode: these builds have the short register lists)
 
         # keys (0.7): bindings get a keyboard key in the Mods menu, kept in the settings file. A 0.7 mod
         # reads them with kae_binding_held / kae_binding_pressed; for older mods (Hello, 0.5) Core adds
@@ -724,69 +752,77 @@ def suite():
         # nnMain, runs its frames on Core's frame event, opens its menu with R + right stick down, draws
         # it through Core, hides the controller from the game while it's open, and closes it again.
         slopped = kaemod.Mod(REPO / "mods" / "slopped-up-sloperina")
-        g = Game(fakes, kaemod.build([slopped], False, tmp / "slopped"))
-        g.game("game_boot")
-        g.expect(f"mod kabosune.slopped-up-sloperina {slopped.manifest['version']} started", f"sloperinaGZ 0.0.4.2 on game {PACK['version']}")
-        A, R, RS_DOWN = 1 << 0, 1 << 7, 1 << 23
-        BACKGROUND = 0x181820
+        if not CONSOLE:
+            g = Game(fakes, kaemod.build([slopped], False, tmp / "slopped"))
+            g.game("game_boot")
+            g.expect(f"mod kabosune.slopped-up-sloperina {slopped.manifest['version']} started", f"sloperinaGZ 0.0.4.2 on game {PACK['version']}")
+            A, R, RS_DOWN = 1 << 0, 1 << 7, 1 << 23
+            BACKGROUND = 0x181820
 
-        def slopped_frame(buttons):
-            g.set_controller(buttons)
-            g.frame()
-            return g.states(0)[-1][0], [r for r in g.rects() if r[4] == BACKGROUND]
-        for _ in range(3):
-            slopped_frame(0)
-        g.expect(f"running on game {PACK['version']} (on KaeGae Core")
-        assert slopped_frame(A)[0] & A                                               # menu closed: the game sees A
-        slopped_frame(R | RS_DOWN)                                                   # gz's combination opens the menu
-        seen, panels = slopped_frame(0)
-        menu = [r for r in panels if r[0] == 1280 * 35 // 1000]
-        assert menu and menu[0][3] > 100, panels                                     # the menu's panel, under the D-pad
-        assert sdk_rect_total(g) > 200, sdk_rect_total(g)                            # ... with its text
-        assert [r for r in g.rects() if r[4] == 0xE0E0E0], "no button prompts (key caps) under the menu"
-        assert slopped_frame(A)[0] == 0, "the game saw A while the menu was open"
-        slopped_frame(R | RS_DOWN)                                                   # the same again closes it
-        slopped_frame(0)
-        seen, panels = slopped_frame(A)
-        assert seen & A and not [r for r in panels if r[0] == 1280 * 35 // 1000], panels
-        assert not g.p.unresolved, g.p.unresolved
-        print(f"Slopped Up Sloperina: ok (starts on {PACK['version']}, opens and draws its menu through Core, hides the controller "
-              f"from the game while it's open; {sdk_rect_total(g)} rectangles in its last frame)")
-
-        # its shortcuts are bindings on Core's page (0.4.0): saved with their buttons, and with a key
-        # from the settings file F1 opens its menu, Backspace closes it (fixed keys inside the menu)
-        text = "[kabosune.slopped-up-sloperina]\nOpen / close the menu (key) = F1\nSave position (key) = F5\n"
-        g = Game(fakes, kaemod.build([slopped], False, tmp / "slopped"))
-        g.p.write(g.sdk.exports["sdk_file"], text.encode())
-        g.p.write(g.sdk.exports["sdk_file_len"], struct.pack("<i", len(text)))
-        g.game("game_boot")
-        for _ in range(3):
-            slopped_frame(0)
-        g.expect("settings: 2 loaded")
-        F1, BACKSPACE = 58, 42
-
-        def press_key(code):
-            g.p.write(g.sdk.exports["sdk_keys"], struct.pack("<4Q", *[(1 << (code & 63)) if i == code >> 6 else 0 for i in range(4)]))
+            def slopped_frame(buttons):
+                g.set_controller(buttons)
+                g.frame()
+                return g.states(0)[-1][0], [r for r in g.rects() if r[4] == BACKGROUND]
+            for _ in range(3):
+                slopped_frame(0)
+            g.expect(f"running on game {PACK['version']} (on KaeGae Core")
+            assert slopped_frame(A)[0] & A                                               # menu closed: the game sees A
+            slopped_frame(R | RS_DOWN)                                                   # gz's combination opens the menu
             seen, panels = slopped_frame(0)
-            g.p.write(g.sdk.exports["sdk_keys"], bytes(32))
+            menu = [r for r in panels if r[0] == 1280 * 35 // 1000]
+            assert menu and menu[0][3] > 100, panels                                     # the menu's panel, under the D-pad
+            assert sdk_rect_total(g) > 200, sdk_rect_total(g)                            # ... with its text
+            assert [r for r in g.rects() if r[4] == 0xE0E0E0], "no button prompts (key caps) under the menu"
+            assert slopped_frame(A)[0] == 0, "the game saw A while the menu was open"
+            slopped_frame(R | RS_DOWN)                                                   # the same again closes it
             slopped_frame(0)
-            return seen, [r for r in g.rects() if r[4] == BACKGROUND and r[0] == 1280 * 35 // 1000]
-        seen, menu = press_key(F1)
-        assert menu, "F1 didn't open the menu"
-        assert slopped_frame(A)[0] == 0, "the game saw A while the menu was open"
-        seen, menu = press_key(BACKSPACE)
-        assert not menu, "Backspace didn't close the menu at its top level"
-        assert slopped_frame(A)[0] & A
-        assert g.sdk_int("sdk_keyboard_early_reads") == 0
-        frames(MINUS | PLUS, 3)
-        frames(0, 3)
-        frames(MINUS | PLUS, 3)
-        frames(0, 3)
-        saved = sd_file(g)
-        assert "Open / close the menu = 0x800080\nOpen / close the menu (key) = F1\n" in saved, saved
-        assert "Save position = 0x2080\nSave position (key) = F5\n" in saved and "Watches: show / hide = 0x4080\n" in saved, saved
-        print("Slopped Up Sloperina's shortcuts on Core's page: ok (saved with their buttons and keys; F1 opens its menu, "
-              "Backspace closes it)")
+            seen, panels = slopped_frame(A)
+            assert seen & A and not [r for r in panels if r[0] == 1280 * 35 // 1000], panels
+            assert not g.p.unresolved, g.p.unresolved
+            print(f"Slopped Up Sloperina: ok (starts on {PACK['version']}, opens and draws its menu through Core, hides the controller "
+                  f"from the game while it's open; {sdk_rect_total(g)} rectangles in its last frame)")
+
+            # its shortcuts are bindings on Core's page (0.4.0): saved with their buttons, and with a key
+            # from the settings file F1 opens its menu, Backspace closes it (fixed keys inside the menu)
+            text = "[kabosune.slopped-up-sloperina]\nOpen / close the menu (key) = F1\nSave position (key) = F5\n"
+            g = Game(fakes, kaemod.build([slopped], False, tmp / "slopped"))
+            g.p.write(g.sdk.exports["sdk_file"], text.encode())
+            g.p.write(g.sdk.exports["sdk_file_len"], struct.pack("<i", len(text)))
+            g.game("game_boot")
+            for _ in range(3):
+                slopped_frame(0)
+            g.expect("settings: 2 loaded")
+            F1, BACKSPACE = 58, 42
+
+            def press_key(code):
+                g.p.write(g.sdk.exports["sdk_keys"], struct.pack("<4Q", *[(1 << (code & 63)) if i == code >> 6 else 0 for i in range(4)]))
+                seen, panels = slopped_frame(0)
+                g.p.write(g.sdk.exports["sdk_keys"], bytes(32))
+                slopped_frame(0)
+                return seen, [r for r in g.rects() if r[4] == BACKGROUND and r[0] == 1280 * 35 // 1000]
+            seen, menu = press_key(F1)
+            assert menu, "F1 didn't open the menu"
+            assert slopped_frame(A)[0] == 0, "the game saw A while the menu was open"
+            seen, menu = press_key(BACKSPACE)
+            assert not menu, "Backspace didn't close the menu at its top level"
+            assert slopped_frame(A)[0] & A
+            assert g.sdk_int("sdk_keyboard_early_reads") == 0
+            frames(MINUS | PLUS, 3)
+            frames(0, 3)
+            frames(MINUS | PLUS, 3)
+            frames(0, 3)
+            saved = sd_file(g)
+            assert "Open / close the menu = 0x800080\nOpen / close the menu (key) = F1\n" in saved, saved
+            assert "Save position = 0x2080\nSave position (key) = F5\n" in saved and "Watches: show / hide = 0x4080\n" in saved, saved
+            print("Slopped Up Sloperina's shortcuts on Core's page: ok (saved with their buttons and keys; F1 opens its menu, "
+                  "Backspace closes it)")
+        else:         # its version check reads main's code: until that changes it says so and stays off
+            g = Game(fakes, kaemod.build([slopped], False, tmp / "slopped"))
+            g.game("game_boot")
+            g.expect("unsupported Ocarina of Time build")
+            for _ in range(3):
+                frames(0)
+            print("Slopped Up Sloperina: known gap (it can't read main's code to tell the version, so it stays off)")
         # The showcase mods: Moon Jump, Speedometer and Drunk Mode, three modules next to Core, on the
         # same Link as above.
         showcase = [kaemod.Mod(REPO / "mods" / name) for name in ("moon-jump", "speedometer", "drunk-mode")]
@@ -1460,12 +1496,16 @@ def check_flashlight_lantern(fakes, tmp):
 
 
 def main():
-    """Every test once per game version: the fake game laid out as that version's build."""
-    global PACK
-    for version in ("1.1.1", "1.0.0"):
-        PACK = PACKS[version]
-        print(f"--- game version {version} ---")
-        suite()
+    """Every test per game version (the fake game laid out as that version's build), plain and in
+    strict console mode. Arguments pick one version or one mode."""
+    global PACK, CONSOLE
+    versions = [v for v in ("1.1.1", "1.0.0") if v in sys.argv] or ["1.1.1", "1.0.0"]
+    modes = [c for c, flag in ((False, "--plain"), (True, "--console")) if flag in sys.argv] or [False, True]
+    for version in versions:
+        for CONSOLE in modes:
+            PACK = PACKS[version]
+            print(f"--- game version {version}{', strict console mode' if CONSOLE else ''} ---")
+            suite()
 
 
 if __name__ == "__main__":

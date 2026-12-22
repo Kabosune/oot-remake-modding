@@ -290,7 +290,8 @@ Mods often need to run at a precise place inside the game's code. Core owns thos
 - At run time Core fills the pointers and calls every subscribed mod, in priority order, with the
   register values. Any number of mods can share a hook point.
 - Adding a hook point is a pack and Core update. Mods never ship patches to `main`.
-- Before use, Core checks that each patched place holds exactly the expected bytes. A mismatch
+- Before use, Core checks that each patched place holds its own stub, if `main`'s code can be read (a
+  console may not allow that: then Core goes ahead unchecked and logs it). A mismatch
   disables that hook point and the mods that need it.
 - **Room for the stubs (17 Nov 2026, Core 0.9): full.** The stubs have to sit inside `main`'s own
   code (a hook site's branch can't reach Core's module, which loads at a different address each

@@ -2,7 +2,9 @@
 //
 // A hook point is a place in main's code, named in the symbol pack, where Core's patch jumps to
 // a stub. The stub calls the function pointer in the hook point's slot, when there is one. Core
-// fills the slot only after checking that the place holds its own stub.
+// fills the slot only after checking that the place holds its own stub, if main's code can be read.
+// Where it can't (it is marked execute-only, and a console may enforce that) Core fills the slot
+// unchecked: the slot is Core's own memory, and without the patch nothing reads it.
 #include "core.h"
 
 #define TAG 0x31304B4F4F48504BULL   // "KPHOOK01", just before each stub
@@ -25,7 +27,8 @@ static void on_move(void *actor) {
     }
 }
 
-// Puts `fn` in the hook point's slot if main holds Core's own stub there. Logs why not.
+// Puts `fn` in the hook point's slot, unless main can be read and doesn't hold Core's own stub there.
+// Logs why not.
 static bool place(const char *name, void *fn) {
     const kp_hookpoint_t *point = 0;
     for (uint32_t i = 0; i < kp_build->hookpoint_count; i++)
@@ -35,20 +38,25 @@ static bool place(const char *name, void *fn) {
         kp_logf("hook point %s off: this build's symbol pack doesn't have it", name);
         return false;
     }
-    uint32_t word = *(const uint32_t *)(kp_main + point->site);
-    if ((word & 0xFC000000) != 0x14000000) {   // a b instruction
-        kp_logf("hook point %s off: main isn't patched there (Core's .ips is missing or older)", name);
-        return false;
-    }
-    int32_t offset = (int32_t)(word << 6) >> 4;   // imm26 * 4, signed
-    uintptr_t stub = kp_main + point->site + offset;
-    if (stub < kp_main + 8 || stub >= kp_main + kp_build->size || *(const uint64_t *)(stub - 8) != TAG) {
-        kp_logf("hook point %s off: something else patches that place in main", name);
-        return false;
+    uintptr_t site = kp_main + point->site;
+    bool check = kp_readable(site, 4);
+    if (check) {
+        uint32_t word = *(const uint32_t *)site;
+        if ((word & 0xFC000000) != 0x14000000) {   // a b instruction
+            kp_logf("hook point %s off: main isn't patched there (Core's .ips is missing or older)", name);
+            return false;
+        }
+        int32_t offset = (int32_t)(word << 6) >> 4;   // imm26 * 4, signed
+        uintptr_t stub = site + offset;
+        if (stub < kp_main + 8 || stub >= kp_main + kp_build->size || !kp_readable(stub - 8, 8) ||
+            *(const uint64_t *)(stub - 8) != TAG) {
+            kp_logf("hook point %s off: something else patches that place in main", name);
+            return false;
+        }
     }
     void **slots = (void **)(kp_main + kp_build->hook_slots);
     slots[point->slot] = fn;
-    kp_logf("hook point in place: %s", name);
+    kp_logf("hook point in place: %s%s", name, check ? "" : " (not checked: main's code can't be read here)");
     return true;
 }
 

@@ -10,14 +10,18 @@ console) or **unknown**.
 
 ## Short version
 
-- **Most likely cause of both crashes: our code reads the game's code as data, and the console doesn't allow that.** 1.1.1's
+- **Most likely cause of both reported crashes: our code reads the game's code as data, and the console doesn't allow that.** 1.1.1's
   `main` is marked execute-only: the processor may run its code, but reading it as data is an error. Emulators seem to let the
   read through.
 - Core does such a read at the very start, before its first log line. First Person 1.x did its first one on the R3 press.
   That fits when each of them crashed.
+- **Core 0.9.2 has a second likely startup crash right behind it:** it expects system calls to leave some processor
+  registers alone, and a console's kernel probably clears them ([details](#2-registers-lost-in-a-system-call-likely-the-next-crash)).
+  Fixing only the code reads would most likely have given another crash at the logo.
 - **The debug log is not the cause**, and the NSO header fix probably wasn't either. See [corrections](#corrections-to-what-we-told-the-tester).
-- **Next:** fix Core first (three small changes, below), then ask for one test. The zips there now aren't worth the tester's
-  time: `no-debug-log` still does the forbidden read.
+- **Next:** both are fixed in Core's source ([what changed](#fixes-in-cores-source-not-released-yet)), not released and not run in the
+  game or on a console. Release a Core with them, then ask for one test. The zips there now aren't worth the tester's time:
+  `no-debug-log` has both faults.
 
 ## 1. kaiHEN since 28 November
 
@@ -41,6 +45,11 @@ kaiHEN: yes (**confirmed**). ns2jb-modloader unpacks ZBIC itself and doesn't nee
 - The header flags must match the new file: compression bits off, and the hash bits off or the hashes recalculated.
 - Clearing the execute-only bit (`0x40`) as well should make `main`'s code readable. That would hide the crash described
   below, so a test with such a `main` doesn't show that Core is fixed.
+  [ns2jb-gz-loader](https://github.com/JakeButf/ns2jb-gz-loader) does clear it when it patches `main`
+  ([`nso_transform.cpp`](https://github.com/JakeButf/ns2jb-gz-loader/blob/main/launcher/source/nso_transform.cpp), GPL-2.0: link to it,
+  don't copy it), and a sloperinaGZ user reports that practice menu working on a console with it (**confirmed** that both say so).
+  sloperinaGZ also reads a marker in `main`'s code. That fits the explanation below but doesn't prove it: nobody says why the flag
+  is cleared.
 - The patched `main` is a game file. Each player has to make it from their own dump. It can never be in a zip of ours.
 
 A better way in the long run: from 20261201, kaiHEN can write to a game's code on request of a module in that game
@@ -79,7 +88,8 @@ So both kaiHEN zips are what we said they are (**confirmed**). The reasons we ga
 
 ## 3. What can fail on a console but pass on an emulator
 
-Numbers 1 to 3 could crash the game at startup, the most likely first. Numbers 4 to 6 come later in the game.
+Numbers 1 to 4 could crash the game at startup, the most likely first. Numbers 5 to 7 come later in the game. "Core" here is
+0.9.2, the released one.
 
 ### 1. Reading `main`'s code (likely the crash)
 
@@ -98,10 +108,24 @@ What speaks against it: exlaunch-ounce only recognises modules whose code is rea
 mentions this game. Its notes don't say which game its full test ran on, or that it read `main`'s code. One crash code would
 settle it: `2168-0002` (data abort) fits this explanation, `2168-0008` would be a forbidden system call.
 
-Three files in Core do it: `core.c:17`, `imports.c:37` (`module + 4`) and `hooks.c:38` and `45` (the check for our own patch). The
+Three files in Core did it: `core.c:17`, `imports.c:37` (`module + 4`) and `hooks.c:38` and `45` (the check for our own patch). The
 mods' own code wasn't searched completely.
 
-### 2. A module header that is too short (likely a real bug, unknown whether this game trips on it)
+### 2. Registers lost in a system call (likely the next crash)
+
+A compiler keeps values in processor registers across a system call unless the code says which ones the call changes. Our lists
+named only `x1`-`x7`, or nothing.
+
+| Evidence | Mark |
+|---|---|
+| Atmosphere's kernel returns from a system call with `x8`-`x17` set to 0. If the thread was switched out during the call, `v0`-`v7` and `v16`-`v31` are 0 too ([source](https://github.com/Atmosphere-NX/Atmosphere/blob/master/libraries/libmesosphere/source/arch/arm64/svc/kern_svc_handlers_asm.s), labels 5 to 7) | confirmed |
+| The released Core 0.9.2, started in the module tests on the real `main` of 1.1.1 and of 1.0.0 with those registers cleared, reads a bad address at `subsdk1+0x7bb8`. That is the setup of the Mods menu, still at startup | confirmed |
+| Core's memory check (`kp_readable`), its locks, FPV Drone 2.x and Mouse Grab had the same mistake | confirmed in the built modules |
+| Nintendo's Switch 2 kernel clears them too | likely |
+
+The call in the Mods menu's setup only came with Core 0.9.2, so this doesn't explain the crash of older Cores.
+
+### 3. A module header that is too short (likely a real bug, unknown whether this game trips on it)
 
 Our `MOD0` header (`api/core/crt0.S`) ends after the module object. Newer SDK modules have six more fields
 ([Switchbrew](https://switchbrew.org/wiki/MOD)). In our modules, text strings sit where those fields should be
@@ -109,24 +133,24 @@ Our `MOD0` header (`api/core/crt0.S`) ends after the module object. Newer SDK mo
 offsets and the game crashed ([pull request 80](https://github.com/ouncebrew/kaihen/pull/80)). `main` doesn't contain the name
 of that function (**confirmed**), but the SDK has it and may call it itself (**unknown**). Even the load-only build has this fault.
 
-### 3. A read-only import table (unlikely)
+### 4. A read-only import table (unlikely)
 
 See section 2. The game's own code leaves these slots writable. If something else locked them, Core's first write would crash
 the game.
 
-### 4. NVN drawing (unknown)
+### 5. NVN drawing (unknown)
 
 Core uses the function list and object layout of the first Switch, with oversized objects. Alignment rules, memory flags or
 command sizes may be stricter on the console. This would show later: at the first drawn frame, not at the logo.
 
-### 5. Mouse and keyboard (likely harmless at startup)
+### 6. Mouse and keyboard (likely harmless at startup)
 
 - Core sets up the keyboard before reading it, so the abort we feared shouldn't happen.
 - Mouse Grab reads the mouse without setting it up itself. It relies on the game having done so.
 - Whether Joy-Con 2 mouse mode arrives through `GetMouseStates` is **unknown**. The game also imports separate `Nmouse` and
   `Jcms` functions, so the cursor may simply not move.
 
-### 6. Saving settings (likely fails, without a crash)
+### 7. Saving settings (likely fails, without a crash)
 
 Core opens the SD card with `MountSdCardForDebug`. A shipped game may not have that permission. Core turns the
 stop-on-error behaviour off around the call, so the expected result is only that settings aren't remembered.
@@ -142,27 +166,39 @@ stop-on-error behaviour off around the call, so the expected result is only that
 - **Distance between modules:** on a console `main` and `subsdk1` can be over 300 MB apart (issue 68), too far for a direct
   jump. Core goes through full pointers, so it isn't affected.
 
-## Suggested fixes (not made yet)
+## Fixes in Core's source (not released yet)
 
-1. **Don't read `main`'s code.** The symbol packs already hold the place of `MOD0`, which is in readable memory: check with
-   `svcQueryMemory` that it can be read, then look for `MOD0` there. Use the same address in `imports.c`. In `hooks.c`, leave
-   the hook point off when the code can't be read.
-2. **Complete the `MOD0` header** in `api/core/crt0.S`, as pull request 80 does for `attach`: an empty read-only range, a
-   module name and the build ID, then zeros.
-3. **Check that an import slot is writable** before changing it, and leave that feature off if it isn't. This is only a
-   safeguard: the slots should be writable. If they aren't, the game starts without a Mods menu instead of crashing.
-4. **Only if a test shows that the slots can't be written**, which isn't expected: Core could export `nvnBootstrapLoader`
-   and the controller functions under their own
-   names. exlaunch-ounce's notes say `rtld` looks names up in load order and added modules come before `sdk`, so `main`
-   should then be linked to Core directly. Not tried.
-5. **First Person 1.x and other code placed inside `main`:** build constants with instructions instead of loading them from
-   the code section. First Person 2.x is a module of its own, whose code and data are readable.
+Module tests only: none of this has run in an emulator, on Longshot or on a console.
 
-An emulator can't prove fixes 1 to 3. Testing `main` with its code marked unreadable in the module tests would catch new reads.
+1. **Core doesn't read `main`'s code to start.** The symbol packs already hold the place of `MOD0`, which is in readable memory:
+   Core checks with `svcQueryMemory` that it can be read, then looks for `MOD0` there, and `imports.c` uses the same address.
+2. **Hook points stay on when the code can't be read.** `hooks.c` then fills its slot without checking the patch and says so in the
+   log. An earlier version of this page said to leave the hook point off; that would have switched off all seven mods that use
+   one (First Person 2, FPV Drone 2, Equip Anything, Flashlight & Lantern, Mouse Grab, Moon Jump, Speedometer) on every console. The
+   slot is Core's own memory, and without the patch nothing reads it. The price: on a console Core can't notice a missing `.ips`, or
+   one from another Core version. **Always install Core's module and its `.ips` from the same zip.**
+3. **Complete register lists** for every system call in Core, the SDK, FPV Drone 2.x and Mouse Grab (`api/include/kae_svc.h`).
+   Mods built as their own module need a rebuild to get theirs.
+4. **A complete `MOD0` header** in `api/core/crt0.S`: an empty read-only range, a module name and the build ID.
+5. **An import slot is only changed if it is writable;** otherwise that feature stays off. This is a safeguard: the slots should
+   be writable. If they aren't, the game starts without a Mods menu instead of crashing.
+
+`tests/test_kaegae_modules.py` runs everything a second time in a strict console mode (registers cleared, `main`'s code unreadable), and
+`tests/test_kaegae_console.py` checks the built modules and can start Core on a real `main`. That catches new cases of 1 to 4. It can't
+show what a console does.
+
+## Still open
+
+- **Slopped Up Sloperina** switches itself off where `main`'s code can't be read: its own version check reads it.
+- **Only if a test shows that the slots can't be written**, which isn't expected: Core could export `nvnBootstrapLoader`
+  and the controller functions under their own names. exlaunch-ounce's notes say `rtld` looks names up in load order and added
+  modules come before `sdk`, so `main` should then be linked to Core directly. Not tried.
+- **First Person 1.x and other code placed inside `main`:** build constants with instructions instead of loading them from
+  the code section. First Person 2.x is a module of its own, whose code and data are readable.
 
 ## 4. Tests for the tester
 
-Ask for nothing until fixes 1 to 3 are in. Then, one at a time, on 1.1.1, with no other mods for this game. On a kaiHEN build
+Ask for nothing until a Core with the fixes above is released. Then, one at a time, on 1.1.1, with no other mods for this game. On a kaiHEN build
 newer than 20261201.1, turn `attach` off for the game, so that a crash can only be ours. In `sdmc:/kaihen/config/kaihen.ini`:
 
 ```ini
@@ -173,7 +209,7 @@ attach = 0
 | Step | Do | Result and meaning |
 |---|---|---|
 | **1. Fixed Core, no `.ips`** | Start the game, load a save, press `-` and `+` together | **Menu opens:** loading, import slots and drawing all work. Go to step 3 |
-| | | **Game runs, no menu:** loading works. The import slots weren't changed: not found, or not writable. Find out which before trying fix 4. No step 2 needed |
+| | | **Game runs, no menu:** loading works. The import slots weren't changed: not found, or not writable. Find out which before having Core export the functions itself ("Still open"). No step 2 needed |
 | | | **Crash at the logo:** note the error code, do step 2 |
 | | | **Crash later, or when the menu opens:** drawing. Note the error code and stop |
 | **2. Fixed load-only** (only after a crash at the logo) | Start the game | **Runs:** the crash is in what Core does at startup. **Crashes:** the console doesn't accept the module itself |
@@ -199,4 +235,5 @@ In the best case that is two starts of the game. The error code on the crash scr
 - Whether the SDK lists the loaded modules at startup. The game's `rtld` and `sdk` were only read for how they find modules
   and lock the import table.
 - Nintendo's own loader, for its view of the old header values.
-- 1.0.0's `main`: its flags are recorded as `0xFF` too ([game versions](game-versions.md)), but its code wasn't examined here.
+- 1.0.0's `main`: its flags are recorded as `0xFF` too ([game versions](game-versions.md)), but its code wasn't searched for constants.
+- Nintendo's own kernel, for the registers it clears.

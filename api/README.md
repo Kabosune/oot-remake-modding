@@ -142,6 +142,7 @@ hand in one step, but two such folders can't be on together (both bring `subsdk1
 python3 tests/test_kaegae_tools.py      # the manifest reader, the registry, check / install / init
 python3 tests/test_kaegae_unit.py       # Core's logic, built for the PC
 python3 tests/test_kaegae_modules.py    # the shipped modules in Unicorn with a fake game and system
+python3 tests/test_kaegae_console.py    # system calls and headers in the built modules (add your main.bin to start Core on it)
 python3 tests/test_kaegae_symbols.py    # the symbol pack and symbols/<build>.ld agree
 python3 tests/test_kaegae_hooks.py main.bin releases/kaegae-test.zip    # the hook stub on your real main
 ```
