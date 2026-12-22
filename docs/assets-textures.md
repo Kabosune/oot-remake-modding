@@ -279,8 +279,8 @@ The5thTear's [Navi Recolours](https://gamebanana.com/mods/736583) changed three 
 3. Overwrite the first three. Never add or remove bytes: everything in there is found by its position.
 4. Compress it again with the `zs` dictionary (ID 1).
 
-The only bundle named after Navi is `Effect/Dm_Npc_Navi` (checked). zootr-nx calls it her cutscene double's, while Navi Recolours says it changes her in play too. So where her
-normal glow comes from isn't settled: it may partly be in `static`. Her body is also a model with its own materials.
+The only bundle named after Navi is `Effect/Dm_Npc_Navi` (checked), used by her cutscene double. Her glow in play is the effect `Npc_Navi_Wait_...` in `static`.
+zootr-nx recolours both (claimed, [catalog](https://github.com/TurtIeSocks/zootr-nx/blob/main/crates/zootr/src/colors/catalog.rs)). Her body is also a model with its own materials.
 
 ### Change an area's look
 
@@ -339,7 +339,7 @@ One change each, on 1.1.1:
 
 1. The stone block's colour texture recoloured, same size. Expect red stones. This proves the whole path.
 2. The same texture at twice the size with a raised table entry. Expect it to load. A stuck loading screen answers question 1.
-3. The three colours in `Dm_Npc_Navi` changed. See whether Navi changes in play, in cutscenes, or both.
+3. Navi's glow colours changed in `static`. Expect a different glow in play, and the old one in cutscenes.
 4. `ExposureValue` changed in one Hyrule Field palette. Expect a brightness change at that time of day only.
 5. One file in `agl/BloomParam` changed. Expect more or less glow, or nothing if the palette wins.
 
