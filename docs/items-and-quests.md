@@ -323,7 +323,6 @@ All of this is **checked**, by hashing every name (murmur3, seed 0) and looking 
 - **Overlap: none.** Ours are the names written out in event scripts. Theirs are names that can't be read directly and were worked out from hashes. The lists complete each other.
 - All 4,061 names are new to us. The biggest groups are dungeon room steps (2,913), opened chests (206), automatic logic flags (153), killed Gold Skulltulas (100) and events already played (86).
 - Together they name 6,460 of the 26,654 fields. Of the rest, 11,657 are 64-bit keys that never had a readable name in the list.
-- Our other pages say 2,423 names. That counted the header line.
 
 ## Open questions, most useful first
 
