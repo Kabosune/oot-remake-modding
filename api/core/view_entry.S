@@ -1,8 +1,10 @@
 // The module's side of the camera view hook point (slot 1, hookpoints.S).
 //
 // The stub in main jumps here from the middle of f_804e48c0, where every register may be live.
-// It has kept x16, x17, x29 and x30; this keeps every other register a C function may change
-// (x0-x15, x18, the flags, q0-q7, q16-q31), then calls kp_view(view = x20, camera = x19).
+// It has kept x16 and x30; this keeps every other register a C function may change (x0-x15, x17,
+// x18, the flags, q0-q7, q16-q31), then calls kp_view(view, camera). The stub left both on the
+// stack: camera at its [sp, #0x10], view at [sp, #0x18]. Don't read x19 or x20 here: the calling
+// convention passes nothing in them, and Longshot (from v4.2.0) leaves old values there.
 // x19-x28 and d8-d15 are kept by the C code itself (the ABI).
 
     .text
@@ -22,7 +24,7 @@ kp_view_entry:
     stp     x14, x15, [sp, #0x70]
     stp     x18, x30, [sp, #0x80]
     mrs     x9, nzcv
-    str     x9, [sp, #0x90]
+    stp     x9, x17, [sp, #0x90]
     stp     q0, q1, [sp, #0xa0]
     stp     q2, q3, [sp, #0xc0]
     stp     q4, q5, [sp, #0xe0]
@@ -39,8 +41,8 @@ kp_view_entry:
     mrs     x10, fpsr
     add     x11, sp, #0x220
     stp     x9, x10, [x11]
-    mov     x0, x20
-    mov     x1, x19
+    add     x11, sp, #0x2d0          // the stub's [sp, #0x10]
+    ldp     x1, x0, [x11]            // camera, view
     bl      kp_view
     add     x11, sp, #0x220
     ldp     x9, x10, [x11]
@@ -58,7 +60,7 @@ kp_view_entry:
     ldp     q26, q27, [sp, #0x1c0]
     ldp     q28, q29, [sp, #0x1e0]
     ldp     q30, q31, [sp, #0x200]
-    ldr     x9, [sp, #0x90]
+    ldp     x9, x17, [sp, #0x90]
     msr     nzcv, x9
     ldp     x0, x1, [sp, #0x00]
     ldp     x2, x3, [sp, #0x10]

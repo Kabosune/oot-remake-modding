@@ -26,6 +26,8 @@ HERE = REPO / "tests" / "kaegae"
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(HERE))
 import emu  # noqa: E402
+from unicorn import UC_HOOK_CODE  # noqa: E402
+from unicorn.arm64_const import UC_ARM64_REG_X19, UC_ARM64_REG_X30  # noqa: E402
 import kaemod  # noqa: E402
 import kaegae_font  # noqa: E402
 import kaegae_symbols  # noqa: E402
@@ -126,6 +128,31 @@ def write_fake_pouch(p, pack):
         p.write(MAIN_BASE + offset, struct.pack(f"<{len(words)}I", *words))
     for entry in pack.get("plt-dynamic", {}).values():
         p.write(MAIN_BASE + entry["site"], struct.pack("<I", entry["replaces"]))
+
+
+def hide_callee_saved(g):
+    """Longshot (from v4.2.0) trusts the calling convention at a call through a pointer: the callee
+    finds old values in x19-x28, and the caller has its own back afterwards. The same here for every
+    function Core put in a hook slot, so a hook that reads its arguments from those registers fails."""
+    saved, regs = {}, [UC_ARM64_REG_X19 + i for i in range(10)]
+
+    def back(uc, address, size, _):
+        if address in saved:
+            for reg, value in zip(regs, saved.pop(address)):
+                uc.reg_write(reg, value)
+
+    def enter(uc, address, size, _):
+        saved[uc.reg_read(UC_ARM64_REG_X30)] = [uc.reg_read(reg) for reg in regs]
+        for i, reg in enumerate(regs):
+            uc.reg_write(reg, 0xDEAD0000 + i * 0x100)
+
+    slots = PACK["core"]["hook-slots"]
+    placed = [f for f in struct.unpack("<3Q", g.p.read(MAIN_BASE + slots, 24)) if f]
+    assert len(placed) == 3, f"hook slots filled: {len(placed)} of 3"
+    code = [int(x, 16) for x in PACK["core"]["hook-code"].split("..")]
+    g.p.uc.hook_add(UC_HOOK_CODE, back, None, MAIN_BASE + code[0], MAIN_BASE + code[1])
+    for f in placed:
+        g.p.uc.hook_add(UC_HOOK_CODE, enter, None, f, f)
 
 
 def apply_ips(p, ips, build=kaemod.HOOK_BUILD_ID):
@@ -1070,6 +1097,7 @@ def suite():
             g.p.write(BODY + 0x400 + 0xE5, b"\1")                                      # visible
             g.p.write(MAIN_BASE + PACK["function"]["CctChangePosition"]["offset"], struct.pack("<3I", 0x3DC00020, 0x3D804000, 0xD65F03C0))
             g.game("game_boot")
+            hide_callee_saved(g)
             return g
 
         def set_view(g, eye=(0.0, 1.0, 10.0), look=(0.0, 3.68, 5.0)):

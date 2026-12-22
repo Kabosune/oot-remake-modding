@@ -11,6 +11,20 @@ one (0.8.1, 0.8.2, ...). 1.0 comes when the basics won't need a redesign (the mo
 event and settings shapes, how mods are loaded, real hardware, the 1.0.0 symbol pack), not when
 every feature is in: after 1.0, new Cores never break older mods.
 
+## Core 0.9.3: the camera hook on Longshot v4.2.0 (in progress, not released, not run in the game yet)
+
+No new API: mods don't change.
+
+- **`Camera.View` hands the camera and view over on the stack** (`api/core/hookpoints.S`,
+  `api/core/view_entry.S`). Core used to read them from `x19` and `x20`. The calling convention
+  passes nothing in those, and Longshot from v4.2.0 (its #4240) no longer stores them before a call
+  through a pointer, so Core would get old values there and could read a bad address. Found by reading
+  Longshot's source; not seen in the game yet. The stub is one instruction shorter than before.
+- The tag in front of each stub is now `KPHOOK02`, so a new Core with an old `.ips` (or the other way
+  round) turns its hook points off instead of misreading the stack.
+- `tests/test_kaegae_modules.py` hides `x19`-`x28` from Core's hooks the way Longshot does. 0.9.2
+  crashes in that test.
+
 ## Core 0.9.2: Longshot v4.0.0 compatibility (6 December 2026; works in Longshot v4.0.0 on 1.1.1, 6 December; `releases/kaegae-core.zip`)
 
 No new API: mods built for 0.5 to 0.9 run as before (the last number moves). Core and all KaeGae

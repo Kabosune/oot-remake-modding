@@ -5,7 +5,7 @@
 // fills the slot only after checking that the place holds its own stub.
 #include "core.h"
 
-#define TAG 0x31304B4F4F48504BULL   // "KPHOOK01", just before each stub
+#define TAG 0x32304B4F4F48504BULL   // "KPHOOK02", just before each stub
 
 void kp_view_entry(void);   // view_entry.S
 
