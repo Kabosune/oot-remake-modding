@@ -1405,7 +1405,7 @@ def test_b39(game, out, glb):
     return len(shown)
 
 
-def test_b40(game, out, glb, show_all=False, bounds=None, banc_set=None, palette_set=None, empty=False, no_compound=False, aabb=None, no_ornament=False, no_lowtree=False, small_vstats=False, host_model=None, host_under=False, scene=None, scene_opts=None, only=None, keep_gyaml=None, blocks=None, assets=None, radius=None, split=None, display_radius=None, host_heap=None, label="B40"):
+def test_b40(game, out, glb, show_all=False, bounds=None, banc_set=None, palette_set=None, empty=False, no_compound=False, aabb=None, no_ornament=False, no_lowtree=False, small_vstats=False, host_model=None, host_under=False, scene=None, scene_opts=None, only=None, keep_gyaml=None, blocks=None, assets=None, radius=None, split=None, display_radius=None, load_radius=None, host_heap=None, label="B40"):
     """B38 (the whole Minecraft map's collision on 14 flags) plus a stone block (CUBE) per collision box that reaches
     above the floor, scaled to the box, as B39 did for the cut; and B39's unscaled control block 2 m left of the
     flags. Only the visible blocks change from B38."""
@@ -1448,7 +1448,7 @@ def test_b40(game, out, glb, show_all=False, bounds=None, banc_set=None, palette
     at = (sx, sy, sz - 3)
     notes, look_notes, look_like = [], [], {}
     if blocks:                                                # S25 on: Minecraft-textured blocks (looks())
-        look_notes, look_like = looks(game, files, entries, dy, blocks, assets, solid, mn, off, at, every_grid, (cx, cz), radius, label, split, display_radius)
+        look_notes, look_like = looks(game, files, entries, dy, blocks, assets, solid, mn, off, at, every_grid, (cx, cz), radius, label, split, display_radius, load_radius)
     elif only != "hosts":                                     # S11: no blocks
         dy["Actors"] += [cube_actor(lo, hi, at) for lo, hi in shown]
         dy["Actors"].append(cube_actor((-9.5, 0.0, -0.5), (-8.5, 1.0, 0.5), at))    # the control block, left of the row
@@ -1589,7 +1589,7 @@ def mc_block_actor(game, i, e, assets, k=0):
     return files, entries, {pack: CUBE_PACK, model: CUBE_MODEL, tex: CUBE_ALB}
 
 
-def looks(game, files, entries, dy, blocks, assets, solid, mn, off, at, boxes, spawn, radius, label, split=None, display_radius=None):
+def looks(game, files, entries, dy, blocks, assets, solid, mn, off, at, boxes, spawn, radius, label, split=None, display_radius=None, load_radius=None):
     """The map's visible blocks for the looks tests, into `dy` (the Dynamic placement). blocks:
     "control": B40's blocks (one per merged collision box) all as block 0, the renamed stone with its own pixels;
     "merged": the same blocks, each as the block of its box's most common Minecraft material (textures stretch);
@@ -1663,6 +1663,8 @@ def looks(game, files, entries, dy, blocks, assets, solid, mn, off, at, boxes, s
         r["ModelProjectName"] = next(names)
         if display_radius is not None:
             r["DisplayRadius"] = type(r["DisplayRadius"])(display_radius)
+        if load_radius is not None:                              # S35: fewer blocks on the game's list of nearby objects
+            r["LoadRadius"] = type(r["LoadRadius"])(load_radius)
     ai = files[ACTORINFO][0] if ACTORINFO in files else game.byml(ACTORINFO)
     gai = files[GAMEACTORINFO][0] if GAMEACTORINFO in files else game.byml(GAMEACTORINFO)
     files[ACTORINFO] = (rows_with(ai, CUBE, rows_names, model), None)
@@ -2037,7 +2039,8 @@ LOOKS_TESTS = [("S25", "control, the renamed stone with its own pixels", dict(bl
                ("S31", "S28 with smaller host heaps (512 KiB)", dict(blocks="voxels", radius=60, host_heap=512 * 1024)),
                ("S32", "S30 with block DisplayRadius 30 m", dict(blocks="voxels", radius=40, display_radius=30.0)),
                ("S33", "S27 with block DisplayRadius 30 m", dict(blocks="voxels", display_radius=30.0)),
-               ("S34", "S33 with smaller host heaps (512 KiB)", dict(blocks="voxels", display_radius=30.0, host_heap=512 * 1024))]
+               ("S34", "S33 with smaller host heaps (512 KiB)", dict(blocks="voxels", display_radius=30.0, host_heap=512 * 1024)),
+               ("S35", "S33 with block LoadRadius 30 m", dict(blocks="voxels", display_radius=30.0, load_radius=30.0))]
 
 
 def main_looks(game, out, glb, assets, only=None):

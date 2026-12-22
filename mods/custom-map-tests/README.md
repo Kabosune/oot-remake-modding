@@ -947,6 +947,18 @@ Test: the same map with far fewer blocks (well under 20,000), entered several ti
 
 **S34 result (20 Nov 2026): still does improper loading.** Freeing 21.0 MiB from `KaeGae_MapHost_00..13`'s `InstanceHeapSize` (`2,124,064 → 551,200`) did not fix it, **ruling out the shared host-heap hypothesis**. Next: either reduce total PreActor count (e.g. per-material greedy merging) or inspect PreActor / host creation on scene reload in `main`.
 
+**Likely cause found in `main` (22 Dec 2026, not tested yet):** the game's list of nearby objects holds 17,550, and what doesn't
+fit is skipped without an error. S32 fits, S28 and S33 don't. Details: `docs/custom-maps.md`, "The list of nearby
+objects holds 17,550".
+
+| Test | What it changes (one change per test) | Blocks | Tells us |
+|---|---|---|---|
+| S35. S33 with block `LoadRadius` 30 m | S33 with `KaeGae_MC_00..44` `LoadRadius` lowered from 180 m to 30 m in `RSDB/ActorInfo` (40 m with `UnloadRadiusOffset`; at most 12,749 blocks then count as nearby at the entrance) | 65,858 | The total stays the same, only the nearby count drops. 8 of 8 proper: it was the list. Still improper: something that grows with the total (memory or loading time) |
+
+How to run S35: 8 entries in one session, loading the save from before the door each time. S33 fails within about 2, so 8 proper
+loads in a row wouldn't be luck. If one is improper, wait 60 seconds and note whether Link lands: late
+collision would point to loading time, none at all to memory.
+
 ## Dark Deku Tree (D1, D2, 22 Nov 2026)
 
 KaboWabo (22 Nov ~22:34 PT): "can you remove the baked in lighting in inside deku tree as a test map? so that its

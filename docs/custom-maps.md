@@ -321,6 +321,41 @@ stone's own pixels). 44 materials end up on visible cells.
 - **Reload improper loading (>~20k total PreActors):** S32 (12,749 blocks) loads properly 3/3 times across save reloads,
   while S28 (25,471) and S33 (65,858) hit improper loading after 1–2 reloads in the same session. S34 lowered the 14
   `KaeGae_MapHost` heaps from `+2 MiB` to `+512 KiB` (−21 MiB) and still hit improper loading, ruling out host heaps.
+  Likely cause, from reading `main` (not tested in the game yet): the next section.
+
+### The list of nearby objects holds 17,550 (22 Dec 2026)
+
+Read in `main` 1.1.1 (offsets in `main`). The class and field names are descriptions, apart from `PlacementMgr`.
+
+| Where | What |
+|---|---|
+| `0x3f09a2c` | Two numbers, `17550` and `100`: the sizes of the `PlacementMgr`'s lists. Used only by `0xd5a930` |
+| `0xd5ac00` | Makes the lists once, at that size (two copies of each, one in use while the other is filled) |
+| `0x34cb20` | Fills a list: goes through the map's cells and adds each placed object within `LoadRadius` + `UnloadRadiusOffset` of Link |
+| `0x34d014` | The limit: when the list is full, the object is **skipped, with no error or log line** |
+| `0xafa950` | The thread that refills the list, then handles each object on it (`0x96c20`) |
+| `0x675c50` | Puts an object into its cell, at the **front**, so what was added last is looked at first |
+| `0x675ab0` | Refills all cells, file by file, in the order of the slots the placement files got |
+
+The blocks' `LoadRadius` is 180 m (+10), so on this map nearly every block counts as nearby, wherever Link stands:
+
+| Test | Objects | Fits in 17,550 | Result |
+|---|---|---|---|
+| S26 | 9,397 | yes | loads |
+| S30, S32 | 12,749 | yes | loads (S32 3 of 3) |
+| S28 | 25,471 | no | 3 of 5 loads improper |
+| S33, S34 | 65,858 | no | improper after a reload or two |
+
+If a `KaeGae_MapHost` is among the skipped objects, there's no floor: Link falls from the start position for ever and the
+arrival never ends, which is what S28 showed. S28 also failed on first entries, so it isn't only about reloading.
+
+Not explained yet: why the same files sometimes load. A guess: the slots, so the order, change with what was
+loaded before. Full maps (S27, S29, S33) loading properly at all, and S33 drawing everywhere, don't follow from the limit alone.
+
+Also there: the cells hold at most 139,850 objects in total (`0xd5a930`), which no test reached.
+
+**Test S35** (not built or run yet) checks it: S33 with the blocks' `LoadRadius` 30 m instead of 180. If it holds, the limit for a map is about
+17,000 objects *near Link*, not in total.
 
 ## Placement and size table notes
 
