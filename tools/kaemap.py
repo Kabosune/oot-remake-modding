@@ -41,7 +41,9 @@ EXIT = "FieldAndDungeonEntranceEventRequestActor"
 FIELD_BANC = "Banc/GameBancParam/HyruleField_Child.game__banc__GameBancParam.bgyml"
 FIELD_LIGHT = ("RenderingMode", "EnvSetName", "EnvEffectType", "CloudEnvType", "SceneShadowSetting")
 WAY_OUT = [(0.0, 3.5), (0.0, 9.0)]   # x, z: from inside the exit's trigger area to where the game walks Link as he leaves
-KEYS = {"box": {"from", "to", "mirror", "visible", "solid"},
+SPAWNERS = {"stalchild": ["Work/Scene/Component/AutoPlacementMgrParam/Enemy_Stalchild.game__scene__AutoPlacementMgrParam.gyml"]}
+KEYS = {"enemy": {"actor", "at", "yaw"},
+        "box": {"from", "to", "mirror", "visible", "solid"},
         "stairs": {"from", "to", "mirror", "visible", "solid", "steps", "up"}}
 
 
@@ -76,10 +78,21 @@ def _stairs(lo, hi, steps, up):
         yield a, b
 
 
+def _enemies(m):
+    out = []
+    for n, e in enumerate(m.get("enemy", []), 1):
+        at, yaw = e.get("at"), e.get("yaw", 0)
+        if set(e) - KEYS["enemy"] or not re.fullmatch(r"Enemy_\w+", str(e.get("actor"))) or not isinstance(at, list) \
+                or len(at) != 3 or not all(isinstance(v, (int, float)) for v in at + [yaw]):
+            raise MapError(f'enemy {n}: needs actor = "Enemy_..." and at = [x, y, z], and may have yaw = <degrees>')
+        out.append({"actor": e["actor"], "at": [float(v) for v in at], "yaw": float(yaw)})
+    return out
+
+
 def load_map(path):
     """-> {"scene", "name", "tile", "boxes": [{"lo", "hi", "visible", "solid"}]}, all in metres from Link's arrival."""
     m = tomllib.loads(Path(path).read_text(encoding="utf-8"))
-    unknown = set(m) - {"scene", "name", "tile", "lighting", "box", "stairs"}
+    unknown = set(m) - {"scene", "name", "tile", "lighting", "night_spawns", "enemy", "box", "stairs"}
     if unknown:
         raise MapError(f"unknown setting: {', '.join(sorted(unknown))}")
     scene = m.get("scene", "")
@@ -115,7 +128,10 @@ def load_map(path):
                     boxes.append({"lo": a2, "hi": b2, "visible": e.get("visible", True), "solid": e.get("solid", True)})
     if not any(b["solid"] for b in boxes):
         raise MapError("the map has no solid boxes")
-    return {"scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "field"), "boxes": boxes}
+    if m.get("night_spawns") not in (None, *SPAWNERS):
+        raise MapError(f"night_spawns is one of: {', '.join(SPAWNERS)}")
+    return {"night_spawns": m.get("night_spawns"), "enemies": _enemies(m),
+            "scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "field"), "boxes": boxes}
 
 
 def tiles(m):
@@ -228,6 +244,13 @@ def check_map(m):
     if any(lo[0] < 0.4 and hi[0] > -0.4 and lo[2] < 0.4 and hi[2] > -0.4 and lo[1] < HEADROOM and hi[1] > 0.01
            for lo, hi in solid):
         errors.append("Link would arrive inside a solid box")
+    for e in m["enemies"]:
+        x, y, z = e["at"]
+        over = [hi[1] for lo, hi in solid if lo[0] < x < hi[0] and lo[2] < z < hi[2] and hi[1] <= y + 0.01]
+        if not over or y - max(over) > 1:
+            errors.append(f"{e['actor']} at {e['at']}: no solid ground within 1 m under it")
+        if any(lo[0] < x < hi[0] and lo[1] < y + 0.5 < hi[1] and lo[2] < z < hi[2] for lo, hi in solid):
+            errors.append(f"{e['actor']} at {e['at']}: inside a solid box")
     if len(blocks) > MAX_BLOCKS:
         errors.append(f"{len(blocks)} visible blocks, over {MAX_BLOCKS}: big maps fail to load after a save reload "
                       "(raise `tile`)")
@@ -298,6 +321,8 @@ def build(m, game, out):
         extra[f"Pack/Actor/{name}.pack.zs"] = 512 * 1024
         entries.update(e)
         names.append(name)
+    for e in m["enemies"]:
+        st["Actors"].append(bt.placed(e["actor"], np.add(bt.SPAWN, e["at"]), extra={"Rotate": [0.0, float(np.radians(e["yaw"])), 0.0]}))
     files.update(bt.host_rows(game, names, bt.FLAG_HEAP + 2 * 1024 * 1024))
     blocks = tiles(m) + fillers(m)
     dy["Actors"] += [bt.cube_actor(lo, hi, bt.SPAWN) for lo, hi in blocks]
@@ -313,6 +338,9 @@ def build(m, game, out):
             if k in field:
                 banc[k] = field[k]
         entries[bt.DEKU_BANC.replace(bt.DEKU, scene)] = bt.rstb_entry(game, bt.DEKU_BANC) + 4096   # the added lines
+    if m["night_spawns"]:
+        banc["EnemyAutoPlacementParams"] = list(SPAWNERS[m["night_spawns"]])
+        entries[bt.DEKU_BANC.replace(bt.DEKU, scene)] = bt.rstb_entry(game, bt.DEKU_BANC) + 8192   # with the "field" lines
     box = game.byml(bt.DEKU_AABB)
     lo = np.add(bt.SPAWN, np.min([b["lo"] for b in m["boxes"]], 0)) - 20
     hi = np.add(bt.SPAWN, np.max([b["hi"] for b in m["boxes"]], 0)) + 20

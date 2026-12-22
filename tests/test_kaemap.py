@@ -66,6 +66,10 @@ assert flat[:2] == (100.0, 140.0) and not flat[2], flat
 stair = "[[stairs]]\nfrom = [-1, 0, -5]\nto = [1, 1, -3]\nsteps = 4\nup = '-z'\n"
 up = kaemap.walkable([(b["lo"], b["hi"]) for b in layout(FLOOR + ledge + stair)["boxes"]])
 assert up[0] == up[1], up
+enemy = lambda at: f"[[enemy]]\nactor = 'Enemy_X'\nat = {at}\n"  # noqa: E731
+assert problems(FLOOR + enemy([2, 0, -2])) == ""
+assert "no solid ground" in problems(FLOOR + enemy([9, 0, 0])) and "no solid ground" in problems(FLOOR + enemy([2, 3, 2]))
+assert "inside a solid box" in problems(FLOOR + box([2, 0, 2], [4, 3, 4]) + enemy([3, 0, 3]))
 # the gap-closing blocks: behind the box's faces, but into the box next door
 wall = box([5, -1, -5], [6, 3, 5])
 near = lambda got, want: np.allclose(sorted(got), sorted(want))  # noqa: E731
@@ -126,7 +130,7 @@ for rel in bt.BANC_KEYED:
     put(rel, {bt.DEKU: [1], "Other": [2]} if "GmdReset" not in rel else {"Other": [2]})
 put(bt.GAMEBANCINFO, [{"__RowId": n, "BancMain": "x"} for n in ("Alpha", bt.DEKU, "Zeta")])
 for rel in (bt.ACTORINFO, bt.GAMEACTORINFO):
-    put(rel, [{"__RowId": n, "InstanceHeapSize": 100} for n in ("Alpha", bt.CUBE, bt.FLAG)])
+    put(rel, [{"__RowId": n, "InstanceHeapSize": 100} for n in ("Alpha", "Enemy_X", bt.CUBE, bt.FLAG)])
 control = f"Phive/ControllerSetParam/{bt.FLAG}.phive__ControllerSetParam.bgyml"
 physics = f"Component/Physics/{bt.FLAG}.engine__component__PhysicsParam.bgyml"
 flag = {f"Actor/{bt.FLAG}.engine__actor__ActorParam.bgyml": {"Components": {"PhysicsRef": "?" + physics}},
@@ -172,6 +176,15 @@ assert all(p.read_bytes() == (again / p.relative_to(mod)).read_bytes() for p in 
 
 field = byml.loads((r / new(bt.DEKU_BANC)).read_bytes())
 assert field["EnvSetName"] == "Field" and field["RenderingMode"] == 7 and "Other" not in field
+assert "EnemyAutoPlacementParams" not in field
+haunted = tmp / "haunted"
+foe = {"actor": "Enemy_X", "at": [2.0, 0.0, -5.0], "yaw": 180.0}
+kaemap.build({**arena, "night_spawns": "stalchild", "enemies": [foe]}, game, haunted)
+assert kaemap.verify(haunted, game) == [], kaemap.verify(haunted, game)
+spawner = byml.loads((haunted / "romfs" / new(bt.DEKU_BANC)).read_bytes())["EnemyAutoPlacementParams"]
+assert spawner == kaemap.SPAWNERS["stalchild"]
+placed = [a for a in byml.read(haunted / "romfs" / new(bt.DEKU_S), game.dicts)["Actors"] if a["Gyaml"] == "Enemy_X"]
+assert len(placed) == 1 and np.allclose(placed[0]["Translate"], np.add(bt.SPAWN, foe["at"]))
 mixed = tmp / "mixed"
 kaemap.build({**arena, "lighting": "mixed"}, game, mixed)
 assert kaemap.verify(mixed, game) == []
