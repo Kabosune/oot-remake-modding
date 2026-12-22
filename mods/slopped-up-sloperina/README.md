@@ -10,8 +10,10 @@ draws for it, so it sits next to other KaeGae mods instead of taking the game's 
 **Licence: GPL-3.0-or-later** ([LICENSE](LICENSE)), because sloperinaGZ is. This folder is the only
 part of the repository under the GPL; KaeGae Core and the other mods stay MIT.
 
-**Status, 22 December 2026: version 0.4.2.** Passes the module tests on game 1.0.0 and 1.1.1, also with the game's code unreadable. **Not run in the game yet**, on
-an emulator, Longshot or a real Switch 2.
+**Status, 22 December 2026: version 0.4.2.** Passes the module tests on game 1.0.0 and 1.1.1, also with the game's code unreadable.
+Works in the game in Fritchii (22 December 2026, game 1.1.1, on KaeGae Core 0.9.4): it starts, the menu opens on the title screen and in play, a warp to Hyrule Field
+works, and a changed setting is kept after a restart. Most of its other menus weren't tried with this version. **Not tried yet: a real Switch 2, Longshot, and game 1.0.0 in the
+game.** Fritchii lets the game's code be read, so that run doesn't show whether the problem below is fixed on a console.
 
 **0.4.2: the version check no longer reads the game's code.** Up to 0.4.1 the mod read a word of `main`'s code to tell the game version. That code is marked
 execute-only, so a real Switch 2 probably refuses the read, and the mod then switched itself off ("unsupported Ocarina of Time build" in the log).
