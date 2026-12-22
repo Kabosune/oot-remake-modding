@@ -8,7 +8,7 @@ same information in the form `tools/kaegae.py check` reads ([api/MANIFEST.md](..
 This page is game version 1.1.1 (build `E0F3CCFA…`). For 1.0.0 (`33FA6C2C…`) the registry is
 [`registry/33fa6c2c.toml`](../registry/33fa6c2c.toml): its code cave is `0x3BE6850..0x3BE7000`
 (KaeGae Core's hook stubs at `0x3BE6900..0x3BE6A00`, sloperinaGZ from `0x3BE6A00`) and its free
-`.bss` tail `0x4E2A068..0x4E30000` (Core's hook slots at `0x4E2FB00`, sloperinaGZ's at `0x4E2A070`). See
+`.bss` tail `0x4E2A068..0x4E30000` (Core's hook slots at `0x4E2FBC0`, sloperinaGZ's at `0x4E2A070`). See
 [game-versions.md](game-versions.md).
 
 ## Code cave: `.text` padding `0x3C461D0..0x3C47000` (3632 bytes, executable, zero)
@@ -47,6 +47,22 @@ bytes, in `0x817976a8..0x8179f6a8`).
 
 For more, `tools/find_slots.py main.bin` lists other 32 KB windows (the best few each hold 2–4 KB).
 
+## Marker in the read-only padding
+
+`0x484C080..0x484D000` (3968 bytes) on 1.1.1, `0x47E8254..0x47E9000` (3500 bytes) on 1.0.0: the rest of the last page of `main`'s
+read-only data, between the build ID note and the part that is read-only after relocation. A program can read it, but not
+write or run it, so it is only good for constants that a patch adds.
+
+| Range (module offset) | Used by |
+|---|---|
+| `0x484C100..0x484C110` (1.0.0: `0x47E8300..0x47E8310`) | KaeGae Core 0.9.4: `KAEGAEHK` and 8 bytes of a hash of its hook stubs. Core looks for it where it can't read `main`'s code ([switch2-hardware.md](switch2-hardware.md#fixes-in-core-094)) |
+| everything else | free |
+
+How it was found (both versions, own dumps, 22 December 2026): `main`'s `MOD0` header gives the end of the note and the start of the
+relocated part. All bytes between them are zero, no `adrp` pair in `.text` and no relocation points there. The NSO header
+says the stored read-only segment ends exactly at the note, so this is page rounding, as the code cave is. An `.ips`
+reaches it in Fritchii (seen in Core 0.9.4's log on 1.1.1, 22 December 2026) and with our own patcher; on a console that isn't known.
+
 ## Free writable memory: `.bss` tail `0x4E9A4C8..0x4EA0000` (~23 KB, zeroed at boot)
 
 The last variable the game references is the 8-byte pointer at `0x84eba4c0`. No `adrp`
@@ -57,7 +73,7 @@ reference, relocation or data pointer reaches past it (checked by scanning all o
 |---|---|
 | `0x84ebfc00..0x84ebfc40` | First Person state |
 | `0x84ebfd00..0x84ebfe00` | FPV Drone state |
-| `0x84ebfb00..0x84ebfc00` | KaeGae Core's hook slots: one function pointer per hook point |
+| `0x84ebfb00..0x84ebfc00` | KaeGae Core's hook slots: one function pointer per hook point, at `0x84ebfbc0` from 0.9.4 (room for 8). Up to 0.9.3 they were at `0x84ebfb00`, and those `.ips` files still read that place: keep it empty. The retired Mouse Probe uses `0x84ebfb00..0x84ebfb88` |
 | `0x84ebfe00..0x84ec0000` | **Lichii's built-in patches** (Fritchii v5.6). Dynamic FPS keeps its last tick and smoothed frame time at `0x84ebfe00` / `+8`; the high refresh rate patch uses `0x84ebfe20` on. Writing here changes the game's speed |
 | `0x84eba4d0..0x84eba4e8` | sloperinaGZ 0.0.20: three 8-byte slots (its frame hook, lock bits, trail) |
 | everything else | free |

@@ -12,6 +12,7 @@
 // - Other characters (no ragdoll; only Link has one): the cursor picks whichever character's middle
 //   the ray passes closest to. They're carried stiff by their character controller (ChangePosition
 //   with velocity zeroed, in their own movement update) and thrown by the controller body's velocity.
+#include <kae_svc.h>
 #include "core.h"
 #include "input.h"
 
@@ -68,7 +69,7 @@ static bool controller_pitch(float *pitch) {
 
 static uint64_t ticks(void) {
     register uint64_t x0 __asm__("x0");
-    __asm__ volatile("svc #0x1e" : "=r"(x0) : : "memory");
+    __asm__ volatile("svc #0x1e" : "=r"(x0) : : "x1", "x2", "x3", "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
     return x0;
 }
 
@@ -146,7 +147,7 @@ void grab_move(void *actor) {
     if (dt <= 0.001f || dt > 0.5f)
         dt = 1.0f / 30;
 
-    v3 from, dir;
+    v3 from = { 0 }, dir = { 0 };
     bool ray = got > 0 && mouse_ray(&m, &from, &dir);
     v3 middle = add(AT(actor, 0x31c, v3), (v3){ 0, MIDDLE, 0 });
 

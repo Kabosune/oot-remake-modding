@@ -41,7 +41,7 @@ static void on_actor_move(void *actor, void *user) {
 }
 
 static int start(void) {
-    KAE_LOG("mouse grab 0.4.0 on game %s (KaeGae Core's names)", kae_game_version());
+    KAE_LOG("mouse grab 0.4.1 on game %s (KaeGae Core's names)", kae_game_version());
     const char *missing = mg_symbols_start();
     if (missing) {
         KAE_LOG("mouse grab: Core has no %s for game version %s (needs KaeGae Core 0.8.5 or newer): not starting",
@@ -56,7 +56,7 @@ static int start(void) {
     return kae_on_draw(on_draw, 0, 0);
 }
 
-KAE_MOD("kabosune.mouse-grab", "0.4.0", start, 0);
+KAE_MOD("kabosune.mouse-grab", "0.4.1", start, 0);
 
 // One rectangle for each run of the same kind of cell in a row.
 static void draw_arrow(int left, int top, int scale, uint32_t fill) {

@@ -10,13 +10,23 @@ draws for it, so it sits next to other KaeGae mods instead of taking the game's 
 **Licence: GPL-3.0-or-later** ([LICENSE](LICENSE)), because sloperinaGZ is. This folder is the only
 part of the repository under the GPL; KaeGae Core and the other mods stay MIT.
 
-**Status, 12 November 2026: version 0.4.0. Works in the real game** (Fritchii v5.8.4, game 1.1.1,
-on KaeGae Core 0.7), with its shortcuts rebindable on Core's page, keyboard keys and the button
+**Status, 22 December 2026: version 0.4.1. Works in the real game** (Fritchii, game 1.1.1, on KaeGae Core 0.9.4): the menu opens, moves, selects and goes
+back, a warp to Hyrule Field works, and a changed setting is still there after a restart. Most of its menus, game 1.0.0 and a real Switch 2 weren't tried
+with this version.
+
+0.4.0 worked too (12 November, Fritchii v5.8.4, game 1.1.1, on KaeGae Core 0.7), with its shortcuts rebindable on Core's page, keyboard keys and the button
 prompts under its menu. 0.3.0, the first port, worked the same way on Core 0.6 (11 November). Its PC
 emulator test passes too (it starts on game 1.1.1, opens and draws its menu, hides the controller
 from the game while the menu is open). **Game versions 1.0.0 and 1.1.1** from KaeGae Core 0.8.4: the mod
 keeps sloperinaGZ's offsets for both, and Core 0.8.4 is the first that runs mods on 1.0.0. It
 started and its menu worked on 1.0.0 in Fritchii (17 November 2026). Its locks are 1.1.1 only.
+
+**0.4.1 (22 December 2026): Longshot**, the native PC port. 0.4.0 crashes there at startup, because
+Longshot has no SD card to mount. 0.4.1 keeps its files in Longshot's cache storage and reads the
+controller through the function Longshot has. Elsewhere it does what 0.4.0 did. Its system calls also got complete
+register lists ([why](../../docs/switch2-hardware.md)). It works on Longshot v4.0.0, v4.2.0 and nightly-1801 (22 December 2026,
+game 1.1.1): the menu opens, a warp to Hyrule Field works, and a setting is kept after a restart. Most of its
+other menus and cheats weren't tried there. Installing: [main README](../../README.md#installing-on-longshot-native-pc-recomp).
 
 ## What it does
 
@@ -51,7 +61,8 @@ the air walls and enemies' health shown in the world, the dive tests, translatio
   goes through the same functions as in sloperinaGZ; whether all of them are as happy to be called
   from here is the main thing the first test in the game has to show.
 - **Its own folder on the SD card:** `SloppedUpSloperina/` (settings, log, translations). If it has no
-  settings yet it reads sloperinaGZ's `sloperinaGZ/settings.ini`, so yours carry over.
+  settings yet it reads sloperinaGZ's `sloperinaGZ/settings.ini`, so yours carry over. On Longshot
+  (0.4.1) the folder is in its cache storage, `cache/15/`, next to KaeGae Core's settings.
 - The input display shows the sticks as two boxes instead of a drawing of the controller; items have
   no pictures.
 
@@ -84,7 +95,7 @@ The GPL asks that changes are marked. `src/` is sloperinaGZ's `src/ootgz/` at re
   gz's shortcuts as bindings on Core's page, with keys, and the keyboard in the menu),
   `position.c` / `levitate.c` / `watches.c` (the shortcuts read as those bindings),
   `lock.c` (locks off), `gfx.c` / `settings.c` / `menus.c` (gz's style only; the text size choices),
-  `sdfs.h` (the SD card folder), `menus.c` / `settings.c` / `sys.c` / `memview.c` (the mod's name in
+  `sdfs.h` (the SD card folder; Longshot's cache storage, with `settings.c` / `settings.h`), `menus.c` / `settings.c` / `sys.c` / `memview.c` (the mod's name in
   titles and the log).
 
 ## How it's built

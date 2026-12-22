@@ -63,6 +63,7 @@ tap shorter than the wait is replayed so it isn't lost. No other button is delay
 On **Longshot v4.0.0** (from Core 0.9.2), Longshot reserves − and + for its own menu, so Core
 opens and closes the Mods menu with **`L + +`** (`L + Plus`) instead (keeping `Plus` from reaching
 the game when pressed with `L`), and saves settings in Longshot cache storage (`kaegae/settings.txt`).
+Core adds `L + +` only when it finds itself on Longshot: in Fritchii it doesn't open the menu.
 
 ## What's in it
 

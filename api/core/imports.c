@@ -1,4 +1,4 @@
-// Finding the GOT slot a module calls an import through, from the module's own dynamic section.
+// Finding the GOT slot main calls an import through, from main's own dynamic section.
 #include "core.h"
 
 typedef struct { int64_t tag; uint64_t value; } dyn_t;
@@ -33,10 +33,10 @@ static uintptr_t *search(uintptr_t module, uint64_t table, uint64_t bytes, const
     return 0;
 }
 
-uintptr_t *kp_import_slot(uintptr_t module, const char *name) {
-    uintptr_t mod0 = module + *(const uint32_t *)(module + 4);
-    if (*(const uint32_t *)mod0 != 0x30444F4D)   // "MOD0"
-        return 0;
+uintptr_t *kp_import_slot(const char *name) {
+    // MOD0's place comes from the symbol pack (core.c checked that it is there): the word that points
+    // to it is in main's code, which a console may not let us read.
+    uintptr_t module = kp_main, mod0 = module + kp_build->mod0;
     const dyn_t *d = (const dyn_t *)(mod0 + *(const int32_t *)(mod0 + 4));
     uint64_t symbols = 0, strings = 0, rela = 0, rela_size = 0, plt = 0, plt_size = 0;
     for (int i = 0; i < 128 && d[i].tag != TAG_END; i++) {
@@ -58,7 +58,7 @@ uintptr_t *kp_import_slot(uintptr_t module, const char *name) {
 }
 
 void *kp_wrap_import(const char *name, void *wrapper, void *own) {
-    uintptr_t *slot = kp_import_slot(kp_main, name);
+    uintptr_t *slot = kp_import_slot(name);
     if (!slot)
         return 0;
     // The slot holds a pointer into main until the first call (the import is bound lazily): then
@@ -68,6 +68,12 @@ void *kp_wrap_import(const char *name, void *wrapper, void *own) {
     bool unbound = !now || (now >= kp_main && now < kp_main + kp_build->size);
     if (unbound && !own)
         return 0;   // nothing to call in its place
+    // Expected to be writable (main binds its imports on their first call), but a write to a locked
+    // slot would crash the game: go without the feature instead.
+    if (!kp_writable((uintptr_t)slot, sizeof *slot)) {
+        kp_logf("import %s left alone: its slot can't be written", name);
+        return 0;
+    }
     *slot = (uintptr_t)wrapper;
     return unbound ? own : (void *)now;
 }

@@ -201,7 +201,7 @@ dump ([docs/romfs.md](../docs/romfs.md)). Needs `pip install zstandard`.
 
 ```toml
 [space.cave]                       # free space mods may claim
-kind  = "code"                     # or "memory"
+kind  = "code"                     # bytes a patch fills (code, or constants in read-only padding), or "memory"
 range = "0x3C461D0..0x3C47000"
 
 [[claim]]                          # one per mod
