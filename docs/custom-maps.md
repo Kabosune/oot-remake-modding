@@ -321,20 +321,33 @@ stone's own pixels). 44 materials end up on visible cells.
 - **Reload improper loading (>~20k total PreActors):** S32 (12,749 blocks) loads properly 3/3 times across save reloads,
   while S28 (25,471) and S33 (65,858) hit improper loading after 1–2 reloads in the same session. S34 lowered the 14
   `KaeGae_MapHost` heaps from `+2 MiB` to `+512 KiB` (−21 MiB) and still hit improper loading, ruling out host heaps.
-  The cause is open: the next section.
+  The cause was the full list of nearby objects: the next section.
 
-### Large maps don't load reliably: the cause is open
+### Large maps: the full list of nearby objects stops them
 
-**Large maps aren't supported.** Up to 12,749 blocks loaded; 25,471 and 65,858 don't load reliably. On 22 December 2026 S34 (65,858) failed
-3 of 3 loads and S36 failed 6 of 6.
+**Large block maps work as merged models** ([`[blocks]`](map-builder.md#block-worlds) in the map builder). **Single blocks past the limit don't:** the game
+keeps 17,550 objects near Link and skips the rest.
 
-**A bigger `LoadRadius` for the collision hosts is not a fix.** S36 is S34 with only that changed (200 to 400 m). What it did change: in S34 Link falls for ever;
-in S36 he rests at the right floor height (y 91.00), but the screen stays black and he can't move, also 75 seconds later. So:
+**Seen in the game** (Fritchii, 1.1.1, a fresh start for every load, 22 December 2026; S34 and S36 ran in the earlier session that day):
 
-- **Seen:** S36's floor is there and the arrival still never finishes.
-- **Likely:** the full list below explains the missing floor in S34.
-- **Unknown:** what else the arrival needs. Other scene objects dropped from the same list is a guess. S34 used to fail only after a
-  reload or two; this time it failed on the first load after every start, and why is unknown too.
+| Build | Nearby objects | Good loads | Seen |
+|---|---|---|---|
+| S34, every visible block | 65,931 | 0 of 3 | Black, Link falls for ever |
+| S36, S34 with the floor hosts first in line | 65,931 | 0 of 6 | Black, Link rests on the floor, no control |
+| S39, S36 with the exit door first in line too | 65,931 | 3 of 3 | Loads, but large parts of the map are missing |
+| S37, S34 with the blocks last in line | 65,895 | 3 of 3 | The same: invisible ground, sky to the right and behind |
+| S40, S34 cut to just under the limit | 17,003 | 3 of 3 | No blocks missing ahead of Link |
+| S41, S34 cut to just over the limit | 21,002 | 1 of 3 | The good load has blocks missing in a straight cut |
+| S42, the same world as 12 models | 88 | 3 of 3 | The whole map, 60 FPS, collision right at 8 of 8 heights, the way out works |
+
+**Concluded from that:**
+
+- The full list is the cause, as good as proven: changing only who gets a place, or only the number of objects, decides whether the map loads.
+- S36 lacked the exit door (`FieldAndDungeonEntranceEventRequestActor`): S39 changes nothing else. The arrival event is started from it.
+- Changing the order (S37, S39) makes a map load, but not a playable one: what doesn't fit is still missing.
+
+**Not explained:** the game's script has a fallback for a missing door after 2 seconds, and it doesn't rescue the load. Why S33 loaded at first in
+November, while S34 (the same with smaller host memory) never did on 22 December, isn't known either. File order or timing is a guess.
 
 ### The list of nearby objects holds 17,550 (22 Dec 2026)
 
@@ -352,15 +365,14 @@ Read in `main` 1.1.1 (offsets in `main`). The class and field names are descript
 | `0x34cbd0`, `0x34d674` | Goes through the cells from the largest size to the smallest, then by z, then by x |
 | `0x675ab0` | Refills all cells, file by file, in the order of the slots the placement files got. Not the only way in: the loader can also add objects directly (`0xbfbf78`) |
 
-**Confirmed** below means read in the code, **likely** and **unknown** mean what they say. This limit is **not the whole cause** of the
-improper loading: S36 gets around it for the hosts and still fails.
+**Confirmed** below means read in the code, **likely** and **unknown** mean what they say. The game tests above fit this limit.
 
 - **Confirmed:** the size is a constant. No scene or data file sets it.
-- **Confirmed:** far-reaching objects come first. A `LoadRadius` under 160 m (at scale 1) gives 80 m cells, 160 to 319 gives 160 m
-  cells, 320 to 639 gives 320 m cells, and so on up to 10,240 m. Blocks (180 m) and `KaeGae_MapHost`s (200 m) share a
+- **Confirmed:** far-reaching objects come first. A `LoadRadius` of 80 to 159 m (at scale 1) gives 160 m cells, 160 to 319 gives 320 m
+  cells, 320 to 639 gives 640 m cells, and so on up to 10,240 m (`0x675c98`). Blocks (180 m) and `KaeGae_MapHost`s (200 m) share a
   size, so they compete for places.
-- **Likely:** blocks and hosts are on this list. The type bits that choose the list were not traced to where they are set. This is the
-  biggest gap.
+- **Very likely:** blocks, hosts, the exit door and the anchors are all on this list. The type bits that choose the list were not traced, but S37, S39
+  and S40 behave as if they are.
 - **Likely:** a skipped object isn't created. The step that starts it (`0x96c20`) runs for listed objects; a few of its other callers
   were not traced.
 
@@ -386,14 +398,14 @@ created before the blocks fill the list. The real timing is **unknown**.
 S33 drawing everywhere doesn't speak against the limit: drawing **likely** uses another path, since S30's drawn blocks stopped in file
 order, not in this list's cell order.
 
-**What this means for a map:** stay with what has loaded, about 12,000 blocks in all (the map builder's limit). Putting the hosts first doesn't
-make a larger map load.
+**What this means for a map:** the map builder's `check` warns above 12,000 objects near one spot and refuses more than 15,000. For a larger block world, use
+[`[blocks]`](map-builder.md#block-worlds).
 
 **A second limit, confirmed in the code:** the cells hold at most 139,850 objects in total (`0xd5a930`, `0xfc0438`). Going over it isn't
 silent: `0x675c60` would write to address 0 and crash. No test reached it.
 
-**S36, run 22 December, failed 6 of 6** (above). In the replay no host is skipped with 400 m, in either file order; 320 m is the least that
-works. S35 (S33 with the blocks at 30 m) was never built. Both are in [the test log](../mods/custom-map-tests/README.md).
+In the replay S36 skips no host but every arrival object, in either file order. S35 (S33 with the blocks at 30 m) was never built; S37 asks the same with
+a value the game uses. Both are in [the test log](../mods/custom-map-tests/README.md).
 
 ## Placement and size table notes
 

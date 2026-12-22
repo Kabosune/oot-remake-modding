@@ -48,7 +48,17 @@ def problems(text):
 assert problems(FLOOR) == ""
 assert "nothing solid under Link" in problems(box([1, -1, 1], [5, 0, 5]))
 assert "inside a solid box" in problems(FLOOR + box([-1, 0, -1], [1, 1, 1]))
-assert "visible blocks, over" in problems("tile = 0.2\n" + FLOOR)
+assert "some won't be drawn" in problems("tile = 0.3\n" + FLOOR)
+# the game's list of nearby objects: fine, a warning, refused; far blocks don't count
+row = lambda n, gap: [((x * gap, 0, z), (x * gap + 1, 1, z + 1)) for x in range(n // 100) for z in range(100)]  # noqa: E731
+assert [kaemap.most_nearby({}, row(n, gap), 70) for n, gap in ((6000, 1), (6000, 1000))] == [6070, 170]
+for n, wrong, warned in ((10000, False, False), (13000, False, True), (15100, True, False)):
+    size = (n // 100, 100)
+    wide = layout("tile = 1\n" + box([-size[0] / 2, -1, -50], [size[0] / 2, 0, 50], "solid = false") + box([-1, -1, -1], [1, 0, 1], "visible = false"))
+    real, kaemap.fillers = kaemap.fillers, lambda m: []
+    errors, warnings, _ = kaemap.check_map(wide)
+    kaemap.fillers = real
+    assert [any("the game keeps 17550" in x and "[blocks]" in x for x in got) for got in (errors, warnings)] == [wrong, warned], n
 assert "overlap" in kaemap.check_map(layout(FLOOR + box([1, -0.5, 1], [2, 1, 2])))[1][0]
 for bad in ("nonsense = 1\n" + FLOOR, box([0, 0, 0], [0, 1, 1]), FLOOR.replace("from", "form"), "[[stairs]]\nfrom = [0,0,0]\nto = [1,1,1]"):
     try:
@@ -131,6 +141,77 @@ assert "reaches up to y 1.00" in problems(routes([-4, -4], [4, 4]) + POST) and p
 assert "inside a solid model" in problems(SLOPE + POST + enemy([1.5, 0, -1.5])) and problems(SLOPE + POST + enemy([1.5, 1, -1.5])) == ""
 # boxes and models together: either can be the ground
 assert problems(ground([-4, -4], [4, 4]) + POST.replace("post", "s") + SLOPE.split("\n", 2)[2] + enemy([2, 0, -2])) == ""
+# a block world: 3 x 2 x 3 blocks with a hole in the top layer, grass (picture 0 on top, 1 on the sides) over stone (2)
+kaeblocks = kaemap.kaeblocks
+grid = np.full((3, 2, 3), 2)
+grid[:, 1] = 1
+grid[1, 1, 1] = 0
+kinds, pictures = np.array([[1, 1, 0, -1, 1, 1], [2, 2, 2, -1, 2, 2]]), np.zeros((3, 16, 16, 3), np.uint8)
+pictures[0], pictures[1, :4], pictures[2] = (0, 200, 0), (0, 200, 0), 90
+
+
+def world(text="", **change):
+    np.savez(tmp / "b.npz", **{"grid": grid, "kinds": kinds, "tiles": pictures, **change})
+    return layout(f'[blocks]\nfile = "b.npz"\nat = [-1.5, -1, -1.5]\n{text}')
+
+
+blocks = world()
+assert kaemap.check_map(blocks)[0] == [], kaemap.check_map(blocks)
+parts = kaemap.block_models(blocks)
+p, n, u = (np.concatenate([a[k] for a in parts]) for k in "pnu")
+assert len(parts) == 1 and len(p) == 2 * (9 + 24 + 4)          # top (one of them down the hole), outside, sides of the hole
+assert np.allclose(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), n[:, 0]), "every face looks out of its block"
+assert np.allclose((p.min((0, 1)), p.max((0, 1))), ((-1.5, -1, -1.5), (1.5, 1, 1.5)))
+assert not any((np.abs(t - (0, 0.5, 0)).max() < 0.4) for t in p.mean(1)) and n[:, 0, 1].min() == 0, "nothing in the hole, no underside"
+# each face shows its own picture, upright: the grass edge of a side is at its top
+sheet_of = kaeblocks.atlas(pictures)
+colour = lambda uv: tuple(sheet_of[int(uv[1] * 512), int(uv[0] * 512)])  # noqa: E731
+for t, m, uv in zip(p, n, u):
+    top, mid = t[:, 1].max(), uv.mean(0)
+    if m[0, 1] == 0:
+        high = uv[t[:, 1] == top].mean(0) * 0.9 + uv[t[:, 1] < top].mean(0) * 0.1
+        assert colour(high) == ((0, 200, 0) if top == 1 else (90, 90, 90)) and colour(mid) == ((0, 0, 0) if top == 1 else (90, 90, 90))
+    else:
+        assert colour(mid) == ((0, 200, 0) if t[0, 1] == 1 else (90, 90, 90))
+# its collision fills the same blocks once
+cells = np.zeros_like(grid)
+for lo, hi in kaeblocks.solids(grid, 2):
+    assert max(hi[0] - lo[0], hi[2] - lo[2]) <= 2
+    cells[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]] += 1
+assert (cells == (grid > 0)).all()
+assert all(b["solid"] and not b["visible"] for b in blocks["boxes"]) and sum(np.prod(np.subtract(b["hi"], b["lo"])) for b in blocks["boxes"]) == 17
+# a model over the limit is split, and nothing is lost
+pieces = kaeblocks.chunks(blocks["blocks"]["world"], 48, 10)
+assert max(len(a["p"]) for a in pieces) <= 20 and sum(len(a["p"]) for a in pieces) == len(p)
+assert [kaeblocks.slots(np.zeros((k, 16, 16, 3)))[2] for k in (3, 64, 110, 256)] == [112, 48, 32, 16]   # whole multiples of 16
+for change in ({"grid": grid * 2}, {"grid": grid * 0}, {"kinds": kinds[:, :5]}, {"kinds": kinds * 0 - 1}, {"tiles": pictures[:2]}):
+    try:
+        world(**change)
+    except kaemap.MapError as e:
+        assert "blocks: " in str(e)
+        continue
+    raise AssertionError(f"accepted a bad blocks.npz: {change}")
+# without settings a block world gets what looked right in the game (S46); "mixed" lighting gets a warning, only there
+assert (blocks["blocks"]["brightness"], blocks["blocks"]["sharp"], blocks["lighting"]) == (0.5, True, "field")
+plain = world("brightness = 1\nsharp = false\n")["blocks"]
+assert (plain["brightness"], plain["sharp"]) == (1.0, False)
+washed = lambda m: any("washes a block world out" in w for w in kaemap.check_map(m)[1])  # noqa: E731
+assert [washed(m) for m in (blocks, {**blocks, "lighting": "mixed"}, {**layout(FLOOR), "lighting": "mixed"})] == [False, True, False]
+assert [k for k in ("Grass_Block", "Stone", "Glass", "Red_Stained_Glass", "Spruce_Door", "Water", "Oak_Fence") if kaeblocks.left_out(k)] \
+    == ["Glass", "Red_Stained_Glass", "Spruce_Door", "Water", "Oak_Fence"]
+assert kaeblocks.dimmed(np.array([0, 255, 188, 137], np.uint8), 0.5).tolist() == [0, 188, 137, 99]      # half the light each time
+assert (kaeblocks.dimmed(np.arange(256, dtype=np.uint8), 1.0) == np.arange(256)).all()
+for text in ("chunk = 100\n", "size = 2\n", "brightness = 0\n", "brightness = true\n", "sharp = 1\n"):
+    try:
+        world(text)
+    except kaemap.MapError:
+        continue
+    raise AssertionError(f"accepted: {text}")
+hollow = np.ones((5, 5, 5), bool)
+hollow[1:4, 1:4, 1:4] = False
+assert kaeblocks.filled(hollow).all()
+hollow[2, 4, 2] = False                                        # a way in: the inside stays open
+assert (kaeblocks.filled(hollow) == hollow).all()
 # collision is split into hosts the game accepts
 many = [((x, 0, z), (x + 1, 1, z + 1)) for x in range(60) for z in range(60)]
 parts = kaemap.host_parts(many)
@@ -306,6 +387,31 @@ assert set(struct.unpack("<4I", shape["mat"])) == {kaemap.SURFACES["grass"], 0}
 mesh = zsmod.unzs((sloped / "romfs" / kaemap.NAVMESH.replace(bt.DEKU, hill["scene"])).read_bytes(), game.dicts)[0]
 corners = np.frombuffer(mesh, "<f4", 16, at).reshape(4, 4)[:, :3] - np.float32(bt.SPAWN)
 assert np.allclose(corners, [(4, 0, -4), (4, 0, 4), (-4, 0, 4), (-4, 0, -4)], atol=1e-4), corners
+# a block world in a whole build. The made-up dump has no stone model, so the model files are stand-ins here
+def stand_in(game, name, look, part, shared=None, sharp=False):
+    calls.append((name, shared, look["albedo"].size, len(part["p"]), float(np.abs(part["p"] * 2 % 1).max()), sharp, np.asarray(look["albedo"]).max()))
+    return ({f"Pack/Actor/{name}.pack.zs": (files_of_host, 4), f"Model/{name}.bfres.zs": (b"model", 1)}, {}, {}, lambda r: r.update(LoadRadius=500.0))
+
+
+try:
+    import PIL  # noqa: F401
+except ImportError:
+    print("kaemap: no pillow, so the block world's build wasn't tested")
+else:
+    calls, real = [], kaemap.model_actor
+    files_of_host = zsmod.unzs((r / f"Pack/Actor/{host['Gyaml']}.pack.zs").read_bytes(), game.dicts)[0]
+    kaemap.model_actor, kaemap._verify_host, keep = stand_in, lambda *a: [], kaemap._verify_host
+    wide = world(grid=np.tile(grid, (4, 1, 4)), text="chunk = 8\n")
+    kaemap.build(wide, game, tmp / "wide")
+    assert kaemap.verify(tmp / "wide", game) == [], kaemap.verify(tmp / "wide", game)
+    kaemap.model_actor, kaemap._verify_host = real, keep
+    tag = wide["scene"]
+    assert [c[:3] for c in calls] == [(f"{tag}_Blocks_{i:02d}", f"{tag}_Blocks_00" if i else None, (512, 512)) for i in range(4)]
+    assert {c[5:] for c in calls} == {(True, kaeblocks.dimmed(np.array([200], np.uint8), 0.5)[0])}
+    assert sum(c[3] for c in calls) == sum(len(a["p"]) for a in kaemap.block_models(wide)) and max(c[4] for c in calls) == 0
+    there = [a for a in byml.read(tmp / "wide/romfs" / bt.DEKU_D.replace(bt.DEKU, tag), game.dicts)["Actors"] if "_Blocks_" in a["Gyaml"]]
+    assert len(there) == 4 and bt.CUBE not in {a["Gyaml"] for a in there}
+assert mapdiff.rename("A_Blocks_00 A", "A", "Zz_A") == "A_Blocks_00 Zz_A"
 mixed = tmp / "mixed"
 kaemap.build({**arena, "lighting": "mixed"}, game, mixed)
 assert kaemap.verify(mixed, game) == []

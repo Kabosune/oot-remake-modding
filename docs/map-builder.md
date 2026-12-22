@@ -40,7 +40,7 @@ python3 tools/kaemap.py verify  "<dir>/KaeGae Map - Arena" --romfs <your dump's 
 ```
 
 Needs Python 3.11 and `pip install zstandard numpy` (`pillow` too for `preview`; `pillow astc-encoder-py` for maps with
-their own models). `build` makes `KaeGae Map - <name>/romfs/`;
+their own models or a block world). `build` makes `KaeGae Map - <name>/romfs/`;
 that folder goes into the emulator's `load/0400486024DEC000/`. Fritchii lists a new mod switched off, so
 switch it on in the game's Add-Ons. Use one map at a time, and no other mod with its own
 resource size table.
@@ -133,8 +133,9 @@ textures. Boxes and meshes can be mixed.
 
 **Status (22 Dec 2026): `maps/island.toml` works** in Fritchii v6.5 on 1.1.1. Claude ran the tests; KaboWabo hasn't recorded seeing them.
 
-**The game ran it under its old scene name, `KaeGae_Island`.** The map now uses `Zz_KaeGae_Island` ([why](#scene-names)), and that build hasn't been
-in the game yet.
+**Under its new scene name, `Zz_KaeGae_Island` ([why](#scene-names)), it works too** (22 December): arriving with HUD and control, the models and
+textures, the path, one arch pillar, the ramp, leaving to Kokiri Forest and going in a second time, at about 60 FPS on the island. The boulder, the
+tree, the shrine, the edge and the Wolfos were tested under the old name, `KaeGae_Island`, and not again.
 
 | Tried in the game | Result |
 |---|---|
@@ -193,12 +194,109 @@ How it works: each material becomes a copy of the stone block's actor with new g
 ([`tools/kaemesh.py`](../tools/kaemesh.py)). The solid triangles become a `.bphsh` ([`tools/phsh.py`](../tools/phsh.py)) on
 the same kind of collision host as the boxes, through `PhshMesh` instead of `Box` in its `ShapeParam`.
 
+## Block worlds
+
+`[blocks]` turns a Minecraft-style world into a few large models with box collision. Placing one object per block fills the game's list of
+nearby objects, and [large maps then fail to load](custom-maps.md#large-maps-the-full-list-of-nearby-objects-stops-them).
+
+**Status (22 Dec 2026): it works**, with dark nights as the known weak point. The test world ran in Fritchii v6.5 on 1.1.1 in two versions: S42, with `"mixed"` lighting and
+the block pictures as they are, and S46, with the settings that are now the defaults. Claude ran the tests; KaboWabo hasn't recorded seeing them.
+
+| Tried in the game | Result |
+|---|---|
+| Loading | S42: 3 of 3 fresh starts and a second entry. S46: one fresh start and a second entry |
+| The map | All there in every direction looked at, no seams or missing pieces, pictures the right way up |
+| Collision | S42: right at 8 of 8 heights; blocks stop Link where they're drawn. S46 has the same collision; only a few metres were walked |
+| The way out | Works in both, although the ground there is a slope |
+| Frame rate | 60 FPS at the start and over the village; S42 also 60 m to the west |
+| Light by day | S46: right colours at 9:28, 12:11 and 15:30, real shadows. Snow, and sand in the morning, are close to white in full sun |
+| **Dusk and night** | **Dark.** In S46 the shade is close to black in places (18:49, 1:12), darker than in S42. Still playable |
+| Pictures close up | S46: crisp, no wrong colours at the edges. No flicker in stills about half a second apart, so very fast flicker could have been missed |
+| Weather | S46 at noon: clear and rain are fine |
+
+Also seen: a fine ripple on some slanted block faces, weaker with smooth pictures. The cause isn't known.
+
+**Not checked:** sound, snow, thunder and cloudy weather, long walks far from the start, Longshot, 1.0.0, a real Switch 2.
+
+```
+python3 tools/kaeblocks.py import <world.glb> <folder> --name "My World"
+python3 tools/kaemap.py build <folder>/map.toml --romfs <your dump's romfs> --out <dir>
+```
+
+`import` reads a `.glb` exported with Mineways and writes `blocks.npz` and a `map.toml`. `--start X Z` picks the block column Link arrives on,
+and `--scale` is the number of blocks per unit in the file. [`tools/kaeblocks.py`](../tools/kaeblocks.py) describes `blocks.npz`, so other tools can write one.
+Check the licence of a world and its textures before sharing a map made from it.
+
+| Setting | Meaning |
+|---|---|
+| `[blocks]` `file` | The `blocks.npz`, from the map file's folder. One block is 1 m |
+| `at` | Where the grid's low corner goes. Link arrives at `(0, 0, 0)`, so a block's top has to be there |
+| `chunk` | The size of one model in metres, 8 to 64 (default 48) |
+| `brightness` | How much of their light the block pictures keep, 0.1 to 1 (default 0.5; 1 leaves them as they are). Only 0.5 and 1 have been in the game |
+| `sharp` | `true` (default) keeps the pictures' pixels hard-edged up close, `false` smooths them |
+
+**Leave `lighting` out, or set it to `"field"`** (the default). `check` warns if a block world uses `"mixed"`: it's washed out around midday ([why](#the-light)).
+
+Boxes, models and enemies can be added as in any map (not tried in the game together with a block world). `box_material` counts for all blocks. `preview` doesn't draw block worlds.
+
+**What is lost:** stairs, slabs and other partial blocks become full cubes. Plants, water, lava, glass, fences, ladders, doors, torches and snow
+layers are left out (recognised by their Mineways material names), and so is anything not lined up with the grid. Holes in leaves are filled with a dark leaf colour.
+
+### The light
+
+**Seen in the game** (22 December, the same world, clear weather, one load per build except S42):
+
+| Build | Lighting | `brightness` | `sharp` | By day | Dusk and night |
+|---|---|---|---|---|---|
+| S42 | `"mixed"` | 1 | no | Washed out from about 10:20 to 15:30, even Link looks pale; almost no shadows | The lightest of the four |
+| S43 | `"field"` | 1 | no | Real shadows, but still pale: at 12:11 dirt is cream and stone almost white | Darker than S42 |
+| S45 | `"field"` | 0.5 | no | Right: brown dirt, green grass, grey stone, Link normal. Blurry up close | Darker than S43 |
+| S46 | `"field"` | 0.5 | yes | As S45, and crisp | As S45: the shade is close to black in places |
+
+S44 (`"mixed"` with `brightness` 0.5) was built and not run.
+
+**Concluded from that:**
+
+- `"mixed"` is the main cause of the glare: S43 changes nothing else and takes most of it away. It puts Hyrule Field's sun into the Deku Tree's rendering settings.
+- The block pictures are the smaller cause: halving their light (S45) does the rest. They are brighter than the game's own textures. Average light, from 0 to 1:
+  Minecraft grass 0.25, stone 0.21, snow 0.98; samples of the game's: grass 0.07, dirt 0.10, stone 0.15, one snow texture 0.64.
+- Both changes also make the nights darker. A `brightness` a little above 0.5 may help there and would make midday paler. That's a guess.
+
+**Sharp pictures:** the block pictures have 16 x 16 pixels, and the game smooths any texture it enlarges. `sharp` turns that off for the colour picture: one byte
+per model. The game's own models use such a setting too, though not this exact combination in the ones looked at.
+
+### How it works
+
+1. Only faces next to air are kept. The world's underside counts as closed, and `import` fills hollows that can't be reached from outside.
+2. All block pictures go into one 512 x 512 texture, each with a border of its own colours.
+3. The faces become one model per chunk. A chunk over the vertex limit is split again.
+4. The solid blocks are joined into boxes, on the same collision hosts as `[[box]]`.
+
+**The visible faces aren't joined into larger ones.** A picture inside a shared texture can't repeat. One texture per picture would allow it, but
+on the test world (below) that means about 34,000 faces instead of 96,000 at the price of about 490 models instead of 12. Joined faces also meet
+halfway along each other's edges, where thin gaps can show. With whole blocks, every corner lies on the same grid.
+
+| Limit | Test world | Where the limit comes from |
+|---|---|---|
+| Nearby objects | 88 | The list holds 17,550 (read in the code, and the game tests fit). The game's own scenes reach about 4,200 (read from its files) |
+| Vertices per model | 52,176 at most | 65,535, because the builder writes 16-bit triangle lists. The game has single meshes with 627,147 |
+| Triangles | 191,870 in all | No limit known. One of the game's room models has over 2 million vertices |
+| Boxes per host | 950 at most | 1,022 work and 1,031 don't (B28, B29) |
+| Hosts and their memory | 16 x 2.1 MB | 16 x 2.1 MB loaded 3 of 3 times (S42). More hosts with a block world aren't tried |
+| Textures | 1 set of 3 | Up to 256 pictures. The more there are, the smaller each gets: 48 pixels up to 81 pictures, 32 up to 144, else 16 |
+| `LoadRadius` | 500 for models, 200 for hosts | The island's models use 500 and work in the game |
+| Corner accuracy | Exact | Half-metre steps are exact up to 1,024 m from a model's middle |
+
+Memory use wasn't measured. The test world is the Minecraft map of tests
+S22 to S46, 171 x 70 x 127 blocks: 65,812 visible blocks, which took 65,812 objects before.
+
 ## What is checked without the game
 
-`check` (the layout): Link has solid ground and isn't inside a box; the total block count stays under
-12,000 (12,749 loaded properly 3 of 3 times in S32; 25,471 didn't always in S28) and the blocks near one spot under 6,000
-(S30 stopped drawing at about 6,400). **Larger maps aren't supported:** they fail to load, and [why](custom-maps.md#large-maps-dont-load-reliably-the-cause-is-open) is
-open. It also looks at boxes that overlap, whether Link can reach the way out, how much of the floor he can walk to,
+`check` (the layout): Link has solid ground and isn't inside a box. It counts the objects near one spot (within 190 m, plus everything else the map places) and
+**warns above 12,000 and refuses more than 15,000**. The game keeps 17,550; the difference is room for what it adds itself. 17,003 loaded 3 of 3 times (S40), 21,002 once in 3
+(S41), and [why](custom-maps.md#large-maps-the-full-list-of-nearby-objects-stops-them) is known. A block world belongs in [`[blocks]`](#block-worlds). Blocks near one spot also stay
+under 6,000 within 80 m, because S30 stopped drawing at about 6,400.
+It also looks at boxes that overlap, whether Link can reach the way out, how much of the floor he can walk to,
 whether enemies stand on solid ground and whether `enemy_floor` is level ground.
 
 `verify` (the built files, also run by `build`): each known cause of a crash or stall in the

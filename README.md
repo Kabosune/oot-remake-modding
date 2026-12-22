@@ -142,6 +142,7 @@ tools/msbtmod.py           read and change dialogue / menu text (MSBT in the Mal
 tools/asbtool.py           read and check animation graphs (AS/*.root.asb)
 tools/rstb_set.py          raise entries in the resource size table for romfs mods whose files grew
 tools/kaemap.py            build a custom map from a text file (maps/), check it, draw a preview
+tools/kaeblocks.py         turn a Minecraft-style world (.glb) into a block map for kaemap.py
 tools/gen_commands.py      regenerate the script-command table from a flat main
 tools/ghidra_label_commands.py  name those functions in Ghidra
 api/                       KaeGae, the proposed modding standard: the design, Core (api/core), its API (api/include)

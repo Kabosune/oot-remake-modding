@@ -6,8 +6,7 @@ time. Game version 1.1.1. Check the branches for newer commits before relying on
 ## Start here
 
 1. `git fetch origin` and start from `main`: it has the map builder, the arena and enemies.
-2. The island is [PR 13](https://github.com/Kabosune/oot-remake-modding/pull/13) (`Kabosune/island-map`): own models, textures and mesh collision. If it is
-   merged, `main` has that too.
+2. `main` also has the island: own models, textures and mesh collision ([PR 13](https://github.com/Kabosune/oot-remake-modding/pull/13), merged).
 3. Read [map-builder.md](../map-builder.md). [custom-maps.md](../custom-maps.md) says how scenes work.
 
 ## What is known to work
@@ -16,8 +15,8 @@ time. Game version 1.1.1. Check the branches for newer commits before relying on
 |---|---|---|
 | Arena | Loads (also after save reloads), collision, no gaps between blocks, the way out with `"mixed"` and with `"field"` lighting, saves made with and without the map | Longshot, 1.0.0, a real Switch 2 |
 | Enemies | A placed Wolfos fights and can be beaten, in the arena and on the island. Stalchildren rise in the arena on a soil floor, fight, can be beaten and dig in after morning | Other enemies |
-| Island | Loads, models and textures visible, Link stands on the mesh collision, walks up the ramp, stops at both arch pillars, boulder, tree and shrine are solid, the way out and going in again work. Falling off costs a heart and leads back to the entrance | The build with its new scene name (`Zz_KaeGae_Island`), sound, saving there, slopes steeper than the ramp (about 28°), whether enemies stop at the borders of `enemy_floor` |
-| Large maps | 12,749 blocks loaded 3 of 3 times. 25,471 and 65,858 don't load reliably: **not supported**, cause open. A bigger `LoadRadius` for the hosts (S36) failed 6 of 6 | S35, never built |
+| Island | Loads, models and textures visible, Link stands on the mesh collision, walks up the ramp, stops at both arch pillars, boulder, tree and shrine are solid, the way out and going in again work. Falling off costs a heart and leads back to the entrance. Under its new scene name (`Zz_KaeGae_Island`): arriving, models, the path, one pillar, the ramp, the way out and a second entry, at about 60 FPS | Sound, saving there, Longshot, 1.0.0, a real Switch 2, slopes steeper than the ramp (about 28°), whether enemies stop at the borders of `enemy_floor` |
+| Large maps | As merged models (`[blocks]`): 65,812 blocks in 12 models load with the whole map, collision and the way out work, 60 FPS (S42, 3 of 3 loads). With the light and sharpness that are now the defaults (S46, one load and a second entry): right colours by day, crisp blocks, rain fine. **Dusk and night are dark**, close to black in places. As single blocks: up to 17,003 objects load, more don't reliably | Sound, snow and thunder, long walks far from the start, more than one fresh load of S46, Longshot, 1.0.0, a real Switch 2 |
 | Own door, minimap, area name | Nothing | All of it: [map-entrances.md](../map-entrances.md) |
 | Maps from Blender | Nothing | All of it: [blender-import.md](../blender-import.md), a plan KaboWabo hasn't decided on |
 
@@ -47,26 +46,27 @@ python3 tools/kaemap.py build maps/<map>.toml --romfs <romfs> --out <dir>
 `build` also runs `verify` and leaves `<dir>/KaeGae Map - <name>`. Copy that folder into the emulator's `load/0400486024DEC000/` and
 switch it on in the game's Add-Ons. Keep `<dir>` outside the repo: built maps contain game data.
 
-### Next: the island under its new scene name
+### Building the island
 
-The game ran the island as `KaeGae_Island`. The map file now says `Zz_KaeGae_Island`, and that build hasn't been in the game. To build it:
+The build with the scene name `Zz_KaeGae_Island` passed on 22 December. To make it:
 
 ```
 python3 maps/island/make.py
 python3 tools/kaemap.py build maps/island.toml --romfs <romfs> --out <dir>
 ```
 
-- **Pass:** Link arrives with HUD and control, the models are there, he can walk up the ramp, and the way out leads to Kokiri Forest.
-- **The normal Deku Tree appears:** the mod is switched off. **Black screen without control:** compare with the old build, which worked.
+- **A good load:** Link arrives with HUD and control, the models are there, he can walk up the ramp, and the way out leads to Kokiri Forest.
+- **The normal Deku Tree appears:** the mod is switched off. **Black screen without control:** something is wrong with the build or the setup: this map worked.
 
 ### Done on 21 and 22 December: the island, Stalchildren, scene names, S36
 
-- **The island and a Wolfos on it: passed,** under the old scene name. [Results](../map-builder.md#your-own-models).
+- **The island: passed,** under both scene names. The Wolfos, the boulder, the tree, the shrine and the island's edge were only tested under the old
+  one, `KaeGae_Island`. [Results](../map-builder.md#your-own-models).
 - **Stalchildren on a soil floor (N5): passed.** Maps with `night_spawns` now get soil by default. That the wooden floor was the reason is well supported, not
   proven: N1 and N5 weren't compared on the same day. [Details](../map-builder.md#why-the-floor-is-soil-for-stalchildren).
 - **Scene names: no save problem on Fritchii** with `KaeGae_Arena` or `Zz_KaeGae_Arena`. New maps use `Zz_` as a precaution, because ocarina-forge reports
   corrupted-looking saves on Longshot. [Details](../map-builder.md#scene-names).
-- **S36: failed 6 of 6.** [Details](../custom-maps.md#large-maps-dont-load-reliably-the-cause-is-open).
+- **S36: failed 6 of 6.** The exit door was missing; S39 loads with it. [Details](../custom-maps.md#large-maps-the-full-list-of-nearby-objects-stops-them).
 
 ### The minimap test's fallback
 
@@ -86,32 +86,15 @@ open(f, "wb").write(byml.dumps(v, version=int.from_bytes(old[2:4], "little")))
 
 Run `kaemap.py verify` on the mod afterwards. This is the fallback for the minimap test in [map-entrances.md](../map-entrances.md#first-test).
 
-### Open: large maps
+### Large maps: they work, the nights are dark
 
-They don't load, and the cause isn't known. The full list of nearby objects (17,550) likely explains the missing floor, but with the floor back (S36) the
-arrival still never finishes. What is seen, likely and unknown: [custom-maps.md](../custom-maps.md#large-maps-dont-load-reliably-the-cause-is-open). Leave
-`MAX_BLOCKS` in `tools/kaemap.py` at 12000.
+The cause of the failed loads is known: [the full list of nearby objects](../custom-maps.md#large-maps-the-full-list-of-nearby-objects-stops-them). Large block worlds go through
+[`[blocks]`](../map-builder.md#block-worlds), and `check` refuses maps that would fill the list.
 
-**S35** was never built. It lowers the blocks' `LoadRadius` to 30 m, which changes both the nearby count and the
-order, so a pass wouldn't say which mattered. If it's still wanted, it needs:
+The midday glare of S42 is gone in S46, whose settings are the defaults for `[blocks]` now: [what was seen](../map-builder.md#the-light). Still open: dusk and night are
+too dark in the shade. Trying `brightness` 0.6 to 0.7 would be the next test; nobody has built it.
 
-- **A full romfs folder.** The file lists in the [test log](../../mods/custom-map-tests/README.md) and at the top of `build_tests.py`
-  are too short for S35. It also reads `RSDB/GameBancInfo`, the per-scene tables in `Banc/BancBasedResource` and
-  `AoC1/Banc/BancBasedResource`, everything in `Bake/Probe/Scene/InsideTheDekuTree`, and the Deku Tree files in `DEKU_SCENE_FILES`.
-- **The Minecraft map as `.glb`:** "High quality minecraft world" by SOLDMARS on Sketchfab (CC-BY-4.0). It isn't in the repo, and has to
-  be the same export as before or the block counts won't match. Ask KaboWabo for theirs.
-- **The textures from `make_looks.py`,** which needs ARM's `astcenc` and two unpacked stone files; see "Building" in the test log.
-- `pip install zstandard trimesh scipy numpy pillow`.
-
-Then, from the repo root (untested):
-
-```
-python -c "import sys; sys.path.insert(0,'mods/custom-map-tests'); import build_tests as b; from pathlib import Path; b.main_looks(b.Game('ROMFS'), Path('OUT'), 'MAP.glb', 'ASSETS', only=['S35'])"
-```
-
-For S33 as well, use `only=['S33', 'S35']`.
-
-Go in 8 times in one session, loading the save from before the door each time.
+The test world is "High quality minecraft world" by SOLDMARS on Sketchfab (CC-BY-4.0). It isn't in the repo; ask KaboWabo for theirs.
 
 ## After that
 

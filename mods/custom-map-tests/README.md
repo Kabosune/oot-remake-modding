@@ -949,8 +949,8 @@ Test: the same map with far fewer blocks (well under 20,000), entered several ti
 
 **A limit found in `main` (22 Dec 2026):** the game's list of nearby objects holds 17,550, and what doesn't
 fit is skipped without an error. S32 fits, S28 and S33 don't. In a replay of the fill rules, S28 and S33 lose the collision host
-under the entrance. S36 tested whether that is the cause: **it isn't the whole one**. Details: `docs/custom-maps.md`, "The list of nearby
-objects holds 17,550".
+under the entrance. S36 to S41 tested whether that is the cause: **it is**, as good as proven. Details: `docs/custom-maps.md`, "Large maps: the full
+list of nearby objects stops them".
 
 | Test | What it changes (one change per test) | Blocks | Tells us |
 |---|---|---|---|
@@ -965,8 +965,23 @@ was made from the built S34, 14 values changed.
 | S34 | 0 of 3 | Black, no control, falling: y -359 to -370 after 15 seconds, -2975 a minute later |
 | S36 | 0 of 6 | Black, no control, but resting at the right floor height: y 91.00, the same 75 seconds later |
 
-So a bigger `LoadRadius` for the hosts brings the floor back and **does not make the map load**. The cause is open. That other scene objects are
-dropped from the same list is a guess. S34 had only failed after a reload or two before; why it now failed on every first load is unknown.
+So a bigger `LoadRadius` for the hosts brings the floor back and **does not make the map load**. The exit door was still dropped from the list: S39, below, loads with it.
+
+| Test (all 22 Dec 2026, a fresh start for every load) | What it changes | Good loads | Seen |
+|---|---|---|---|
+| S37 | S34 with the 45 block types' `LoadRadius` 180 -> 130 m: they come last in the list | 3 of 3 | Large parts missing: invisible ground, sky to the right and behind |
+| S38 | S36 with the exit door, anchors and start points at 400 m | not run | S39 passed |
+| S39 | S36 with only the exit door's `LoadRadius` 180 -> 400 m | 3 of 3 | The same parts missing as in S37 |
+| S40 | S34 cut to 17,003 placed objects | 3 of 3 | No blocks missing ahead of Link; sky shows through the gaps between single blocks |
+| S41 | S34 cut to 21,002 placed objects | 1 of 3 | Good load: blocks missing in a straight cut. The others: black, y 89.74, z 14.71 |
+| S42 | The same world as 12 merged models (`[blocks]` in the map builder), 10 m higher | 3 of 3 | The whole map, 60 FPS, collision and the way out work. **Washed out from about 10:20 to 15:30**, blurry up close |
+| S43 | S42 with `lighting = "field"` | 1 of 1 | Real shadows, most of the glare gone, still pale around noon |
+| S44 | S42 with `brightness = 0.5` | not run | S45, S43 and S46 left no doubt |
+| S45 | S42 with both | 1 of 1 | Right colours from 9:28 to 15:30. Dusk and night darker than in S43 and S42. Blurry up close |
+| S46 | S45 with `sharp = true` | 1 of 1, and a second entry | As S45, and crisp. 60 FPS, clear weather and rain fine, the way out works. **Dusk and night are dark in the shade** |
+
+S46's settings are the map builder's defaults for `[blocks]` now. To build S42 again, set `lighting = "mixed"`, `brightness = 1` and `sharp = false`.
+More: `docs/map-builder.md`, "The light".
 
 The pause menu isn't drawn in this state and has Save above Load, so restart the emulator instead of loading a save blindly.
 
