@@ -202,7 +202,8 @@ which change caused it isn't known. So change values that are already there.
 `HemiLightIntensity` goes through it too (`0x3babc0` to `0x3bac74`). The code calls `SkyLightAdhocScale`, `SkyLightBounceScale` and `DirectionalLightBounceScale` "BakeLight" values.
 
 **Adding palettes:** the game finds them by name in `EnvPalette.pack` only and counts them itself, with room for 1,664 of each kind (`0xfb4670`). The map builder's
-[`[night_light]`](map-builder.md#dark-nights) adds its own that way (not in the game yet).
+[`[night_light]`](map-builder.md#dark-nights) adds its own that way (not seen working yet).
+A longer copy of a `WorldParam` needs a larger size table entry: [what happened without one](map-builder.md#dark-nights).
 
 ### The other layers
 

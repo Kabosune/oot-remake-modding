@@ -93,7 +93,7 @@ The cause of the failed loads is known: [the full list of nearby objects](../cus
 
 The midday glare of S42 is gone in S46, whose settings are the defaults for `[blocks]` now: [what was seen](../map-builder.md#the-light). Still open: dusk and night are
 too dark in the shade. The cause is known, and `[night_light]` in the map file lights only the hours from dusk to dawn: [Dark nights](../map-builder.md#dark-nights).
-Its test builds S50 to S54 are made and **haven't been in the game**.
+**Its first builds, S50 and S52, didn't load** (0 of 3). The likely cause is found and fixed; the fixed build S58 hasn't been in the game yet.
 
 The test world is "High quality minecraft world" by SOLDMARS on Sketchfab (CC-BY-4.0). It isn't in the repo; ask KaboWabo for theirs.
 

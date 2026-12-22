@@ -980,11 +980,21 @@ So a bigger `LoadRadius` for the hosts brings the floor back and **does not make
 | S45 | S42 with both | 1 of 1 | Right colours from 9:28 to 15:30. Dusk and night darker than in S43 and S42. Blurry up close |
 | S46 | S45 with `sharp = true` | 1 of 1, and a second entry | As S45, and crisp. 60 FPS, clear weather and rain fine, the way out works. **Dusk and night are dark in the shade** |
 
-| S50 | S46 with `[night_light]` `ambient = 8` | not run yet | |
-| S51 | S46 with `ambient = 16` | not run yet | |
-| S52 | S46 with `exposure = 1.5` | not run yet | |
-| S53 | S46 with `shade_exposure = 2` | not run yet | |
+| S50 | S46 with `[night_light]` `ambient = 8` | **0 of 2** | Title and Kokiri Forest fine. After the door black with the loading symbol, 60 FPS, for 43 to 60 s; no crash. Cause: see below |
+| S51 | S46 with `ambient = 16` | not run | Has S50's fault |
+| S52 | S46 with `exposure = 1.5` | **0 of 1** | As S50 |
+| S53 | S46 with `shade_exposure = 2` | not run | Has S50's fault |
 | S54 | S46 with `brightness = 0.7` | not run yet | Expected to be paler at midday |
+| S56 | S46 with only S50's larger palette pack | not run yet | Expected to load |
+| S57 | S46 with only a `WorldParam` of its own, a copy of Hyrule Field's | not run yet | Expected to load: its size table entry is large enough |
+| S58 | S50 with a larger size table entry for its `WorldParam`, and the pack's new files aligned to 8 | not run yet | Expected to load, with lighter shade from dusk to dawn |
+| S59 | S46 with 12 lamps above the map (`LocationalLightScenePlacement`), no new `WorldParam` or pack | not run yet | The fallback. Expected to show at night and not by day |
+
+**Why S50 and S52 don't load** (from the logs and files; S58 has to confirm it): their `WorldParam` outgrew its size table entry, so one of its settings got no memory.
+[The details](../../docs/map-builder.md#dark-nights). `verify` passed them, and now refuses them.
+
+S59 rests on this: a lamp with `IsEnableExposure` (on by default, constructor at `0x319a670`) should go through the camera's exposure like the sun does. That is 6 at night and 14 at noon,
+so the same lamp should look 256 times weaker at noon. How far a lamp reaches isn't known.
 
 S46's settings are the map builder's defaults for `[blocks]` now. To build S42 again, set `lighting = "mixed"`, `brightness = 1` and `sharp = false`.
 More: `docs/map-builder.md`, "The light".

@@ -6,8 +6,13 @@ from dusk to dawn, with other values, and of the files that lead to them:
     GameBancParam -> WorldMgr/WorldParam/<scene>  -> ResEnvPaletteTimeTable/<scene>_*  -> ResEnvPalette/<scene>_*
                      (a file of its own)             (both in Pack/EnvPalette.pack, where the game looks for them)
 
-The game's own files stay as they are, byte for byte, so no other place changes; `problems` checks that. The rows between
-6:00 and 17:00 keep pointing at the game's palettes, so the day doesn't change either.
+The game's own files stay as they are, byte for byte, so no other place changes; `problems` checks that. The rows from 6:00
+to 16:59 keep pointing at the game's palettes. The 6:00 row blends in over 30 minutes from the changed sunrise, though, so the
+first minutes after 6:00 may differ.
+
+The map's `WorldParam` is longer than Hyrule Field's, so its size table entry has to grow with it: the game reads the file into
+memory of that size and builds its settings there. With Hyrule Field's own entry the last one, `VolumeFogNoiseParams`, got no
+memory, and the map never finished loading (S50, S52).
 
 What the values do, from the 1.1.1 `main` (file offsets):
   - 0x3ae6d8, 0x3af608: what is on screen is the light x 2^-exposure.
@@ -27,6 +32,7 @@ FIELD = "HyruleField_Child"                             # whose light a map has
 TABLES = {"BasePalette_Bluesky": "MainField_Bluesky", "BasePalette_Cloudy": "MainField_Cloudy"}   # from its parent, MainField
 FIRST = "MainField_Bluesky_First"                       # the clear sky of the first visit: MainField_Bluesky with a fixed sun
 ROOM = 5148             # the least any of the pack's 274 files has in the size table on top of its size
+ALIGN = 8               # the least any of the pack's 274 files is aligned to
 DAY = range(6, 17)                                      # rows that start in these hours are left alone
 SETTINGS = {"ambient": (1.0, 1.0, 32.0), "exposure": (0.0, 0.0, 3.0), "shade_exposure": (0.0, 0.0, 4.0)}   # default, lowest, highest
 
@@ -124,19 +130,22 @@ def files(game, scene, night, size_of):
                     raise ValueError(f"{FIELD} uses a time table this doesn't know: {case[key]}")
     entries = {p: size_of(source[p]) + max(len(b) - len(inside[source[p]]), 0) + 1024 for p, b in added.items()}
     path = WORLD.format(scene)
-    return ({PACK: (zsmod.sarc_pack(inside | added, like=raw), byml.frame_dict_id(game.r / PACK)), path: (world, 0)},
+    if size_of(path):                                   # not just loose files: MainField's is in a pack
+        raise ValueError(f"the game already has {path}")
+    entries[path] = size_of(WORLD.format(FIELD)) + max(len(byml.dumps(world)) - (game.r / WORLD.format(FIELD)).stat().st_size, 0) + 1024
+    return ({PACK: (zsmod.sarc_pack(inside | added, like=raw, new=ALIGN), byml.frame_dict_id(game.r / PACK)), path: (world, 0)},
             entries, {path: WORLD.format(FIELD)}, work(path))
 
 
-def problems(romfs, game, world_name, size_of):
+def problems(romfs, game, world_name, size_of, games_size):
     """What's wrong with a built map's own light, if it has one: the game's palettes must all be there unchanged, and every
     file must lead to the next. `world_name` is the scene settings' WorldMgrName,
-    `size_of` gives a file's entry in the mod's size table."""
+    `size_of` gives a file's entry in the mod's size table, `games_size` in the game's."""
     world, path = named(world_name), romfs / PACK
     file = romfs / WORLD.format(world)
     if not file.is_file():
         return [f"{PACK} is in the mod, but the scene doesn't use it"] if path.is_file() else []
-    if (game.r / WORLD.format(world)).is_file():
+    if games_size(WORLD.format(world)):
         return [f"{WORLD.format(world)} is the game's own: every place with that light would change"]
     if not path.is_file():
         return [f"{file.name} is there, but not {PACK}"]
@@ -144,6 +153,12 @@ def problems(romfs, game, world_name, size_of):
     theirs, here = {str(n) for n in old.names()}, {str(n) for n in new.names()}
     bad = [f"{PACK}: the game's {n} is {'changed' if n in here else 'missing'}: other places would look different"
            for n in sorted(theirs) if n not in here or new.read(n) != old.read(n)]
+    field = WORLD.format(FIELD)
+    need = file.stat().st_size + games_size(field) - (game.r / field).stat().st_size     # as much on top as Hyrule Field's has
+    if size_of(WORLD.format(world)) < need:
+        bad.append(f"{file.name}: size table entry {size_of(WORLD.format(world))}, needs {need} (the map never finishes loading, S50)")
+    bad += [f"{PACK}: {n} starts at {hex(at)}, not at a multiple of {ALIGN} like the game's"
+            for n, (at, _) in new.files.items() if n not in theirs and at % ALIGN]
     settings_ = byml.loads(file.read_bytes())
     tables = [c[k] for c in [settings_, *settings_.get("ConditionEnvTimePalette", [])] for k in TABLES if k in c]
     if len(tables) < len(TABLES):

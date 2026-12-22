@@ -361,7 +361,8 @@ for t in nightlight.TABLES:
 for n in ("Night", "Late"):                                   # Late has its values from its parent, the game's Night
     got = byml.loads(packed.read(nightlight.PALETTE.format(f"{dark['scene']}_{n}")))
     assert (got["HemiLightIntensity"], got["ExposureValue"], got["ExposureShadowCorrect"]) == (8.0, 4.5, -2.5) and "BloomIntensity" not in got
-found = lambda: nightlight.problems(lr, game, world_name, lambda n: 1 << 20)  # noqa: E731
+ours, theirs = bt.Rstb(lr / bt.RSTB).get, bt.Rstb(romfs / bt.RSTB).get
+found = lambda: nightlight.problems(lr, game, world_name, ours, theirs)  # noqa: E731
 world_name = byml.loads((lr / bt.DEKU_BANC.replace(bt.DEKU, dark["scene"])).read_bytes())["WorldMgrName"]
 whole, good = {str(n): packed.read(n) for n in packed.names()}, (lr / nightlight.PACK).read_bytes()
 for change, expect in (({nightlight.PALETTE.format("Noon"): byml.dumps({"ExposureValue": 1.0})}, "is changed"),
@@ -370,8 +371,25 @@ for change, expect in (({nightlight.PALETTE.format("Noon"): byml.dumps({"Exposur
     (lr / nightlight.PACK).write_bytes(zsmod.zs(zsmod.sarc_pack({k: v for k, v in (whole | change).items() if v}), 4, game.dicts))
     assert any(expect in x for x in found()), (expect, found())
 (lr / nightlight.PACK).write_bytes(good)
-assert "size table entry" in nightlight.problems(lr, game, world_name, lambda n: 0)[0]
-assert "every place" in nightlight.problems(lr, type("G", (), {"r": lr})(), world_name, lambda n: 0)[0]
+assert "size table entry" in nightlight.problems(lr, game, world_name, lambda n: 0, theirs)[0]
+assert "every place" in nightlight.problems(lr, game, world_name, ours, ours)[0]
+# S50: the map's longer WorldParam with only Hyrule Field's size table entry stalls the game
+world_path, field_path = nightlight.WORLD.format(dark["scene"]), nightlight.WORLD.format(nightlight.FIELD)
+grown = (lr / world_path).stat().st_size - (romfs / field_path).stat().st_size
+assert grown > 0 and ours(world_path) >= theirs(field_path) + grown
+short = nightlight.problems(lr, game, world_name, lambda n: theirs(field_path) if n == world_path else ours(n), theirs)
+assert len(short) == 1 and "never finishes loading" in short[0], short
+# in the pack, new files start at multiples of 8 as the game's do
+assert all(at % 8 == 0 for n, (at, _) in packed.files.items() if dark["scene"] in n)
+(lr / nightlight.PACK).write_bytes(zsmod.zs(zsmod.sarc_pack(whole | {nightlight.PALETTE.format("Zz_Odd"): b"abcd"}, like=game.raw(nightlight.PACK)), 4, game.dicts))
+offs = zstool.Sarc(zsmod.unzs((lr / nightlight.PACK).read_bytes(), game.dicts)[0]).files
+assert any("not at a multiple of 8" in x for x in found()) == any(at % 8 for n, (at, _) in offs.items() if n not in inside)
+(lr / nightlight.PACK).write_bytes(good)
+try:                                                          # a scene named like one of the game's WorldParams
+    nightlight.files(game, nightlight.FIELD, dark["night_light"], theirs)
+    raise AssertionError("replaced a WorldParam of the game")
+except ValueError as e:
+    assert "already has" in str(e), e
 
 # another scene name, with or without Zz_, or another material changes that and nothing else
 import mapdiff  # noqa: E402

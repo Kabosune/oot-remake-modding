@@ -83,9 +83,9 @@ def _alignment(x, cap=0x2000):
     return min(x & -x, cap) if x else cap
 
 
-def sarc_pack(files, like=None):
+def sarc_pack(files, like=None, new=4):
     """Build a SARC from {name: bytes}. With `like` (the original SARC's bytes) the layout follows it: each file keeps
-    the alignment its original offset implies (new names get 4) and the data section keeps its original
+    the alignment its original offset implies (new names get `new`) and the data section keeps its original
     alignment. Without it every file is aligned to 4."""
     if like is not None:
         if like[6:8] != b"\xff\xfe":                  # byte order mark: only little endian is supported
@@ -107,7 +107,7 @@ def sarc_pack(files, like=None):
     body = bytearray()
     nodes = bytearray()
     for n in order:
-        a = _alignment(old.files[n][0]) if old and n in old.files else 4
+        a = _alignment(old.files[n][0]) if old and n in old.files else new
         body += b"\0" * (_align(data_at + len(body), a) - data_at - len(body))
         start = len(body)
         body += files[n]
