@@ -71,8 +71,9 @@ supported yet.
 
 ## What is checked without the game
 
-`check` (the layout): Link has solid ground and isn't inside a box; the block count stays under what loaded and drew
-properly in tests S28 to S33; boxes that overlap; whether he can reach the way out; how much of the floor he can walk to.
+`check` (the layout): Link has solid ground and isn't inside a box; the total block count stays under
+12,000 (12,749 loaded properly 3 of 3 times in S32; 25,471 didn't always in S28) and the blocks near one spot under 6,000
+(S30 stopped drawing at about 6,400); boxes that overlap; whether he can reach the way out; how much of the floor he can walk to.
 
 `verify` (the built files, also run by `build`): each known cause of a crash or stall in the
 [test log](../mods/custom-map-tests/README.md).
