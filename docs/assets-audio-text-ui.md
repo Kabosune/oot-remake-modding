@@ -10,8 +10,8 @@ How sure each statement is:
 - **Author**: the linked project says so. "Author, in game" means they say they saw it work.
 - **Guess**: we think so, and nobody has shown it.
 
-We had no sound, font, layout or sound-link file to open, only the file list. So everything about the inside of `.bars`, `.bwav`,
-`.bfotf`, `.bfttf`, `.blarc`, `.buil` and `.bslnk` is **author**, never checked by us.
+The sound and font files were opened in a second round the same day; the numbers are [below](#what-we-checked-in-the-sound-and-font-files).
+Not opened yet: `.blarc`, `.buil`, `.bslnk`, the movies and the music table. What this page says about their inside is **author**.
 
 ## What you can do today
 
@@ -36,7 +36,7 @@ Sizes and counts are from the 1.1.1 file list (**checked**). "Dict" is the zstd 
 | Where | What | Count | Dict |
 |---|---|---|---|
 | `Sound/Resource/*.bars.zs` | sound banks | 1,152 | none |
-| `Sound/Resource/Stream/*.bwav` | long sounds: `BGM_*` music 349, `SE_*` effects 8,441, `NV_*` gameplay voices 8,922 | 18,619 | not compressed |
+| `Sound/Resource/Stream/*.bwav` | long sounds: `BGM_*` music 349, `SE_*` effects 8,474, `NV_*` gameplay voices 8,922 | 18,652 | not compressed |
 | `Voice/Resource/<language>_*.bars.zs` | banks for spoken lines, 100 per voice language | 900 | none |
 | `Voice/Resource/Stream/*.bwav` | spoken lines | 7,726 | not compressed |
 | `SLink2/slink2.*.bslnk.zs` | which sound plays for what | 1 | |
@@ -57,21 +57,35 @@ it probably borrows `EUfr` (**guess**).
 
 ### Formats
 
-- **`.bwav`** is one sound, usually DSP-ADPCM. Most cutscene voices are Opus: 7,677 files, against 48 ADPCM (author:
-  [MuteCutsceneVA](https://github.com/isGami/MuteCutsceneVA)). Music is stereo at 48 kHz (author:
-  [ItZPomme/OOTRR](https://github.com/ItZPomme/OOTRR)).
-- **`.bars`** is a bank: one info record (`AMTA`, version 5) per sound, plus the sound. Short sounds are whole in the bank. Long ones have
-  only their first 14,336 samples there, and the rest is in the `.bwav` with the same name (author:
-  [BfAudioSharp](https://github.com/BladesawStudios/BfAudioSharp), OOTRR).
+- **`.bwav`** is one sound at 48 kHz, as DSP-ADPCM or Opus. Music is ADPCM, and 346 of the 349 songs are stereo (**checked**, all of them).
+  Spoken lines are nearly all Opus: 498 of the 500 we sampled (**checked**).
+  [MuteCutsceneVA](https://github.com/isGami/MuteCutsceneVA) counts 7,677 Opus and 48 ADPCM (author).
+- **`.bars`** is a bank (version `0x102`): one info record (`AMTA`, version 5) per sound, sorted by the CRC32 of the sound's name, plus a
+  `BWAV` block (**checked**). What that block holds depends on the sound:
+
+| Sound | In the bank | Checked on |
+|---|---|---|
+| short sound | all of it (author), and usually no loose file | 6,719 records without the "stream" mark; 143 of them do have a loose file |
+| long effect or gameplay voice | the header and the first 14,336 samples | 397 of 400 sampled; two Opus sounds have 49,152 and one sound has 0 |
+| music | **only the header**, with 0 samples | 334 of the 347 songs in `BGM_Static`; the other 13, mostly jingles, have 14,336 samples |
+| spoken line | **only the header** | 250 of 250 sampled |
+
+  An earlier version of this page said every long sound has its first 14,336 samples in the bank. That's wrong for music and spoken lines.
 - **`slink2`** (magic `XLNK`) links an actor or event to sound names. The voice of an actor goes through it too.
 - **Volume** has a tree of groups: `Root` over `Demo`, `System`, `Fanfare`, `Bgm`, `World` and `Default` (author:
   [oot-remake-multiplayer](https://github.com/daurosk/oot-remake-multiplayer), `docs/game-study.md`).
 
 ### The trap: change the bank too
 
-A long sound is in two places. The bank holds a copy of the start of the sound and of its decoding table. If you replace only the `.bwav`,
-the game decodes your song with the old table, and it comes out badly distorted. With both replaced it plays cleanly (author, in game:
-OOTRR, `docs/GAME_KNOWLEDGE.md`). For music the bank is `BGM_Static.bars`.
+A long sound has its header in two places: in the `.bwav` and in the bank. The header holds the decoding table, the length and the loop
+points. If you replace only the `.bwav`, the game decodes your song with the old table, and it comes out badly distorted. With both
+replaced it plays cleanly (author, in game: [ItZPomme/OOTRR](https://github.com/ItZPomme/OOTRR), `docs/GAME_KNOWLEDGE.md`).
+
+**Checked in the files:** the bank's copy of the decoding table is the same as the stream's for all 347 songs, and for 1,125 of 1,129 sampled
+effects. Only the sample count, the data offset and a "this is only the start" mark differ. The checksum in the bank is the one of the
+whole stream. Whether the game compares it is not checked by us (author: it doesn't).
+
+For music the bank is `BGM_Static.bars`, except for `BGM_LonLonRanch_Vocal_Child` and `_Adult`, which are in another bank.
 
 ### Replace a sound
 
@@ -88,7 +102,8 @@ Aster's [Simple Sound Edit](https://gamebanana.com/tuts/20575) shows this with p
 
 [ootrando/ootrr](https://github.com/ootrando/ootrr) (its `randomizer/cosmetics/src/music_pack` folder) adds songs under **new names**:
 a record in `BGM_Static.bars`, a new `.bwav`, the name added to `slink2`, and a music event pointed at it. Its rule: a stream plays only if a
-loaded bank has a record with its name. They call it experimental.
+loaded bank has a record with its name. They call it experimental. The files fit that rule: all 18,652 streams in `Sound` have a record in a
+bank (**checked**).
 
 ### Which music plays where
 
@@ -158,10 +173,13 @@ once at start (author: Forge). Longer text doesn't make a talk box wait longer (
 
 ### Fonts and translations
 
-- `.bfotf` is a normal OpenType font behind a simple scramble. Its key is in [sloperina-findings.md](sloperina-findings.md). TKVSC can
-  replace fonts, and [BFontSharp](https://github.com/BladesawStudios/BFontSharp) reads and writes them (author).
-- `.bfttf` uses another key in Tears of the Kingdom. We couldn't confirm it here, but a
-  [Chinese font swap](https://gamebanana.com/mods/757906) by vickyyang1982 replaces five of them.
+- `.bfotf` (OpenType) and `.bfttf` (TrueType) are normal fonts behind a simple scramble. **Checked:** all 29 use the same key, the one in
+  [sloperina-findings.md](sloperina-findings.md), and unscramble to a valid font. Tears of the Kingdom has a second key for `.bfttf`; this
+  game doesn't use it.
+- `.bfarc` is a SARC archive with 11 small `.buif` files (`BFFH`, like the layouts), such as `Normal`, `Number` and `ZeldaGlyphPlain`
+  (**checked**, all 5). There's a common one, and one each for `CNzh`, `EUru`, `KRko` and `TWzh`. They probably say which fonts make up each text style (guess).
+- TKVSC can replace fonts, and [BFontSharp](https://github.com/BladesawStudios/BFontSharp) reads and writes them (author). A
+  [Chinese font swap](https://gamebanana.com/mods/757906) by vickyyang1982 replaces five `.bfttf` files.
 - Button icons in text come from the `External` font and from `Common.bntx`.
 - Translations out now: Ukrainian by [rashevskyv](https://gamebanana.com/mods/742522) and by
   [SAN4EZDREAMS](https://gamebanana.com/mods/738835), Czech by [ZIPEEK](https://gamebanana.com/mods/742028), Turkish by
@@ -242,7 +260,7 @@ An open Longshot change would build all this from plain data ([3794](https://git
 
 This repo is MIT. Only code from the MIT projects can be reused here, with credit. For the others, read and link.
 
-**Size table.** Going by RstbSharp, a row is the unpacked size rounded up to 32, plus: `0x268` for `.bars`, `0x110` for `.bfevfl`, `0x1030` for
+**Size table.** Going by RstbSharp, a row is the unpacked size rounded up to 32, plus: `0x248` for most `.bars` and `0x268` for some large ones, `0x110` for `.bfevfl`, `0x1030` for
 `.blarc`, `0x2048` for menu `.bntx`, `0x138` for `.sarc`, `0x108` for `.byml` (author). `.webm` and `.bwav` have no row.
 
 ## Known limits
@@ -253,6 +271,25 @@ This repo is MIT. Only code from the MIT projects can be reused here, with credi
 - Longshot played changed `.bwav` streams wrongly until a fix on 28 November, so use a newer build.
 - Some of the knowledge is on private Discords (Bladesaw Studios, OOTRR, Squadala). We didn't read those.
 
+## What we checked in the sound and font files
+
+Read with our own scripts from an extracted 1.1.1 game, 22 December 2026. No file was changed, and nothing was played.
+
+| Files | Read | Result |
+|---|---|---|
+| `Sound` streams, headers only | all 349 songs, 700 of the others | all `BWAV` version 1 at 48 kHz. Five of the 700 are Opus with six channels |
+| `Voice` streams, headers only | 500 of 7,726 | all `BWAV` version 1 at 48 kHz: 498 Opus, 2 ADPCM |
+| `Sound` banks | all 1,152 | every bank opened, and every stream has a record |
+| `Voice` banks | 60 of 900 | every bank opened |
+| Name hash and `AMTA` version in banks | 4,236 records in 201 banks | CRC32 of the name and version 5 on every one |
+| Fonts | all 29, and all 5 `.bfarc` | one key, valid fonts |
+
+This repo's `zsmod.py` unpacked all of these banks and fonts, and `zstool.py` listed the five `.bfarc`, without a failure.
+
+**Not checked by us:** layouts (`.buil`) and the claim that they rebuild byte for byte; `slink2`; the music table and the Hyrule Field pieces; the
+volume groups; the movies' codec and missing sound; timelines and their time unit; the size table numbers; `.casset`; the longest text line. We
+also haven't tried this repo's tools on repacking a broad set of files. Earlier repack tests covered four packs and the `USen` text, all identical.
+
 ## Open questions, most useful first
 
 1. Does a changed or new event flow run on an emulator or a console? Only Longshot has been shown.
@@ -262,7 +299,7 @@ This repo is MIT. Only code from the MIT projects can be reused here, with credi
 5. Can a spoken line be added for a new conversation? Nobody has shown one.
 6. What happens when a file outgrows its size table row: a crash, or nothing?
 7. Can a 17th language be added, or only swapped?
-8. What are `.casset` and `.bfarc` files, and most of the text codes?
+8. What are `.casset` files, and most of the text codes?
 
 ## Game tests worth doing
 
