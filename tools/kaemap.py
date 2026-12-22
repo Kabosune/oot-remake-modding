@@ -57,6 +57,8 @@ MESH_STEP = 0.5         # climb per 0.5 m cell that counts as walkable on a mode
 NAVMESH = f"Phive/NavMesh/{bt.DEKU}.Nin_Ounce_NVN2.bphnm.zs"
 SPAWNERS = {"stalchild": ["Work/Scene/Component/AutoPlacementMgrParam/Enemy_Stalchild.game__scene__AutoPlacementMgrParam.gyml"]}
 ENEMY_STEP = 0.2        # metres: the game's EnemyBase takes a higher step for a wall (ThresholdStepHeightOffsetAsWall)
+WOOD, SOIL = "Material_Wood_Thick", "Material_Soil"   # what the boxes count as: Stalchildren don't rise through Wood or Stone
+LAST_SCENE = "ZoraRiver_Child"      # the last row of the game's scene list (GameBancInfo, 1.1.1)
 KEYS = {"enemy": {"actor", "at", "yaw"},
         "box": {"from", "to", "mirror", "visible", "solid"},
         "stairs": {"from", "to", "mirror", "visible", "solid", "steps", "up"},
@@ -159,18 +161,29 @@ def _enemies(m):
     return out
 
 
+def scene_name(name):
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{2,39}", name) or bt.DEKU in name:
+        raise MapError("scene: 3 to 40 letters, digits or _, starting with a letter, and not the Deku Tree's name")
+    return name
+
+
+def box_material(m):
+    """The collision preset of the map's boxes: its own choice, or soil where Stalchildren should rise (N5), else wood."""
+    return m.get("box_material") or (SOIL if m["night_spawns"] else WOOD)
+
+
 def load_map(path):
     """-> {"scene", "name", "tile", "boxes": [{"lo", "hi", "visible", "solid"}], "materials", "meshes",
     "night_spawns", "enemies": [{"actor", "at", "yaw"}], "enemy_floor": [[x, z], [x, z]] or None}, all in metres from
     Link's arrival."""
     m = tomllib.loads(Path(path).read_text(encoding="utf-8"))
-    unknown = set(m) - {"scene", "name", "tile", "lighting", "night_spawns", "enemy", "enemy_floor", "box", "stairs", "mesh",
-                        "material"}
+    unknown = set(m) - {"scene", "name", "tile", "lighting", "night_spawns", "enemy", "enemy_floor", "box", "stairs",
+                        "box_material", "mesh", "material"}
     if unknown:
         raise MapError(f"unknown setting: {', '.join(sorted(unknown))}")
-    scene = m.get("scene", "")
-    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{2,39}", scene) or bt.DEKU in scene:
-        raise MapError("scene: 3 to 40 letters, digits or _, starting with a letter, and not the Deku Tree's name")
+    scene = scene_name(m.get("scene") or "Zz_" + re.sub(r"[^A-Za-z0-9]+", "_", m.get("name", "")))
+    if not re.fullmatch(r"\w+", m.get("box_material", WOOD)):
+        raise MapError(f'box_material is one of the game\'s collision presets, such as "{SOIL}"')
     tile = float(m.get("tile", 4.0))
     if tile <= 0:
         raise MapError("tile must be above 0")
@@ -213,7 +226,7 @@ def load_map(path):
                 raise ValueError
         except (KeyError, TypeError, ValueError):
             raise MapError("enemy_floor needs from = [x, z] and to = [x, z], the lower numbers in from") from None
-    return {"night_spawns": m.get("night_spawns"), "enemies": _enemies(m), "enemy_floor": ground,
+    return {"box_material": m.get("box_material"), "night_spawns": m.get("night_spawns"), "enemies": _enemies(m), "enemy_floor": ground,
             "scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "field"), "boxes": boxes,
             "materials": materials, "meshes": meshes}
 
@@ -438,7 +451,7 @@ def check_map(m):
     elif m["night_spawns"] or m["enemies"]:
         warnings.append("no enemy_floor: enemies would use the Deku Tree's walking routes, which don't fit this map")
     if len(blocks) > MAX_BLOCKS:
-        errors.append(f"{len(blocks)} visible blocks, over {MAX_BLOCKS}: big maps fail to load after a save reload "
+        errors.append(f"{len(blocks)} visible blocks, over {MAX_BLOCKS}: larger maps don't load reliably "
                       "(raise `tile`)")
     if blocks:
         mid = np.array([np.add(a, b) / 2 for a, b in blocks])
@@ -453,6 +466,8 @@ def check_map(m):
     for part in parts:
         if (np.max([b[1] for b in part], 0) - np.min([b[0] for b in part], 0))[[0, 2]].max() > 2 * HOST_SPAN:
             warnings.append(f"a box is over {2 * HOST_SPAN:.0f} m long: its far end may lose its collision")
+    if m["night_spawns"] and re.match(r"Material_(Wood|Stone)(_|$)", box_material(m)):
+        warnings.append(f"the boxes are {box_material(m)}: Stalchildren don't rise through wood or stone")
     walk = walkable(solid, tris=tris)
     facts = [f"{len(solid)} collision boxes on {len(parts)} host(s), {len(blocks)} visible blocks"]
     shown = models(m)
@@ -472,6 +487,8 @@ def check_map(m):
                      "needs climbing or jumping)")
         if not walk[2]:
             warnings.append("no way out: Link needs level floor behind him, from (0, 0, 0) to z 9 (docs/map-builder.md)")
+    if m["scene"] <= LAST_SCENE:
+        warnings.append(f"scene {m['scene']} doesn't sort after the game's own: Zz_{m['scene']} would (docs/map-builder.md)")
     return errors, warnings, facts
 
 
@@ -526,11 +543,11 @@ def mesh_host(game, name, tris, surface):
             PHSH.format(name): (raw, did)}, entries
 
 
-def model_actor(game, m, material, part):
-    """A copy of the stone block's actor that shows `part` with the map's own textures. -> (name, files, size table
-    entries, {new file: the game file it was made from}, the change to its ActorInfo row)."""
+def model_actor(game, m, tag, material, part):
+    """A copy of the stone block's actor, `<tag>_M_<material>`, that shows `part` with the map's own textures.
+    -> (name, files, size table entries, {new file: the game file it was made from}, the change to its ActorInfo row)."""
     from PIL import Image
-    name = f"{m['scene']}_M_{material}"
+    name = f"{tag}_M_{material}"
     project = kaemesh.fixed_name(name, len(kaemesh.PROJECT))
     textures = {k: kaemesh.fixed_name(name, len(v), f"_{k}") for k, v in kaemesh.TEXTURES.items()}
     sarc = zstool.Sarc(game.raw(bt.CUBE_PACK))
@@ -572,11 +589,13 @@ def model_actor(game, m, material, part):
     return name, files, entries, like, row
 
 
-def build(m, game, out):
+def build(m, game, out, scene=None):
     """The map as a mod in `out` (romfs/...): S22's scene, with this map's boxes and models instead of the Minecraft
-    blocks."""
-    scene = m["scene"]
-    bt.rng.seed(scene)                                     # same map name, same placement hashes
+    blocks. `scene` renames only the scene. The placement hashes and the names of the hosts and models come from the map
+    file's name without a leading Zz_, so neither of the two changes them."""
+    tag = m["scene"].removeprefix("Zz_")
+    scene = scene or m["scene"]
+    bt.rng.seed(tag)                                       # same map name, same placement hashes
     st, dy = bt.emptied_deku(game)
     for table, rel in ((st, bt.DEKU_S), (dy, bt.DEKU_D)):
         table["Actors"] += [a for a in game.byml(rel)["Actors"] if a["Gyaml"] in ENTRANCE]
@@ -586,18 +605,19 @@ def build(m, game, out):
     files, entries, extra, names, look_like, made = {}, {}, {}, [], {}, []
     solid = [(b["lo"], b["hi"]) for b in m["boxes"] if b["solid"]]
     for i, part in enumerate(host_parts(solid) if solid else []):
-        name = f"{scene}_Host_{i:02d}"
+        name = f"{tag}_Host_{i:02d}"
         lo, hi = np.min([b[0] for b in part], 0), np.max([b[1] for b in part], 0)
         at = np.array([(lo[0] + hi[0]) / 2, lo[1] - 6.0, (lo[2] + hi[2]) / 2])   # its flag pole hidden below (B60)
         st["Actors"].append(bt.placed(name, np.add(bt.SPAWN, at)))
-        pack, e = bt.flag_copy(game, name, [(tuple(np.subtract(a, at)), tuple(np.subtract(b, at))) for a, b in part])
+        pack, e = bt.flag_copy(game, name, [(tuple(np.subtract(a, at)), tuple(np.subtract(b, at))) for a, b in part],
+                               presets=(box_material(m),))
         files[f"Pack/Actor/{name}.pack.zs"] = (pack, 4)
         extra[f"Pack/Actor/{name}.pack.zs"] = 512 * 1024
         entries.update(e)
         names.append(name)
     tris, surface = solid_triangles(m)
     for i, ix in enumerate(mesh_parts(tris) if len(tris) else []):
-        name = f"{scene}_Mesh_{i:02d}"
+        name = f"{tag}_Mesh_{i:02d}"
         lo, hi = tris[ix].min((0, 1)), tris[ix].max((0, 1))
         at = np.round([(lo[0] + hi[0]) / 2, lo[1] - 6.0, (lo[2] + hi[2]) / 2])
         st["Actors"].append(bt.placed(name, np.add(bt.SPAWN, at)))
@@ -616,7 +636,7 @@ def build(m, game, out):
         points = np.concatenate([a["p"].reshape(-1, 3) for a in shown.values()])
         at = np.round((points.min(0) + points.max(0)) / 2)         # one origin for all: shared edges stay shared
         for material, part in shown.items():
-            name, f, e, like, row = model_actor(game, m, material, {**part, "p": part["p"] - at})
+            name, f, e, like, row = model_actor(game, m, tag, material, {**part, "p": part["p"] - at})
             files.update(f)
             entries.update(e)
             look_like.update(like)
@@ -846,15 +866,20 @@ def main():
             p.add_argument("--romfs", required=True, help="the romfs folder of your own dump")
         if cmd == "build":
             p.add_argument("--out", required=True, help="a folder for the mod; the map gets its own folder in it")
+        if cmd in ("check", "build"):
+            p.add_argument("--scene", help="another scene name; nothing else in the build changes")
+            p.add_argument("--material", help="another collision preset for the boxes, instead of the map's box_material")
     a = ap.parse_args()
     if a.cmd == "verify":
         bad = verify(a.mod, bt.Game(a.romfs))
     else:
         try:
             m = load_map(a.map)
+            scene = scene_name(getattr(a, "scene", None) or m["scene"])
+            m["box_material"] = getattr(a, "material", None) or m["box_material"]
         except (MapError, tomllib.TOMLDecodeError) as e:
             sys.exit(f"{a.map}: {e}")
-        bad, warnings, facts = check_map(m)
+        bad, warnings, facts = check_map({**m, "scene": scene})
         print("\n".join(facts + [f"warning: {w}" for w in warnings]))
         if a.cmd == "preview":
             preview(m, a.png)
@@ -862,7 +887,7 @@ def main():
             game, out = bt.Game(a.romfs), Path(a.out) / f"KaeGae Map - {m['name']}"
             if out.exists():
                 sys.exit(f"{out} is already there: move or delete it first")
-            build(m, game, out)
+            build(m, game, out, scene)
             bad = verify(out, game)
             print(f"built {out}")
     for b in bad:

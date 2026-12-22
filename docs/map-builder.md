@@ -5,7 +5,7 @@ Deku Tree door, with the real Deku Tree left alone. It follows the recipe that w
 ([custom-maps.md](custom-maps.md#making-a-new-scene-works-test-s22-17-nov-2026)) and uses the same code
 (`mods/custom-map-tests/build_tests.py`). Game version 1.1.1 only, romfs files only, no Core needed.
 
-**Status (21 Dec 2026): `maps/arena.toml` works** in Fritchii v6.5 on 1.1.1. Not tried on a real Switch 2, Longshot or 1.0.0.
+**Status (22 Dec 2026): `maps/arena.toml` works** in Fritchii v6.5 on 1.1.1. Not tried on a real Switch 2, Longshot or 1.0.0.
 
 | Tried in the game | Result |
 |---|---|
@@ -13,12 +13,13 @@ Deku Tree door, with the real Deku Tree left alone. It follows the recipe that w
 | Collision | Floor, stairs, stage and ledges at their heights; walls and a pillar stop Link where he was walked into them |
 | Gaps between blocks | Sky showed through at first. None seen since the filler blocks went in |
 | The way out | Works with both lightings: Kokiri Forest with HUD and control. With `"mixed"` three times, and back in through the door |
+| Saves | A Kokiri Forest save made without a map loads with one installed, and one made with the arena installed loads without it. No save showed as corrupted ([scene names](#scene-names)) |
 | `lighting = "field"` | Loads, also after a save reload. Real shadows and clouds, and softer daylight than `"mixed"` |
 | A placed enemy | A Wolfos (`[[enemy]]`, with `enemy_floor`) moves, fights and can be beaten |
-| Stalchildren (`night_spawns`) | **None came** in three night builds. Likely reason: the floor counts as wood ([below](#why-no-stalchildren-came)) |
+| Stalchildren (`night_spawns`) | On a soil floor they rise, come to Link, hurt and even kill him, can be beaten, come again, and dig in after morning. On the wooden floor none came ([why](#why-the-floor-is-soil-for-stalchildren)) |
 | Frame rate | About 60 FPS with 205 blocks; 47 to 60 with 548 |
 
-These are Claude's test runs of 21 December; KaboWabo hasn't recorded seeing them.
+These are Claude's test runs of 21 and 22 December; KaboWabo hasn't recorded seeing them.
 
 Known flaws:
 
@@ -26,8 +27,10 @@ Known flaws:
 - The minimap still shows the Deku Tree's first floor.
 - Holding the stick while leaving can walk Link straight back in (the normal Deku Tree wasn't compared).
 - Close to a ledge or the stage the camera can go into a block (seen twice).
-- Kokiri Forest ran slowly just after leaving the arena (24 FPS, then about 40). The cause is unknown: the same spot hasn't been
-  compared without a map mod.
+
+Not a map problem, as far as measured: Kokiri Forest runs slowly after leaving a map (39 to 44 FPS on 22 December), but with no map
+installed the same spot also dropped from 50 to 37 to 42 FPS within about a minute, while the graphics card was hot (87 to 88 °C). A difference
+of a few FPS can't be ruled out.
 
 ```
 python3 tools/kaemap.py check   maps/arena.toml
@@ -49,12 +52,13 @@ All numbers are metres. `(0, 0, 0)` is the ground under Link where he arrives, `
 
 | Setting | Meaning |
 |---|---|
-| `scene` | The scene's internal name (letters, digits, `_`). It should sort last in the game's scene list, e.g. `Zz_KaeGae_Arena`: see [Scene names](#scene-names) |
+| `scene` | The scene's internal name (letters, digits, `_`). It should sort last in the game's scene list, e.g. `Zz_KaeGae_Arena`: see [Scene names](#scene-names). Left out, it's `Zz_` and the map's `name` |
 | `name` | The mod folder's name |
 | `tile` | Visible blocks are cut into pieces of at most this size (default 4), so the stone texture isn't stretched far |
 | `lighting` | `"field"` (default): Hyrule Field's sky, sun, effects and shadows. `"mixed"`: its sky and sun, with the Deku Tree's other light settings (harsher, no shadows) |
-| `night_spawns` | `"stalchild"`: Hyrule Field's Stalchildren, which come out between 20:00 and 6:00. **None came in the arena so far**, see [below](#why-no-stalchildren-came) |
-| `enemy_floor` | `{from = [x, z], to = [x, z]}`: the level ground (y 0) enemies can find their way on. Stay 0.4 m off the walls; box pillars inside it aren't cut out. [On models](#enemies-on-models) the ground has to be flat there. Without it the map has the Deku Tree's routes, which don't fit. A placed Wolfos worked with it |
+| `night_spawns` | `"stalchild"`: Hyrule Field's Stalchildren, which come out between 20:00 and 6:00. The boxes then count as soil unless the map says otherwise. Give it an `enemy_floor` too |
+| `box_material` | What all the boxes count as (models have `surface` instead), walls too: one of the game's collision presets, such as `"Material_Soil"`, `"Material_Grass"` or `"Material_Stone"`. It doesn't change how they look. Default: `"Material_Soil"` with `night_spawns`, else `"Material_Wood_Thick"`. The builder doesn't check that the game has the preset |
+| `enemy_floor` | `{from = [x, z], to = [x, z]}`: the level ground (y 0) enemies can find their way on. Stay 0.4 m off the walls; box pillars inside it aren't cut out. [On models](#enemies-on-models) the ground has to be flat there. Without it the map has the Deku Tree's routes, which don't fit. A placed Wolfos and Stalchildren worked with it |
 | `[[enemy]]` | `actor` (e.g. `"Enemy_Wolfos"`), `at` and `yaw` (degrees): one of the game's enemies. A Wolfos works; no other enemy has a recorded result |
 | `[[box]]` | `from` and `to`: two opposite corners, the lower numbers in `from` |
 | `[[stairs]]` | The same, plus `steps` and `up` (`"+x"`, `"-x"`, `"+z"`, `"-z"`: the way they climb) |
@@ -69,34 +73,41 @@ Every box is drawn with the game's 1 m stone block (`Land_SacredForest_Prop_A_06
 
 ### Scene names
 
-A new scene should sort last in the game's scene list (`RSDB/GameBancInfo`), so give it a name like `Zz_KaeGae_Arena`. Names starting with
-`KaeGae_`, which `maps/arena.toml` still uses, don't: they land before Kakariko Village and Kokiri Forest and move every later row down.
+Give a new scene a name that sorts last in the game's scene list (`RSDB/GameBancInfo`): `Zz_` in front is enough, as in `Zz_KaeGae_Arena`.
+`check` warns about a name that doesn't, but the map still builds.
 
-ocarina-forge [reports](https://github.com/glinesbdev/ocarina-forge/blob/main/docs/formats.md) that saves record a map by its row's
-place. In its test, a new row in the middle made a Kokiri Forest save show as corrupted, and the same save loaded once the scene sorted
-last. That was on Longshot. **Not checked on Fritchii yet.**
+**This is a precaution, not a proven fix.** ocarina-forge [reports](https://github.com/glinesbdev/ocarina-forge/blob/main/docs/formats.md)
+that saves record a map by its row's place. On Longshot, a new row in the middle made a Kokiri Forest save show as corrupted, and the
+same save loaded once the scene sorted last. On Fritchii we saw no problem with either name (22 December, one save each way): a save made
+without a map loaded with `KaeGae_Arena` and with `Zz_KaeGae_Arena`, and one made with `Zz_KaeGae_Arena` loaded without it. Longshot and a
+real Switch 2 weren't tried.
+
+Putting `Zz_` in front of an existing map's name changes only the scene's name: its placement hashes, collision hosts and models stay the same.
 
 ### Notes on enemies (read from the game's files, 22 Dec 2026)
 
 - The game never places `Enemy_Stalchild` by hand; its spawner (`EnemyAutoPlacementParams`, [enemy-spawning.md](enemy-spawning.md))
   makes them near Link. Its `StalchildParam` has `CreateStartTime` 20 and `CreateEndTime` 6, and outside those hours it sinks away.
 - `Enemy_Wolfos` and `Enemy_Tektite_Blue` are placed by hand in the game with next to no settings. A Tektite has no
-  path-finding settings, so it's the one to try if the walking routes turn out to be the problem.
+  path-finding settings.
 - [`tools/navmesh.py`](../tools/navmesh.py) makes the routes: SageRoom's file, from your own dump, cut down to one rectangle.
 
-### Why no Stalchildren came
+### Why the floor is soil for Stalchildren
 
-Three night builds were tried: with the flat walking mesh, with the Deku Tree's own mesh, and without `DungeonParam`. Offsets are in the
-1.1.1 `main`.
+With `night_spawns`, the boxes count as `Material_Soil` by default. **That the wooden floor was what kept them away is well supported, not
+proven:** the two builds weren't compared on the same day.
 
-- **Confirmed in the code:** before a Stalchild rises, the game looks straight down at the chosen spot and reads the floor's material. It
-  drops the spot if that is 7 (Stone) or 14 (Wood) (`0x120521c` to `0x120522c`).
-- **Confirmed in the built files:** all of the arena's collision boxes are `Material_Wood_Thick`, the builder's default, whatever the blocks
-  look like. An enemy placed by hand doesn't go through this check.
-- **Likely, not proven:** that this is the only thing in the way. For the build with the Deku Tree's mesh, the mesh is likely a second
-  reason.
+- **Confirmed in the code** (1.1.1 `main`): before a Stalchild rises, the game looks straight down at the chosen spot and reads the floor's
+  material. It drops the spot if that is 7 (Stone) or 14 (Wood) (`0x120521c` to `0x120522c`). An enemy placed by hand doesn't go through
+  this check.
+- **Seen in the game, 21 December:** none came in three builds with the wooden floor: with the flat walking mesh (N1), with the Deku Tree's own
+  mesh (N2) and without `DungeonParam` (N4).
+- **Seen in the game, 22 December:** they came in all three visits to N5 in which Link walked around at night. N5 is N1 with only the boxes'
+  material changed. Two rose about 15 to 20 seconds after he started walking, a group of three about a game hour later. The real Hyrule Field,
+  tried first, had them too.
+- **Not checked:** N1 wasn't run again that day. The material goes for walls and stairs too; only the floor alone wasn't tried.
 
-The next test is the same map with a soil floor. It hasn't been run: [steps and signs](handoff/README.md#1-stalchildren-in-the-arena-on-a-soil-floor).
+Set `box_material` for something else. `check` warns if it's wood or stone.
 
 ## Your own models
 
@@ -120,24 +131,25 @@ textures. Boxes and meshes can be mixed.
 - Up to 65,535 vertices per material and map. Keep the models within about 64 m of their middle, or edges get rounded.
 - No see-through or glowing materials yet: every material uses the stone block's shader.
 
-**Status (21 Dec 2026): `maps/island.toml` works** in Fritchii v6.5 on 1.1.1. Claude ran the tests; KaboWabo hasn't recorded seeing it.
+**Status (22 Dec 2026): `maps/island.toml` works** in Fritchii v6.5 on 1.1.1. Claude ran the tests; KaboWabo hasn't recorded seeing them.
+
+**The game ran it under its old scene name, `KaeGae_Island`.** The map now uses `Zz_KaeGae_Island` ([why](#scene-names)), and that build hasn't been
+in the game yet.
 
 | Tried in the game | Result |
 |---|---|
 | Loading | Loads, 60 FPS in the first test |
 | Models | Visible, with their textures and shadows (since b3543b9; before that they were invisible) |
 | Mesh collision | Link stands on the ground, follows the path, walks up the ramp (about 28°) and stops at both arch pillars |
-| The way out | Works |
+| Boulder, tree, shrine | Solid. He can step onto the boulder. The tree, a column and the crystal stop him; the shrine has no walls, and its altar can be climbed |
+| The edge | Nothing stops him. He falls, the screen is black for about 2 seconds, and he is back at the entrance with one heart less |
+| The way out | Works, and so does going in again: HUD and control both times |
+| A placed Wolfos | Stands on the grass, follows Link, bites and can be beaten. It needs [`enemy_floor`](#enemies-on-models), and isn't in `maps/island.toml` |
 
-- **Not tested:** the trees, boulders and shrine walls as obstacles, the island's edges, going in a second time, saving there, sound, slopes
-  steeper than the ramp, Longshot, 1.0.0, a real Switch 2.
+- **Not tested:** sound, saving there, slopes steeper than the ramp, Longshot, 1.0.0, a real Switch 2. One boulder and one tree were tried.
 - The game froze once on a black screen, after a warp to the Market by mistake. The cause isn't known.
-- Kokiri Forest ran at 37 to 38 FPS after leaving the island. The cause is unknown, as with the arena.
 
 ### Enemies on models
-
-**No enemy has been tried on a model map in the game.** The checks below pass their tests, and a build of the island with a Wolfos passes
-`verify`; that is all.
 
 - `check` takes the ground's height from the solid triangles, so an `[[enemy]]` can stand on a hill. It refuses one more than 1 m above the
   ground, under it or inside a model.
@@ -153,8 +165,8 @@ textures. Boxes and meshes can be mixed.
   vertices. For slopes it would have to write a larger file: faces that follow the ground, kept away from walls and drops, edges that know
   their neighbours, the search tree over the faces, and the coarse route map (clusters). None of that is written.
 
-**First game test, not run yet:** add this to a copy of `maps/island.toml`, the first line above the first `[[mesh]]`, and build it. Go in by
-day and walk to (2.5, -6), right of the path.
+**Seen in the game on 22 December:** the island with these lines added, the first one above the first `[[mesh]]`. The Wolfos stood on the grass, came to
+Link, bit him (and killed him on the first visit) and was beaten on the second.
 
 ```toml
 enemy_floor = {from = [-3.4, -7.9], to = [3.4, 2.5]}
@@ -164,10 +176,9 @@ actor = "Enemy_Wolfos"
 at = [2.5, 0, -6]
 ```
 
-- **Pass:** the Wolfos stands on the grass, follows Link inside the rectangle, fights and can be beaten.
-- **It falls through or floats:** the ground height is wrong. **It stands still:** look at the walking mesh.
+**Not checked:** whether enemies stop at the borders of `enemy_floor`, any other enemy on a model map, an enemy on a hill.
 
-**Stalchildren on the island:** the spawner refuses Stone (7) and Wood (14). Read from the built collision file, not seen in the game:
+**Stalchildren on the island** haven't been tried. The spawner refuses Stone (7) and Wood (14); read from the built collision file:
 
 | Ground | `surface` | Stalchildren |
 |---|---|---|
@@ -186,8 +197,9 @@ the same kind of collision host as the boxes, through `PhshMesh` instead of `Box
 
 `check` (the layout): Link has solid ground and isn't inside a box; the total block count stays under
 12,000 (12,749 loaded properly 3 of 3 times in S32; 25,471 didn't always in S28) and the blocks near one spot under 6,000
-(S30 stopped drawing at about 6,400); boxes that overlap; whether he can reach the way out; how much of the floor he can walk to;
-whether enemies stand on solid ground and `enemy_floor` is level ground.
+(S30 stopped drawing at about 6,400). **Larger maps aren't supported:** they fail to load, and [why](custom-maps.md#large-maps-dont-load-reliably-the-cause-is-open) is
+open. It also looks at boxes that overlap, whether Link can reach the way out, how much of the floor he can walk to,
+whether enemies stand on solid ground and whether `enemy_floor` is level ground.
 
 `verify` (the built files, also run by `build`): each known cause of a crash or stall in the
 [test log](../mods/custom-map-tests/README.md).
@@ -203,3 +215,9 @@ whether enemies stand on solid ground and `enemy_floor` is level ground.
 
 A clean result means none of the known mistakes are there. Whether the map loads, looks right and feels right still needs
 the game.
+
+## For testing one change
+
+- `build --scene <name>` and `build --material <preset>` override the map file. `--scene` changes only the scene's name.
+- [`tools/mapdiff.py`](../tools/mapdiff.py) lists every value that differs between two built maps, also inside packs and the size table:
+  `python3 tools/mapdiff.py <control mod> <test mod> --romfs <your dump's romfs>`. Add `--rename OLD=NEW` for a renamed scene.

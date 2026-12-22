@@ -211,7 +211,7 @@ What a new scene `X` gets so far (builder: `new_scene()` in `mods/custom-map-tes
 | Scene settings | `Banc/GameBancParam/X.game__banc__GameBancParam.bgyml` | `Banc.Main` → `Work/Banc/Scene/X/X.bcett.json`. Other lines point to files by path (`BaseLocation`, `DungeonParam`, `LocationalLightScenePlacement`, `WorldMgrName`) and can keep pointing at the old scene's |
 | Placement | `Banc/X/X_Static.bcett.byml.zs`, `_Dynamic` | |
 | Files looked up by the scene's name | `Bake/Light/X.bklight`, `Bake/Scene/X_G_i_j.bkres`, `Bake/Probe/Scene/X/*`, `Game/AdjacentRoomsInfo/X`, `Game/BakeSceneLayerConfig/X`, `Game/VolumeStatsAABB/X`, `PreComputedCulling/X/Boxes.bbox`, `Phive/NavMesh/X`, `Phive/StaticCompoundBody/X/X.bphsc`, `Phive/VolumeStats/X/X.bpvsts` + `X.phive__VolumeStatsSourceParam` | The `.bkres` files name their baked textures (`RBake_Scene_<old>_G_*`) inside, so the textures need no copies |
-| Scene list | RSDB `GameBancInfo` | One row per scene (`__RowId`, `BancMain`, `SoundSceneryName`), sorted by `__RowId`. **A new scene should sort last** (a name like `Zz...`): ocarina-forge reports that saves record a map by its row's place, so a row between the game's own made a Kokiri Forest save show as corrupted ([formats.md](https://github.com/glinesbdev/ocarina-forge/blob/main/docs/formats.md), "New maps"; seen on Longshot, not checked here). `KaeGae_...` sorts before `KokiriForest...` |
+| Scene list | RSDB `GameBancInfo` | One row per scene (`__RowId`, `BancMain`, `SoundSceneryName`), sorted by `__RowId`. **A new scene should sort last** (a name like `Zz...`): ocarina-forge reports that saves record a map by its row's place, so a row between the game's own made a Kokiri Forest save show as corrupted ([formats.md](https://github.com/glinesbdev/ocarina-forge/blob/main/docs/formats.md), "New maps"; on Longshot; on Fritchii we saw no problem with either kind of name, so this is a precaution). `KaeGae_...` sorts before `KokiriForest...` |
 | Per-scene data by scene name | `Banc/BancBasedResource/` **and** `AoC1/Banc/BancBasedResource/` | Two sets (the `AoC1` one adds the Master Quest `_MQ` scenes): `StartPos`, `LocationArea` (every scene has one), `MapParam`, `NoEscapeRangeArea`, `GmdReset` |
 | The door | e.g. Kokiri Forest's `FieldAndDungeonEntranceEventRequestActor` `FrontDekuTree` | `NextBancParamNameChild` / `Adult` → `X`, `NextStartPosName`, `NextEventName` |
 
@@ -321,7 +321,20 @@ stone's own pixels). 44 materials end up on visible cells.
 - **Reload improper loading (>~20k total PreActors):** S32 (12,749 blocks) loads properly 3/3 times across save reloads,
   while S28 (25,471) and S33 (65,858) hit improper loading after 1–2 reloads in the same session. S34 lowered the 14
   `KaeGae_MapHost` heaps from `+2 MiB` to `+512 KiB` (−21 MiB) and still hit improper loading, ruling out host heaps.
-  Likely cause, from reading `main` (not proven in the game): the next section.
+  The cause is open: the next section.
+
+### Large maps don't load reliably: the cause is open
+
+**Large maps aren't supported.** Up to 12,749 blocks loaded; 25,471 and 65,858 don't load reliably. On 22 December 2026 S34 (65,858) failed
+3 of 3 loads and S36 failed 6 of 6.
+
+**A bigger `LoadRadius` for the collision hosts is not a fix.** S36 is S34 with only that changed (200 to 400 m). What it did change: in S34 Link falls for ever;
+in S36 he rests at the right floor height (y 91.00), but the screen stays black and he can't move, also 75 seconds later. So:
+
+- **Seen:** S36's floor is there and the arrival still never finishes.
+- **Likely:** the full list below explains the missing floor in S34.
+- **Unknown:** what else the arrival needs. Other scene objects dropped from the same list is a guess. S34 used to fail only after a
+  reload or two; this time it failed on the first load after every start, and why is unknown too.
 
 ### The list of nearby objects holds 17,550 (22 Dec 2026)
 
@@ -339,8 +352,8 @@ Read in `main` 1.1.1 (offsets in `main`). The class and field names are descript
 | `0x34cbd0`, `0x34d674` | Goes through the cells from the largest size to the smallest, then by z, then by x |
 | `0x675ab0` | Refills all cells, file by file, in the order of the slots the placement files got. Not the only way in: the loader can also add objects directly (`0xbfbf78`) |
 
-**Confirmed** below means read in the code, **likely** and **unknown** mean what they say. None of it is proven in the game: that
-this limit causes the improper loading is **likely**.
+**Confirmed** below means read in the code, **likely** and **unknown** mean what they say. This limit is **not the whole cause** of the
+improper loading: S36 gets around it for the hosts and still fails.
 
 - **Confirmed:** the size is a constant. No scene or data file sets it.
 - **Confirmed:** far-reaching objects come first. A `LoadRadius` under 160 m (at scale 1) gives 80 m cells, 160 to 319 gives 160 m
@@ -359,11 +372,12 @@ fill rules were replayed outside the game on the built S34's placement, with Lin
 | S26 | 9,397 | not replayed, fits | | loads |
 | S30, S32 | 12,749 | 12,816 | none | loads (S32 3 of 3) |
 | S28 | 25,471 | 25,536 | 7 or 10, by file order | 3 of 5 loads improper |
-| S33, S34 | 65,858 | 65,931 | 10 or 14, by file order | improper after a reload or two |
+| S33, S34 | 65,858 | 65,931 | 10 or 14, by file order | improper after a reload or two; S34 on 22 Dec at once |
 
 The hosts most likely under the entrance (`KaeGae_MapHost_11`, with 06 beside it) are skipped in every case that overflows. Then there's
-no floor: Link falls from the start position for ever and the arrival never ends, which is what S28 showed. S28 also failed on first
-entries, so it isn't only about reloading. That hosts can be skipped is **confirmed** for the fill rules, **likely** for the real game.
+no floor: Link falls from the start position for ever, which is what S28 and S34 showed. S28 also failed on first
+entries, so it isn't only about reloading. That hosts can be skipped is **confirmed** for the fill rules, **likely** for the real game: with
+the hosts first in line (S36) the floor was there.
 
 **Why the same files sometimes load: likely timing, not proven.** File order can change, but the entrance host is skipped either way, so
 order doesn't explain it. The hosts' file is small and the blocks' file is huge. If the hosts are placed in an earlier pass, they can be
@@ -372,16 +386,14 @@ created before the blocks fill the list. The real timing is **unknown**.
 S33 drawing everywhere doesn't speak against the limit: drawing **likely** uses another path, since S30's drawn blocks stopped in file
 order, not in this list's cell order.
 
-**What the limit means for a map:** with hosts that come first, only blocks past 17,550 should be skipped. With hosts at 200 m, stay under
-about 17,000 objects near Link.
+**What this means for a map:** stay with what has loaded, about 12,000 blocks in all (the map builder's limit). Putting the hosts first doesn't
+make a larger map load.
 
 **A second limit, confirmed in the code:** the cells hold at most 139,850 objects in total (`0xd5a930`, `0xfc0438`). Going over it isn't
 silent: `0x675c60` would write to address 0 and crash. No test reached it.
 
-**Next test, S36 (being built, not run yet):** S34 with only the 14 hosts' `LoadRadius` raised from 200 to 400 m, so they get their places
-before any block. In the replay no host is skipped then, in either file order; 320 m is the least that works. The game uses 400 m itself, for 114
-actor types. S35 (S33 with the blocks at 30 m, never built) is the weaker test, because it changes two things. Both are in
-[the test log](../mods/custom-map-tests/README.md).
+**S36, run 22 December, failed 6 of 6** (above). In the replay no host is skipped with 400 m, in either file order; 320 m is the least that
+works. S35 (S33 with the blocks at 30 m) was never built. Both are in [the test log](../mods/custom-map-tests/README.md).
 
 ## Placement and size table notes
 
