@@ -23,10 +23,10 @@ started and its menu worked on 1.0.0 in Fritchii (17 November 2026). Its locks a
 
 **0.4.1 (22 December 2026): Longshot**, the native PC port. 0.4.0 crashes there at startup, because
 Longshot has no SD card to mount. 0.4.1 keeps its files in Longshot's cache storage and reads the
-controller through the function Longshot has. Elsewhere it does what 0.4.0 did. A test build worked on Longshot v4.0.0,
-v4.2.0 and nightly-1801 (22 December 2026, game 1.1.1): it starts, and its menu opens, moves and
-closes. After that its system calls also got complete register lists ([why](../../docs/switch2-hardware.md)). How the released
-build does on Longshot is in the [main README](../../README.md#installing-on-longshot-native-pc-recomp).
+controller through the function Longshot has. Elsewhere it does what 0.4.0 did. Its system calls also got complete
+register lists ([why](../../docs/switch2-hardware.md)). It works on Longshot v4.0.0, v4.2.0 and nightly-1801 (22 December 2026,
+game 1.1.1): the menu opens, a warp to Hyrule Field works, and a setting is kept after a restart. Most of its
+other menus and cheats weren't tried there. Installing: [main README](../../README.md#installing-on-longshot-native-pc-recomp).
 
 ## What it does
 

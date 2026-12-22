@@ -69,10 +69,11 @@ switched off): `python3 tools/kaegae.py install releases/kaegae-core.zip release
 
 ### Installing on Longshot (native PC recomp)
 
-KaeGae Core 0.9.2 and the KaeGae mods ran on **Longshot** (v4.0.0 and v4.2.0, game version 1.1.1, build `e0f3ccfa`). **Core 0.9.4 and the mod builds released with it have
-not been tried on Longshot yet.** About two mods:
+KaeGae Core 0.9.4 works on **Longshot** v4.0.0, v4.2.0 and nightly-1801 (22 December 2026, game version 1.1.1, build `e0f3ccfa`), with First Person, FPV Drone,
+Equip Anything, Speedometer, Moon Jump and Slopped Up Sloperina. World Tools, Adventure Log, Flashlight & Lantern and Drunk Mode were tried on v4.2.0 and nightly-1801 and work there.
+Not tried: game 1.0.0, a real controller and Dark Deku Tree. About two mods:
 
-- **Slopped Up Sloperina** needs 0.4.1 there: 0.4.0 crashes at startup (it asks for an SD card, which Longshot doesn't have).
+- **Slopped Up Sloperina** needs 0.4.1 or newer: 0.4.0 crashes at startup (it asks for an SD card, which Longshot doesn't have).
 - **Mouse Grab** starts but can't be used: Longshot doesn't give mods the mouse.
 
 To install:

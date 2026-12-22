@@ -22,7 +22,8 @@ and Mouse Grab said "On" but did nothing.
 **Seen in the game** (Fritchii, 1.1.1, 22 December): Core alone, then with First Person 2.0.1, Moon Jump 0.1.0, Equip Anything 1.0.1, Slopped Up Sloperina 0.4.1,
 FPV Drone 2.0.1 and Mouse Grab 0.4.1, and all of them with World Tools 0.1.1 at once. The new marker reached `main` (`marker of this Core's .ips at main+0x484c100: found`).
 **Not seen:** game 1.0.0 (module tests, and a start on the real `main` in a test, only) and a real Switch 2. Fritchii lets Core read
-`main`'s code, so that run doesn't show what a console does. Longshot: [README](../README.md#installing-on-longshot-native-pc-recomp).
+`main`'s code, so that run doesn't show what a console does. The same goes for Longshot, where it works in v4.0.0, v4.2.0 and nightly-1801
+(1.1.1, 22 December): [README](../README.md#installing-on-longshot-native-pc-recomp).
 
 - **Core no longer reads `main`'s code to start.** It is marked execute-only, and a console may refuse the read. This is
   the most likely reason for the reported crash at the logo.
