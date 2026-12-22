@@ -41,7 +41,11 @@ HOST_BOXES = 950        # boxes per collision host: 1,022 parts work, 1,031 don'
 HOST_SPAN = 80.0        # metres a host's part may span; the hosts' CalcRadius is 100
 NEAR_BLOCKS = 6000      # blocks drawn at once: cut off at about 6,400 within the block's 80 m (S30)
 NEAR = 80.0
-MAX_BLOCKS = 12000      # 12,749 blocks reloaded fine three times (S32), 25,471 didn't (S28)
+OBJECT_LIST = 17550     # objects near Link the game keeps; the rest are skipped, maybe the exit door too: then he never arrives
+MAX_NEARBY = 15000      # refused above this: room for what the game adds itself. 17,003 loaded 3 of 3 (S40), 21,002 1 of 3 (S41)
+MANY_NEARBY = 12000     # a warning above this
+LIST_REACH = 190.0      # the stone block's LoadRadius 180 + 10: how near counts
+SCENE_OBJECTS = 60      # the entrance's own: anchors, start points, the exit door and its trigger
 STEP = 0.3              # a step Link walks up (0.25 m stairs: B23)
 HEADROOM = 1.8
 INSET = 0.1             # how far the gap-closing blocks inside a box stay behind its faces
@@ -66,7 +70,7 @@ KEYS = {"enemy": {"actor", "at", "yaw"},
         "box": {"from", "to", "mirror", "visible", "solid"},
         "stairs": {"from", "to", "mirror", "visible", "solid", "steps", "up"},
         "mesh": {"file", "at", "visible", "solid"},
-        "blocks": {"file", "at", "chunk"},
+        "blocks": {"file", "at", "chunk", "brightness", "sharp"},
         "material": {"name", "albedo", "normal", "roughness", "surface"}}
 
 
@@ -139,21 +143,25 @@ def _meshes(m, folder, materials):
 
 
 def _blocks(m, folder):
-    """The `[blocks]` table -> {"world", "at", "chunk"}, or None without one."""
+    """The `[blocks]` table -> {"world", "at", "chunk", "brightness", "sharp"}, or None without one."""
     e = m.get("blocks")
     if e is None:
         return None
     at, chunk = e.get("at", [0, 0, 0]) if isinstance(e, dict) else None, e.get("chunk", BLOCK_CHUNK) if isinstance(e, dict) else None
     if not isinstance(e, dict) or set(e) - KEYS["blocks"] or not isinstance(e.get("file"), str) or not isinstance(at, list) \
-            or len(at) != 3 or not all(isinstance(v, (int, float)) for v in at) or type(chunk) is not int or not 8 <= chunk <= 64:
-        raise MapError("blocks: needs file = <blocks.npz>, and may have at = [x, y, z] and chunk = 8 to 64")
+            or len(at) != 3 or not all(isinstance(v, (int, float)) for v in at) or type(chunk) is not int or not 8 <= chunk <= 64 \
+            or type(e.get("sharp", False)) is not bool or type(e.get("brightness", 1.0)) not in (int, float) \
+            or not 0.1 <= e.get("brightness", 1.0) <= 1:
+        raise MapError("blocks: needs file = <blocks.npz>, and may have at = [x, y, z], chunk = 8 to 64, "
+                       "brightness = 0.1 to 1 and sharp = true or false")
     if not (folder / e["file"]).is_file():
         raise MapError(f"blocks: no file {folder / e['file']}")
     try:
         world = kaeblocks.read(folder / e["file"])
     except ValueError as x:
         raise MapError(f"blocks: {x}") from None
-    return {"world": world, "at": [float(v) for v in at], "chunk": chunk}
+    return {"world": world, "at": [float(v) for v in at], "chunk": chunk, "brightness": float(e.get("brightness", 1.0)),
+            "sharp": e.get("sharp", False)}
 
 
 def block_models(m):
@@ -458,6 +466,15 @@ def enemy_ground(solid, tris, lo, hi):
     return []
 
 
+def most_nearby(m, blocks, others):
+    """The most objects near one spot of the map: visible blocks within LIST_REACH, and all `others`, wherever they are."""
+    if not blocks:
+        return others
+    foot = np.array([((a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2) for a, b in blocks])
+    spots = np.concatenate([[[0.0, 0.0, 0.0]], foot[::max(len(foot) // 200, 1)]])
+    return others + max(int((np.linalg.norm(foot - p, axis=1) <= LIST_REACH).sum()) for p in spots)
+
+
 def check_map(m):
     """-> (errors, warnings, facts), all lists of text."""
     errors, warnings = [], []
@@ -482,9 +499,12 @@ def check_map(m):
         errors += enemy_ground(solid, tris, *m["enemy_floor"])
     elif m["night_spawns"] or m["enemies"]:
         warnings.append("no enemy_floor: enemies would use the Deku Tree's walking routes, which don't fit this map")
-    if len(blocks) > MAX_BLOCKS:
-        errors.append(f"{len(blocks)} visible blocks, over {MAX_BLOCKS}: larger maps don't load reliably "
-                      "(raise `tile`)")
+    near = most_nearby(m, blocks, SCENE_OBJECTS + len(parts) + (len(mesh_parts(tris)) if len(tris) else 0) + len(m["enemies"])
+                       + len(models(m)) + len(block_models(m)))
+    if near > MANY_NEARBY:
+        (errors if near > MAX_NEARBY else warnings).append(
+            f"{near} objects near one spot{f', over {MAX_NEARBY}' if near > MAX_NEARBY else ''}: the game keeps {OBJECT_LIST} and skips "
+            "the rest, and without the exit door Link never arrives. Raise `tile`, or use [blocks] for a block world (docs/map-builder.md)")
     if blocks:
         mid = np.array([np.add(a, b) / 2 for a, b in blocks])
         near = max(int((np.linalg.norm(mid - p, axis=1) < NEAR).sum()) for p in mid[::max(len(mid) // 200, 1)])
@@ -579,7 +599,7 @@ def mesh_host(game, name, tris, surface):
             PHSH.format(name): (raw, did)}, entries
 
 
-def model_actor(game, name, look, part, shared=None):
+def model_actor(game, name, look, part, shared=None, sharp=False):
     """A copy of the stone block's actor, `name`, that shows `part` with the textures in `look` (pictures or their files),
     or with those already made for the actor `shared`.
     -> (name, files, size table entries, {new file: the game file it was made from}, the change to its ActorInfo row)."""
@@ -610,7 +630,7 @@ def model_actor(game, name, look, part, shared=None):
     pack, model = f"Pack/Actor/{name}.pack.zs", f"Model/{project}.{kaemesh.FMDB}.bfres.zs"
     did = lambda rel: byml.frame_dict_id(game.r / rel)                  # noqa: E731
     files = {pack: (zsmod.sarc_pack(out, like=game.raw(bt.CUBE_PACK)), did(bt.CUBE_PACK)),
-             model: (kaemesh.bfres(game.raw(bt.CUBE_MODEL), part, project, textures), did(bt.CUBE_MODEL))}
+             model: (kaemesh.bfres(game.raw(bt.CUBE_MODEL), part, project, textures, sharp), did(bt.CUBE_MODEL))}
     like = {pack: bt.CUBE_PACK, model: bt.CUBE_MODEL}
     for k, tex in textures.items() if not shared else ():
         old, new = f"Tex/{kaemesh.TEXTURES[k]}.bntx.zs", f"Tex/{tex}.bntx.zs"
@@ -669,8 +689,8 @@ def build(m, game, out, scene=None):
     dy["Actors"] += [bt.cube_actor(lo, hi, bt.SPAWN) for lo, hi in blocks]
     shown = models(m)
 
-    def add_model(name, look, part, at, shared=None):
-        f, e, like, row = model_actor(game, name, look, {**part, "p": part["p"] - at}, shared)
+    def add_model(name, look, part, at, shared=None, sharp=False):
+        f, e, like, row = model_actor(game, name, look, {**part, "p": part["p"] - at}, shared, sharp)
         files.update(f)
         entries.update(e)
         look_like.update(like)
@@ -688,10 +708,13 @@ def build(m, game, out, scene=None):
     chunks = block_models(m)
     if chunks:
         from PIL import Image
-        look = {"albedo": Image.fromarray(kaeblocks.atlas(m["blocks"]["world"]["tiles"])), "normal": None, "roughness": 0.9}
+        pictures = m["blocks"]["world"]["tiles"]
+        if m["blocks"]["brightness"] < 1:
+            pictures = kaeblocks.dimmed(pictures, m["blocks"]["brightness"])
+        look = {"albedo": Image.fromarray(kaeblocks.atlas(pictures)), "normal": None, "roughness": 0.9}
         for i, part in enumerate(chunks):                          # each on a block corner of its own: corners stay exact
             at = np.round((part["p"].min((0, 1)) + part["p"].max((0, 1))) / 2 - m["blocks"]["at"]) + m["blocks"]["at"]
-            add_model(f"{tag}_Blocks_{i:02d}", look, part, at, f"{tag}_Blocks_00" if i else None)
+            add_model(f"{tag}_Blocks_{i:02d}", look, part, at, f"{tag}_Blocks_00" if i else None, m["blocks"]["sharp"])
     banc = game.byml(bt.DEKU_BANC)
     for k, v in bt.S6_BANC.items():
         if v is None:

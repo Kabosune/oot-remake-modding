@@ -93,6 +93,14 @@ def slots(tiles):
     return slot, edge, size, np.array([(i % across, i // across) for i in range(len(tiles))]) * slot + edge
 
 
+def dimmed(tiles, much):
+    """The pictures with `much` of their light (0 to 1), counted the way the game's lighting does: not in sRGB steps."""
+    c = np.arange(256) / 255
+    light = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4) * much
+    out = np.where(light <= 0.0031308, light * 12.92, 1.055 * light ** (1 / 2.4) - 0.055)
+    return np.round(out * 255).astype(np.uint8)[tiles]
+
+
 def atlas(tiles):
     """All pictures in one, [512, 512, 3], each enlarged without blurring and with a border of its own colours."""
     slot, edge, size, at = slots(tiles)

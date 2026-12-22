@@ -48,7 +48,17 @@ def problems(text):
 assert problems(FLOOR) == ""
 assert "nothing solid under Link" in problems(box([1, -1, 1], [5, 0, 5]))
 assert "inside a solid box" in problems(FLOOR + box([-1, 0, -1], [1, 1, 1]))
-assert "visible blocks, over" in problems("tile = 0.2\n" + FLOOR)
+assert "some won't be drawn" in problems("tile = 0.3\n" + FLOOR)
+# the game's list of nearby objects: fine, a warning, refused; far blocks don't count
+row = lambda n, gap: [((x * gap, 0, z), (x * gap + 1, 1, z + 1)) for x in range(n // 100) for z in range(100)]  # noqa: E731
+assert [kaemap.most_nearby({}, row(n, gap), 70) for n, gap in ((6000, 1), (6000, 1000))] == [6070, 170]
+for n, wrong, warned in ((10000, False, False), (13000, False, True), (15100, True, False)):
+    size = (n // 100, 100)
+    wide = layout("tile = 1\n" + box([-size[0] / 2, -1, -50], [size[0] / 2, 0, 50], "solid = false") + box([-1, -1, -1], [1, 0, 1], "visible = false"))
+    real, kaemap.fillers = kaemap.fillers, lambda m: []
+    errors, warnings, _ = kaemap.check_map(wide)
+    kaemap.fillers = real
+    assert [any("the game keeps 17550" in x and "[blocks]" in x for x in got) for got in (errors, warnings)] == [wrong, warned], n
 assert "overlap" in kaemap.check_map(layout(FLOOR + box([1, -0.5, 1], [2, 1, 2])))[1][0]
 for bad in ("nonsense = 1\n" + FLOOR, box([0, 0, 0], [0, 1, 1]), FLOOR.replace("from", "form"), "[[stairs]]\nfrom = [0,0,0]\nto = [1,1,1]"):
     try:
@@ -181,7 +191,10 @@ for change in ({"grid": grid * 2}, {"grid": grid * 0}, {"kinds": kinds[:, :5]}, 
         assert "blocks: " in str(e)
         continue
     raise AssertionError(f"accepted a bad blocks.npz: {change}")
-for text in ("chunk = 100\n", "size = 2\n"):
+assert (blocks["blocks"]["brightness"], blocks["blocks"]["sharp"]) == (1.0, False)
+assert kaeblocks.dimmed(np.array([0, 255, 188, 137], np.uint8), 0.5).tolist() == [0, 188, 137, 99]      # half the light each time
+assert (kaeblocks.dimmed(np.arange(256, dtype=np.uint8), 1.0) == np.arange(256)).all()
+for text in ("chunk = 100\n", "size = 2\n", "brightness = 0\n", "brightness = true\n", "sharp = 1\n"):
     try:
         world(text)
     except kaemap.MapError:
@@ -368,8 +381,8 @@ mesh = zsmod.unzs((sloped / "romfs" / kaemap.NAVMESH.replace(bt.DEKU, hill["scen
 corners = np.frombuffer(mesh, "<f4", 16, at).reshape(4, 4)[:, :3] - np.float32(bt.SPAWN)
 assert np.allclose(corners, [(4, 0, -4), (4, 0, 4), (-4, 0, 4), (-4, 0, -4)], atol=1e-4), corners
 # a block world in a whole build. The made-up dump has no stone model, so the model files are stand-ins here
-def stand_in(game, name, look, part, shared=None):
-    calls.append((name, shared, look["albedo"].size, len(part["p"]), float(np.abs(part["p"] * 2 % 1).max())))
+def stand_in(game, name, look, part, shared=None, sharp=False):
+    calls.append((name, shared, look["albedo"].size, len(part["p"]), float(np.abs(part["p"] * 2 % 1).max()), sharp, np.asarray(look["albedo"]).max()))
     return ({f"Pack/Actor/{name}.pack.zs": (files_of_host, 4), f"Model/{name}.bfres.zs": (b"model", 1)}, {}, {}, lambda r: r.update(LoadRadius=500.0))
 
 
@@ -381,12 +394,13 @@ else:
     calls, real = [], kaemap.model_actor
     files_of_host = zsmod.unzs((r / f"Pack/Actor/{host['Gyaml']}.pack.zs").read_bytes(), game.dicts)[0]
     kaemap.model_actor, kaemap._verify_host, keep = stand_in, lambda *a: [], kaemap._verify_host
-    wide = world(grid=np.tile(grid, (4, 1, 4)), text="chunk = 8\n")
+    wide = world(grid=np.tile(grid, (4, 1, 4)), text="chunk = 8\nsharp = true\nbrightness = 0.5\n")
     kaemap.build(wide, game, tmp / "wide")
     assert kaemap.verify(tmp / "wide", game) == [], kaemap.verify(tmp / "wide", game)
     kaemap.model_actor, kaemap._verify_host = real, keep
     tag = wide["scene"]
     assert [c[:3] for c in calls] == [(f"{tag}_Blocks_{i:02d}", f"{tag}_Blocks_00" if i else None, (512, 512)) for i in range(4)]
+    assert {c[5:] for c in calls} == {(True, kaeblocks.dimmed(np.array([200], np.uint8), 0.5)[0])}
     assert sum(c[3] for c in calls) == sum(len(a["p"]) for a in kaemap.block_models(wide)) and max(c[4] for c in calls) == 0
     there = [a for a in byml.read(tmp / "wide/romfs" / bt.DEKU_D.replace(bt.DEKU, tag), game.dicts)["Actors"] if "_Blocks_" in a["Gyaml"]]
     assert len(there) == 4 and bt.CUBE not in {a["Gyaml"] for a in there}

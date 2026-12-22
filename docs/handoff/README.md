@@ -16,7 +16,7 @@ time. Game version 1.1.1. Check the branches for newer commits before relying on
 | Arena | Loads (also after save reloads), collision, no gaps between blocks, the way out with `"mixed"` and with `"field"` lighting, saves made with and without the map | Longshot, 1.0.0, a real Switch 2 |
 | Enemies | A placed Wolfos fights and can be beaten, in the arena and on the island. Stalchildren rise in the arena on a soil floor, fight, can be beaten and dig in after morning | Other enemies |
 | Island | Loads, models and textures visible, Link stands on the mesh collision, walks up the ramp, stops at both arch pillars, boulder, tree and shrine are solid, the way out and going in again work. Falling off costs a heart and leads back to the entrance. Under its new scene name (`Zz_KaeGae_Island`): arriving, models, the path, one pillar, the ramp, the way out and a second entry, at about 60 FPS | Sound, saving there, Longshot, 1.0.0, a real Switch 2, slopes steeper than the ramp (about 28°), whether enemies stop at the borders of `enemy_floor` |
-| Large maps | 12,749 blocks loaded 3 of 3 times. 25,471 and 65,858 don't load reliably: **not supported**, cause open. A bigger `LoadRadius` for the hosts (S36) failed 6 of 6 | S35, never built |
+| Large maps | As merged models (`[blocks]`, S42): 65,812 blocks in 12 models load 3 of 3 times with the whole map, collision and the way out work, 60 FPS. **Washed out from about 10:20 to 15:30**; possible fixes are built, not tested. As single blocks: up to 17,003 objects load, more don't | Sound, bright weather and rain, Longshot, 1.0.0, a real Switch 2 |
 | Own door, minimap, area name | Nothing | All of it: [map-entrances.md](../map-entrances.md) |
 | Maps from Blender | Nothing | All of it: [blender-import.md](../blender-import.md), a plan KaboWabo hasn't decided on |
 
@@ -66,7 +66,7 @@ python3 tools/kaemap.py build maps/island.toml --romfs <romfs> --out <dir>
   proven: N1 and N5 weren't compared on the same day. [Details](../map-builder.md#why-the-floor-is-soil-for-stalchildren).
 - **Scene names: no save problem on Fritchii** with `KaeGae_Arena` or `Zz_KaeGae_Arena`. New maps use `Zz_` as a precaution, because ocarina-forge reports
   corrupted-looking saves on Longshot. [Details](../map-builder.md#scene-names).
-- **S36: failed 6 of 6.** [Details](../custom-maps.md#large-maps-dont-load-reliably-the-cause-is-open).
+- **S36: failed 6 of 6.** The exit door was missing; S39 loads with it. [Details](../custom-maps.md#large-maps-the-full-list-of-nearby-objects-stops-them).
 
 ### The minimap test's fallback
 
@@ -86,32 +86,15 @@ open(f, "wb").write(byml.dumps(v, version=int.from_bytes(old[2:4], "little")))
 
 Run `kaemap.py verify` on the mod afterwards. This is the fallback for the minimap test in [map-entrances.md](../map-entrances.md#first-test).
 
-### Open: large maps
+### Large maps: the midday light is open
 
-They don't load, and the cause isn't known. The full list of nearby objects (17,550) likely explains the missing floor, but with the floor back (S36) the
-arrival still never finishes. What is seen, likely and unknown: [custom-maps.md](../custom-maps.md#large-maps-dont-load-reliably-the-cause-is-open). Leave
-`MAX_BLOCKS` in `tools/kaemap.py` at 12000.
+The cause of the failed loads is known: [the full list of nearby objects](../custom-maps.md#large-maps-the-full-list-of-nearby-objects-stops-them). Large block worlds go through
+[`[blocks]`](../map-builder.md#block-worlds), and `check` refuses maps that would fill the list.
 
-**S35** was never built. It lowers the blocks' `LoadRadius` to 30 m, which changes both the nearby count and the
-order, so a pass wouldn't say which mattered. If it's still wanted, it needs:
+Open: the light around midday. Four test builds change the lighting, the brightness of the block pictures, both, and both with sharp pictures. Their settings are in
+[map-builder.md](../map-builder.md#the-midday-light-not-solved-yet). Make a setting the default only after it has been seen in the game.
 
-- **A full romfs folder.** The file lists in the [test log](../../mods/custom-map-tests/README.md) and at the top of `build_tests.py`
-  are too short for S35. It also reads `RSDB/GameBancInfo`, the per-scene tables in `Banc/BancBasedResource` and
-  `AoC1/Banc/BancBasedResource`, everything in `Bake/Probe/Scene/InsideTheDekuTree`, and the Deku Tree files in `DEKU_SCENE_FILES`.
-- **The Minecraft map as `.glb`:** "High quality minecraft world" by SOLDMARS on Sketchfab (CC-BY-4.0). It isn't in the repo, and has to
-  be the same export as before or the block counts won't match. Ask KaboWabo for theirs.
-- **The textures from `make_looks.py`,** which needs ARM's `astcenc` and two unpacked stone files; see "Building" in the test log.
-- `pip install zstandard trimesh scipy numpy pillow`.
-
-Then, from the repo root (untested):
-
-```
-python -c "import sys; sys.path.insert(0,'mods/custom-map-tests'); import build_tests as b; from pathlib import Path; b.main_looks(b.Game('ROMFS'), Path('OUT'), 'MAP.glb', 'ASSETS', only=['S35'])"
-```
-
-For S33 as well, use `only=['S33', 'S35']`.
-
-Go in 8 times in one session, loading the save from before the door each time.
+The test world is "High quality minecraft world" by SOLDMARS on Sketchfab (CC-BY-4.0). It isn't in the repo; ask KaboWabo for theirs.
 
 ## After that
 

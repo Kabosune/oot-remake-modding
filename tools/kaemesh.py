@@ -32,6 +32,7 @@ MAX_VERTICES = 65535
 FVTX, FSHP = 0x1B0, 0x310
 DATA = 0x4000               # the buffer data; everything before it is headers, shader settings and names
 STRIDE = 28
+SAMPLER = 0x868             # the material's texture filters, 32 bytes each, in the order of its textures
 
 
 # ---------------------------------------------------------------- OBJ files
@@ -122,9 +123,10 @@ def _rename(b, old, new):
     b[i:i + len(old)] = new
 
 
-def bfres(stone, part, project, textures):
+def bfres(stone, part, project, textures, sharp=False):
     """The stone block's .bfres with the triangles of `part` (metres from the actor) instead of its own.
-    project: the new ModelProjectName (24 characters); textures: {"Alb" / "Nrm" / "Rgh": name of 32 characters}."""
+    project: the new ModelProjectName (24 characters); textures: {"Alb" / "Nrm" / "Rgh": name of 32 characters}.
+    sharp: enlarge the colour picture without smoothing, so its pixels stay hard-edged up close."""
     u32 = lambda o: struct.unpack_from("<I", stone, o)[0]   # noqa: E731
     u64 = lambda o: struct.unpack_from("<Q", stone, o)[0]   # noqa: E731
     if stone[:4] != b"FRES" or (u32(0x18), u32(0x1C), u64(0x170), u32(FVTX + 0x50), u32(0x4AC)) != (0x7120, 0x72A8, DATA, 318, 702):
@@ -171,6 +173,10 @@ def bfres(stone, part, project, textures):
     for i, (at, n) in enumerate(((None, None), (DATA, v_at), (DATA + v_at, size - v_at), (pool, 0), (pool, 0x120), (rlt, 0))):
         if at is not None:                     # the relocation table's sections: headers, indices, vertices, pool
             p32(rlt + 0x10 + 24 * i + 8, at, n)
+    if sharp:                                  # the first texture (_a0, the colour) has its filter bits at SAMPLER + 6
+        if struct.unpack_from("<HB", stone, SAMPLER + 6) != (0x6A, 0):
+            raise ValueError("the colour texture's filter isn't where it should be")
+        struct.pack_into("<H", b, SAMPLER + 6, 0x66)        # bits 2-3, enlarging: 8 = smooth, 4 = nearest pixel
     _rename(b, f"{PROJECT}.{FMDB}", f"{project}.{FMDB}")
     for k, old in TEXTURES.items():
         _rename(b, old, textures[k])

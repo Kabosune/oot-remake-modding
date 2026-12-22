@@ -196,10 +196,23 @@ the same kind of collision host as the boxes, through `PhshMesh` instead of `Box
 
 ## Block worlds
 
-**Not in the game yet (22 Dec 2026).** Everything here is read from files or checked by tests.
-
 `[blocks]` turns a Minecraft-style world into a few large models with box collision. Placing one object per block fills the game's list of
-nearby objects, and [large maps then fail to load](custom-maps.md#large-maps-dont-load-reliably-the-cause-is-open).
+nearby objects, and [large maps then fail to load](custom-maps.md#large-maps-the-full-list-of-nearby-objects-stops-them).
+
+**Status (22 Dec 2026): it works, but the midday light isn't right yet.** The test world (S42) ran in Fritchii v6.5 on 1.1.1. Claude ran the tests; KaboWabo hasn't
+recorded seeing them.
+
+| Tried in the game | Result |
+|---|---|
+| Loading | 3 of 3 fresh starts, and a second entry |
+| The map | All there in every direction looked at, no seams or missing pieces, pictures the right way up |
+| Collision | Right at 8 of 8 heights; blocks stop Link where they're drawn |
+| The way out | Works, although the ground there is a slope |
+| Frame rate | 60 FPS at the start, over the village and 60 m to the west |
+| Light | Right at night, dusk and early morning. **Washed out from about 10:20 to 15:30** ([below](#the-midday-light-not-solved-yet)) |
+| Pictures close up | Clean but blurry |
+
+**Not checked:** sound, bright weather and rain, the far east and south from close by, Longshot, 1.0.0, a real Switch 2.
 
 ```
 python3 tools/kaeblocks.py import <world.glb> <folder> --name "My World"
@@ -215,11 +228,31 @@ Check the licence of a world and its textures before sharing a map made from it.
 | `[blocks]` `file` | The `blocks.npz`, from the map file's folder. One block is 1 m |
 | `at` | Where the grid's low corner goes. Link arrives at `(0, 0, 0)`, so a block's top has to be there |
 | `chunk` | The size of one model in metres, 8 to 64 (default 48) |
+| `brightness` | How much of their light the block pictures keep, 0.1 to 1 (default 1). **Not seen in the game yet** |
+| `sharp` | `true` keeps the pictures' pixels hard-edged up close (default `false`, smooth). **Not seen in the game yet** |
 
 Boxes, models and enemies can be added as in any map. `box_material` counts for all blocks. `preview` doesn't draw block worlds.
 
 **What is lost:** stairs, slabs and other partial blocks become full cubes. Plants, water, lava, glass, fences, ladders, doors, torches and snow
 layers are left out, and so is anything not lined up with the grid. Holes in leaves are filled with a dark leaf colour.
+
+### The midday light: not solved yet
+
+**Seen:** S42 with `lighting = "mixed"` is washed out around midday; even Link looks pale. The island with `"field"` isn't, at 12:31.
+
+**Two likely causes, which add up** (concluded from files and screenshots):
+
+- **The lighting.** `"mixed"` puts Hyrule Field's sun into the Deku Tree's rendering settings, without shadows. The arena is harsher with it too, at the same hour.
+  S42's and the island's scene settings differ only in the five values that `"field"` sets.
+- **The block pictures are brighter than the game's own textures.** Average light kept, from 0 to 1: Minecraft grass 0.25, stone 0.21, snow 0.98. Samples of the game's
+  textures: grass 0.07, dirt 0.10, stone 0.15, one snow texture 0.64. The island's marble, at 0.25, is nearly white at 12:31 with `"field"`.
+
+**Ruled out in the files:** the colour format (sRGB, as in the original), the normal and roughness textures, and the material, which is the same copy as the island's.
+
+`lighting = "field"` with `brightness = 0.5` is the most likely fix. The game test decides.
+
+**Blurry pictures:** the block pictures have 16 x 16 pixels, and the game smooths any texture it enlarges. `sharp` turns that off for the colour picture: one byte
+per model, with a filter value the game itself uses elsewhere. Seen from afar nothing changes.
 
 ### How it works
 
@@ -234,24 +267,25 @@ halfway along each other's edges, where thin gaps can show. With whole blocks, e
 
 | Limit | Test world | Where the limit comes from |
 |---|---|---|
-| Nearby objects | 88 | The list holds 17,550 (read in the code). The game's own scenes reach about 4,200 (read from its files) |
+| Nearby objects | 88 | The list holds 17,550 (read in the code, and the game tests fit). The game's own scenes reach about 4,200 (read from its files) |
 | Vertices per model | 52,176 at most | 65,535, because the builder writes 16-bit triangle lists. The game has single meshes with 627,147 |
 | Triangles | 191,870 in all | No limit known. One of the game's room models has over 2 million vertices |
 | Boxes per host | 950 at most | 1,022 work and 1,031 don't (B28, B29) |
-| Hosts and their memory | 16 x 2.1 MB | 14 x 2.1 MB loaded 3 of 3 times (S32). That 16 fit is a guess |
+| Hosts and their memory | 16 x 2.1 MB | 16 x 2.1 MB loaded 3 of 3 times (S42). More isn't tried |
 | Textures | 1 set of 3 | Up to 256 pictures. The more there are, the smaller each gets: 48 pixels up to 81 pictures, 32 up to 144, else 16 |
 | `LoadRadius` | 500 for models, 200 for hosts | The island's models use 500 and work in the game |
 | Corner accuracy | Exact | Half-metre steps are exact up to 1,024 m from a model's middle |
 
-The frame rate, how the shared texture looks from far away, and the memory use are open until the game test. The test world is the Minecraft map of tests
+Memory use wasn't measured. The test world is the Minecraft map of tests
 S22 to S41, 171 x 70 x 127 blocks: 65,812 visible blocks, which took 65,812 objects before.
 
 ## What is checked without the game
 
-`check` (the layout): Link has solid ground and isn't inside a box; the total block count stays under
-12,000 (12,749 loaded properly 3 of 3 times in S32; 25,471 didn't always in S28) and the blocks near one spot under 6,000
-(S30 stopped drawing at about 6,400). **Larger maps of single blocks aren't supported** ([`[blocks]`](#block-worlds) is meant for them): they fail to load, and [why](custom-maps.md#large-maps-dont-load-reliably-the-cause-is-open) is
-open. It also looks at boxes that overlap, whether Link can reach the way out, how much of the floor he can walk to,
+`check` (the layout): Link has solid ground and isn't inside a box. It counts the objects near one spot (within 190 m, plus everything else the map places) and
+**warns above 12,000 and refuses more than 15,000**. The game keeps 17,550; the difference is room for what it adds itself. 17,003 loaded 3 of 3 times (S40), 21,002 once in 3
+(S41), and [why](custom-maps.md#large-maps-the-full-list-of-nearby-objects-stops-them) is known. A block world belongs in [`[blocks]`](#block-worlds). Blocks near one spot also stay
+under 6,000 within 80 m, because S30 stopped drawing at about 6,400.
+It also looks at boxes that overlap, whether Link can reach the way out, how much of the floor he can walk to,
 whether enemies stand on solid ground and whether `enemy_floor` is level ground.
 
 `verify` (the built files, also run by `build`): each known cause of a crash or stall in the
