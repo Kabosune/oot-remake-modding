@@ -98,11 +98,13 @@ say what's wrong with it.
 - [Game versions](docs/game-versions.md): 1.0.0 and 1.1.1, what differs, how KaeGae Core runs the same mods on both. 1.1.2 and 1.1.3 exist and aren't supported yet.
 - [The engine](docs/engine.md): what the Tears of the Kingdom engine (ModuleSystem) means for modding this game.
 - [romfs](docs/romfs.md): what's in the game's 26 GB of data, its compression, how to look inside, and the resource size table.
+- [Textures, materials, shaders, lighting and effects](docs/assets-textures.md): where they are stored, what can be recoloured or replaced today, and with which tools.
 - [Scenes, scene changes and spawn points](docs/warps.md): how doors / exits name their destination, and all 465 spawn points with coordinates.
 - [Custom maps](docs/custom-maps.md): every file a scene is made of (Inside the Deku Tree as the example), format versions, and the ways in.
 - [Map builder](docs/map-builder.md): make a map of your own from a small text file, and what is checked before you start the game.
 - [Field enemy spawning](docs/enemy-spawning.md): Stalchildren, Leevers and Guay come from ten loose data files (counts, intervals, strong versions).
 - [Event flows](docs/event-flow.md): the 914 cutscene and dialogue scripts (BFEVFL), what actions and flag checks they use, and a table of all 2,423 story flags.
+- [Audio, text, menus and cutscenes](docs/assets-audio-text-ui.md): where each is stored, what can be changed today and with which tools, and what's still unknown.
 - [Tuning data](docs/tuning.md): Link's movement, damage, healing, Epona, songs and the scene / item tables as data files; the script node catalogue; leftover debug modes; how enum hashes work.
 - [Animation graphs](docs/asb.md): the ASB format (version 0x41B), how a playback rate is attached, rules for editing by hand.
 - [Dynamic lights](docs/lights.md): the LocationalLight manager (point, spot and Navi's lights), a light's fields, making one at run time, how far lights reach, and Navi's glow.
@@ -116,7 +118,8 @@ say what's wrong with it.
 - [Running on a real Switch 2](docs/switch2-hardware.md): the likely reasons Core crashed on a console, what Core 0.9.4 changes about them, and a short test plan.
 - [Ragdoll, faces and voices](docs/ragdoll-and-animation.md): starting and ending Link's ragdoll, moving its bodies, playing AS commands.
 - [What sloperinaGZ found](docs/sloperina-findings.md): a summary of the practice menu's findings (save fields, pausing, physics controller, actors) in this repo's addresses, and what they open up for the mods here.
-- [Community projects](docs/community.md): emulators, recomps, other mods and tools.
+- [Actors, items and quests](docs/actors-items-quests.md): what other projects found about enemies, chests, items in the save and quest steps, with sources and what we checked.
+- [Community projects](docs/community.md): emulators, recomps, randomizers, other mods and tools.
 - [Map work handoff](docs/handoff/README.md): where custom maps stand, which branch has what, and the game tests to run next. Its research:
   [own models and collision](docs/custom-models.md), [entrances, minimap and area names](docs/map-entrances.md), [maps from Blender](docs/blender-import.md) (a plan).
 

@@ -7,7 +7,7 @@ code that runs these scripts has not been read.
 
 - `Event/EventFlow/*.bfevfl.zs`: 914 scripts, zstd-compressed (dictionary ID 1, `zs`) BFEVFL files
   (magic `BFEVFL`, the Nintendo event-flow format; BOM `FF FE`, sections `DIC `, `EVFL`, `STR `,
-  `RELT`). Total about 8 MB uncompressed. Smallest ~90 bytes (`Meet_GreatFairy`), largest
+  `RELT`). Total about 8 MB packed. Packed sizes: smallest ~90 bytes (`Meet_GreatFairy`), largest
   `SageOfSpirit_FocusOnGimmick` (43 KB), `MiniGame_Fishing` (38 KB), `Npc_Hylia_Dampe_001` (37 KB).
 - Names: `Dm_<Place>_<number>` (demo cutscenes, plus `_Effect` companions), `Npc_<Name>_<number>`
   (townspeople), `SubEvent_*` (quests and item hand-overs, e.g. `SubEvent_GetSwordBigGoron`,
@@ -64,6 +64,8 @@ checked, except where the name says it.
 - A story flag is set by an action in a script and its name is in the script, so the table above says
   where to look for a flag. How the game stores the flags (the save data side) is in code and not read.
 - Dialogue text changes need no script change (see Text in `docs/romfs.md`); changing what a
-  script does means rewriting its BFEVFL, which no tool here does yet.
-- Not known: how the code runs the scripts, the exact binary layout beyond the section names, and
-  whether the game accepts an edited script from a mod.
+  script does means rewriting its BFEVFL. No tool here does that, but others do: see
+  [audio, text, menus and cutscenes](assets-audio-text-ui.md#cutscenes-and-events).
+- The binary layout is written down in [Ocarina Forge](https://github.com/glinesbdev/ocarina-forge)'s `docs/formats.md`, and its author
+  has seen edited and new scripts work in the game on Longshot (seen 22 December 2026). Not tried by us, or known on an emulator.
+- Not known: how the code runs the scripts.
