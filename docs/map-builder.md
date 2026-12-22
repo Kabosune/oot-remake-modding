@@ -54,11 +54,12 @@ All numbers are metres. `(0, 0, 0)` is the ground under Link where he arrives, `
 |---|---|
 | `scene` | The scene's internal name (letters, digits, `_`). It should sort last in the game's scene list, e.g. `Zz_KaeGae_Arena`: see [Scene names](#scene-names). Left out, it's `Zz_` and the map's `name` |
 | `name` | The mod folder's name |
+| `[night_light]` | Lighter shade from the late afternoon to dawn: [Dark nights](#dark-nights). Left out, the nights are Hyrule Field's. New block worlds get it from `import` |
 | `tile` | Visible blocks are cut into pieces of at most this size (default 4), so the stone texture isn't stretched far |
 | `lighting` | `"field"` (default): Hyrule Field's sky, sun, effects and shadows. `"mixed"`: its sky and sun, with the Deku Tree's other light settings (harsher, no shadows) |
 | `night_spawns` | `"stalchild"`: Hyrule Field's Stalchildren, which come out between 20:00 and 6:00. The boxes then count as soil unless the map says otherwise. Give it an `enemy_floor` too |
 | `box_material` | What all the boxes count as (models have `surface` instead), walls too: one of the game's collision presets, such as `"Material_Soil"`, `"Material_Grass"` or `"Material_Stone"`. It doesn't change how they look. Default: `"Material_Soil"` with `night_spawns`, else `"Material_Wood_Thick"`. The builder doesn't check that the game has the preset |
-| `enemy_floor` | `{from = [x, z], to = [x, z]}`: the level ground (y 0) enemies can find their way on. Stay 0.4 m off the walls; box pillars inside it aren't cut out. [On models](#enemies-on-models) the ground has to be flat there. Without it the map has the Deku Tree's routes, which don't fit. A placed Wolfos and Stalchildren worked with it |
+| `enemy_floor` | `{from = [x, z], to = [x, z]}`: the level ground (y 0; [on a block world](#enemies-on-a-block-world) at any height) enemies can find their way on. Stay 0.4 m off the walls; box pillars inside it aren't cut out. [On models](#enemies-on-models) the ground has to be flat there. Without it the map has the Deku Tree's routes, which don't fit. A placed Wolfos and Stalchildren worked with it |
 | `[[enemy]]` | `actor` (e.g. `"Enemy_Wolfos"`), `at` and `yaw` (degrees): one of the game's enemies. A Wolfos works; no other enemy has a recorded result |
 | `[[box]]` | `from` and `to`: two opposite corners, the lower numbers in `from` |
 | `[[stairs]]` | The same, plus `steps` and `up` (`"+x"`, `"-x"`, `"+z"`, `"-z"`: the way they climb) |
@@ -199,7 +200,7 @@ the same kind of collision host as the boxes, through `PhshMesh` instead of `Box
 `[blocks]` turns a Minecraft-style world into a few large models with box collision. Placing one object per block fills the game's list of
 nearby objects, and [large maps then fail to load](custom-maps.md#large-maps-the-full-list-of-nearby-objects-stops-them).
 
-**Status (22 Dec 2026): it works**, with dark nights as the known weak point. The test world ran in Fritchii v6.5 on 1.1.1 in two versions: S42, with `"mixed"` lighting and
+**Status (22 Dec 2026): it works.** The dark nights have a setting, which new worlds get: [Dark nights](#dark-nights). The test world ran in Fritchii v6.5 on 1.1.1 in two versions: S42, with `"mixed"` lighting and
 the block pictures as they are, and S46, with the settings that are now the defaults. Claude ran the tests; KaboWabo hasn't recorded seeing them.
 
 | Tried in the game | Result |
@@ -210,7 +211,7 @@ the block pictures as they are, and S46, with the settings that are now the defa
 | The way out | Works in both, although the ground there is a slope |
 | Frame rate | 60 FPS at the start and over the village; S42 also 60 m to the west |
 | Light by day | S46: right colours at 9:28, 12:11 and 15:30, real shadows. Snow, and sand in the morning, are close to white in full sun |
-| **Dusk and night** | **Dark.** In S46 the shade is close to black in places (18:49, 1:12), darker than in S42. Still playable |
+| **Dusk and night** | **Dark without `[night_light]`.** In S46 the shade is close to black in places (18:49, 1:12), darker than in S42. With it (S58, S61) both are readable; from about 4:00 to 5:30 it's still dim |
 | Pictures close up | S46: crisp, no wrong colours at the edges. No flicker in stills about half a second apart, so very fast flicker could have been missed |
 | Weather | S46 at noon: clear and rain are fine |
 
@@ -223,7 +224,8 @@ python3 tools/kaeblocks.py import <world.glb> <folder> --name "My World"
 python3 tools/kaemap.py build <folder>/map.toml --romfs <your dump's romfs> --out <dir>
 ```
 
-`import` reads a `.glb` exported with Mineways and writes `blocks.npz` and a `map.toml`. `--start X Z` picks the block column Link arrives on,
+`import` reads a `.glb` exported with Mineways and writes `blocks.npz` and a `map.toml`, with [`[night_light]`](#dark-nights) `ambient = 8` in it. Take those lines out for
+Hyrule Field's own nights, or to use the map together with another mod that changes `Pack/EnvPalette.pack`, such as Dark Deku Tree. `--start X Z` picks the block column Link arrives on,
 and `--scale` is the number of blocks per unit in the file. [`tools/kaeblocks.py`](../tools/kaeblocks.py) describes `blocks.npz`, so other tools can write one.
 Check the licence of a world and its textures before sharing a map made from it.
 
@@ -237,10 +239,49 @@ Check the licence of a world and its textures before sharing a map made from it.
 
 **Leave `lighting` out, or set it to `"field"`** (the default). `check` warns if a block world uses `"mixed"`: it's washed out around midday ([why](#the-light)).
 
-Boxes, models and enemies can be added as in any map (not tried in the game together with a block world). `box_material` counts for all blocks. `preview` doesn't draw block worlds.
+Boxes, models and [enemies](#enemies-on-a-block-world) can be added as in any map (only enemies have been tried in the game together with a block world). `box_material` counts for all blocks. `preview` doesn't draw block worlds.
 
 **What is lost:** stairs, slabs and other partial blocks become full cubes. Plants, water, lava, glass, fences, ladders, doors, torches and snow
 layers are left out (recognised by their Mineways material names), and so is anything not lined up with the grid. Holes in leaves are filled with a dark leaf colour.
+
+### Enemies on a block world
+
+Works in the game: the map below (S47 with the Wolfos, S48 with Stalchildren too), 22 December 2026, Fritchii. These are Claude's test runs.
+
+```toml
+enemy_floor = {from = [-37.1, -1.4], to = [-22.9, 8.4]}
+night_spawns = "stalchild"          # optional
+
+[[enemy]]
+actor = "Enemy_Wolfos"
+at = [-33, 6, 4.5]
+```
+
+- `enemy_floor` is still **one level rectangle**, but it takes its height from the blocks under it. `check` prints the height it found.
+- `check` refuses a rectangle that isn't level, has blocks or a solid model standing in it, or has less than 2 m free above it, and says where. (A Wolfos's
+  model is 1.82 m tall.) If more than one level fits, a deck over a floor for example, the highest counts.
+- It warns when blocks stand within 0.4 m beside the rectangle.
+- Hills and steps don't work: they need a walking mesh the builder can't make ([why](#enemies-on-models)).
+- **`night_spawns` turns the whole block world into soil,** houses and rock too, because `box_material` counts for every block. The collision, and so what steps
+  should sound like, changes; the look doesn't. Without it every block counts as thick wood.
+
+**Seen in the game:**
+
+- S48 loaded on 3 of 3 fresh starts, S47 on its only one. 60 FPS on arrival.
+- The Wolfos stands on the blocks at y 6, paces, chases Link, takes hearts and can be beaten. After leaving and going in again it is back (S47).
+- It stopped at the south-west edge of `enemy_floor` and didn't touch Link one and two blocks below (S47).
+- Stalchildren rose at night on this 14.2 x 9.8 m floor, one or two at once (S48, S61). They come to Link, can be beaten, and once beat him. Those up at 6:27 were gone by 6:32.
+- **When they came:** the first one about 6 s into running up and down the floor, two more about 13 s after Link moved again (by the game clock, 21:33 to 22:00). About 9 s of standing still brought none; nobody stood still for longer.
+- Frame rate with enemies: 54 to 61 in the Wolfos fight in S47. In S48 at night 58 to 61 without an enemy and 44 to 58 with one or two; by day, with only the Wolfos, 38 to 60. The graphics card was at
+  87 to 89 °C and slowing itself down, so these numbers don't show what the enemies cost.
+
+**Concluded, not seen as such:** 6 m above and 30 m away from the arrival is no problem for enemies and the night spawner, and neither is merged block collision. The Wolfos most likely stops
+where the walking mesh ends, on the other sides too.
+
+**Not checked:** sound (so also whether steps sound like soil), more than two Stalchildren at once, the big one, whether Stalchildren stop at the edge, any other enemy, and the frame rate on a cool PC.
+
+**Read from the code, not measured** ([details](enemy-spawning.md#where-a-stalchild-may-rise)): they rise 6 to 8 m in front of the camera, counted from a point that moves ahead of Link while he runs, and only
+where there is `enemy_floor`. So a small floor should leave fewer places than a large one. 14.2 x 9.8 m was enough.
 
 ### The light
 
@@ -264,6 +305,119 @@ S44 (`"mixed"` with `brightness` 0.5) was built and not run.
 
 **Sharp pictures:** the block pictures have 16 x 16 pixels, and the game smooths any texture it enlarges. `sharp` turns that off for the colour picture: one byte
 per model. The game's own models use such a setting too, though not this exact combination in the ones looked at.
+
+### Dark nights
+
+`[night_light]` gives a map its own light from the late afternoon to dawn. It can be set for any map and is meant for block worlds: `kaeblocks.py import` writes it into the map
+file of a new one. A map file without it builds as before.
+
+**Seen in the game** (22 December 2026, the test world, Claude's test runs). S58 is S46 with `ambient = 8`, starting at 17:00:
+
+| Clock | S58 against S46 (colours are red / green / blue of 255) |
+|---|---|
+| 12:11 | The same within 1 of 255 |
+| 15:30 | The same within 4 |
+| About 16:40 to 17:15 | **Both close to black in the shade**, darker than S58's dusk and night |
+| 18:50 | Shaded dirt 48/16/9 -> 92/49/37 |
+| 1:14 | Shaded dirt 9/5/5 -> 56/28/21, grass 10/21/8 -> 59/83/26. The sky is the same |
+| 16:26 to 17:39 and 5:29 to 6:53 | No jump: the biggest steps between two pictures are 5 and 3 |
+
+- It loaded on its one fresh start, and again after the way out and after reloading the save. 56 to 61 FPS on a graphics card at 87 to 89 °C.
+- Rain at night is readable, and nothing looks broken.
+- S54, `brightness = 0.7` without a `[night_light]`, helps little at night, and noon is paler.
+- The first builds, S50 (`ambient`) and S52 (`exposure`), didn't load: black screen after the door, 0 of 3 fresh starts. The likely cause is fixed (below). Builds made before the fix
+  (S50 to S53) have to be built again; `verify` now refuses them.
+
+**S61** is S48 (enemies) with the same light, starting at 16:00. That is what `ambient = 8` builds now. 3 of 3 fresh starts, 60 FPS on arrival, and the way out and a second entry work.
+
+| Clock | S61 against S46 |
+|---|---|
+| Noon | The average colour is the same within 1 of 255 |
+| 15:30, 15:58 | The same within 4 |
+| 15:55 to 17:49 | No jump: the biggest step is 4 |
+| 16:30 | Sunlit blocks hardly change (brightest quarter of the picture 66 -> 63), the shade gets lighter (darkest quarter 13 -> 32) |
+| 16:40 to 17:15 | Clearly lighter, not black any more. Average at about 17:17: 30/11/5 -> 56/34/24 |
+| 1:31, shade at the start | 9/6/5 -> 53/41/20 |
+| 4:08 and 5:26, the same place | 4/3/2 -> 19/15/6 and 7/7/8 -> 26/22/12: lighter, but **still dim from about 4:00 to 5:30** |
+| 21:18, east end of the enemies' spot, looking west | 2/1/2 -> 13/6/4: **still dim** |
+
+The Wolfos by day and up to two Stalchildren at night fight as in S48, the Wolfos is there at night too, and they are easy to see. The Stalchildren were gone by 6:33.
+Kokiri Forest and Hyrule Field at about 1:13 looked the same with S58 and with no map installed.
+
+**Frame rate** (five readings per case; the graphics card was at 87 to 89 °C and slowing itself down in all of them):
+
+| Case | S46 | S48 (enemies) | S61 (enemies and light) |
+|---|---|---|---|
+| Noon, looking west | 52 to 58 | 48 to 53 | 47 to 57 |
+| Noon, looking at the house | 52 to 57 | 53 to 58 | 58 to 61 |
+| About 21:20, looking at the house | 57 to 60 | 58 to 60 | 59 to 61 |
+| About 21:50, looking west | 47 to 57 | 47 to 54, with two Stalchildren | Not measured |
+| Fight by day, the Wolfos | - | - | 53 to 59 |
+| Fight at night, the Wolfos and a Stalchild | - | - | 45 to 56 |
+
+**Concluded, not seen as such:** the light and the enemies cost little or no frame rate; the place, the view and the hot card matter more. A cooler card would have to prove it. The dim hours after 4:00
+come from the moonlight fading: S46 dims the same way.
+
+**Not checked:** S61 in Kokiri Forest and Hyrule Field, from above, in rain, from 5:30 to 7:00 and after reloading a save (S58 passed all of these); the frame rate on a cool card; sound; more than two
+Stalchildren at once; second starts of S54, S56, S57 and S58; a full minute of standing still; `exposure`, `shade_exposure` and another `ambient` than 8; snow, thunder and cloudy weather.
+
+```toml
+[night_light]
+ambient = 8
+```
+
+| Setting | Meaning |
+|---|---|
+| `ambient` | 1 to 32 (default 1): how many times stronger the light from all around gets. Mostly lifts the shade; moonlit ground changes little |
+| `exposure` | 0 to 3 stops (default 0): brightens everything from dusk to dawn, also the sky, the moonlit ground and glowing things. 1 doubles it, 1.5 is 2.8 times |
+| `shade_exposure` | 0 to 4 stops (default 0): the same, but only as far as shadow fills the view. In the open the picture should stay as it is |
+
+`check` and `build` refuse unknown settings, numbers outside these limits and a `[night_light]` that changes nothing. They can be combined (not tried).
+
+**Why the shade is black** (read from the 1.1.1 files and `main`; what is seen in the game fits it):
+
+- What is on screen is the light times 2^-exposure. `HemiLightIntensity`, the light from all around, goes through the same exposure (`0x3babc0` to `0x3bac74`,
+  file offsets).
+
+  | Hyrule Field, clear sky | `ExposureValue` | Sun or moon | All around | On screen: sun or moon | On screen: all around |
+  |---|---:|---:|---:|---:|---:|
+  | Noon (from 9:00) | 14 | 110,000 | 100 | 6.7 | 0.006 |
+  | Sunset (17:00) | 10.2 | 2,000 | 20 | 1.7 | 0.017 |
+  | After sunset (19:00) | 8.5 | 0 | 5 | 0 | 0.014 |
+  | Night (19:40) and midnight (23:00) | 6 | 64 | 1 | 1.0 | 0.016 |
+
+- So the light from all around is about 1.6% of the moonlight. In the pictures of S46 at 1:12, shaded dirt and stone have 4 to 4.5% of the brightness of the same blocks in the moonlight.
+  By day the bright sky helps out. Right after sunset there is no sun and no moon at all.
+- **The real Hyrule Field has baked light on top.** Its palettes multiply the baked sky light by 3 at night and 10 after sunset (`SkyLightAdhocScale`, 1 at noon), and lower the
+  exposure by up to 2 stops where the baked light is dark (`ExposureBakeLightCorrect`). Our maps switch baked light off, because the baked files are the Deku Tree's.
+  That this is what keeps its nights readable is concluded from the values, not measured.
+- `brightness = 0.5` then halves what is left.
+
+**How it works:** the map gets its own `WorldParam`, time tables and dusk-to-dawn palettes ([`tools/nightlight.py`](../tools/nightlight.py)).
+Rain and clouds get the same change.
+
+| Clock | What the map has |
+|---|---|
+| 6:00 to 15:59 | The game's own rows. The 6:00 row blends in from the changed sunrise, so some time after 6:00 may differ |
+| 16:00 | Its own row with `ambient` only. The sun is still up, and `exposure` would brighten what it shines on too |
+| 17:00 to 5:59 | Its own rows with all three settings |
+
+A row starts to blend in at its own time: in the pictures S58 and S46 fade alike until 17:00, and from 17:03 on S58 gets lighter. How long a blend takes in clock time
+isn't known; the rows say 30, but S58 was still getting lighter at 17:39. **The 16:00 row is new since S58**, for the gap it left from 16:40 to 17:15, and closes it (S61).
+
+**Why S50 and S52 didn't load:** the game reads a `WorldParam` into memory as large as its size table entry and builds its settings in what is left. The map's own file has longer
+names, 1,132 bytes instead of Hyrule Field's 960, but had Hyrule Field's entry, 6,720. That left 5,588 bytes; every `WorldParam` of the game has 5,664 or more. Both logs show
+the last setting in the file, `VolumeFogNoiseParams`, being written to address 0 while the scene loads its `WorldParam` (`0x3cddb0`, `0x344da08`, file offsets in `main`).
+The entry now grows with the file, and `verify` checks it. The map's new files in the pack are also aligned to 8 bytes now, as all of the game's are; nothing shows that mattered.
+In the game this is a crash: all three logs of S50 and S52 have a jump to an empty address, called from `0x612bd8`. The emulator runs on, so it looks like endless loading.
+The builds that load fit this: S56 (only S50's larger pack, not aligned), S57 (only a `WorldParam` of its own, with enough room) and S58, one fresh start each. S58 changes both the entry and the
+alignment; S56 rules the alignment out.
+
+**Other places stay as they are.** This is checked in the files; in the game they weren't compared. The game looks for palettes only in `Pack/EnvPalette.pack`, so the map's copies have to go in there, next to the game's 274 files. `verify` checks that
+those are all there and byte for byte the same.
+
+**Not together with another mod that changes `Pack/EnvPalette.pack`,** such as [Dark Deku Tree](../mods/dark-deku-tree/README.md): the pack is one shared file, so only one of the two would count.
+Switch the other mod off, or take `[night_light]` out of the map file and build again.
 
 ### How it works
 
@@ -297,7 +451,8 @@ S22 to S46, 171 x 70 x 127 blocks: 65,812 visible blocks, which took 65,812 obje
 (S41), and [why](custom-maps.md#large-maps-the-full-list-of-nearby-objects-stops-them) is known. A block world belongs in [`[blocks]`](#block-worlds). Blocks near one spot also stay
 under 6,000 within 80 m, because S30 stopped drawing at about 6,400.
 It also looks at boxes that overlap, whether Link can reach the way out, how much of the floor he can walk to,
-whether enemies stand on solid ground and whether `enemy_floor` is level ground.
+whether enemies stand on solid ground and whether `enemy_floor` is level ground, on a block world also whether it has room above.
+An enemy on an edge or a seam needs ground on every side of the point, at most 1 m down.
 
 `verify` (the built files, also run by `build`): each known cause of a crash or stall in the
 [test log](../mods/custom-map-tests/README.md).

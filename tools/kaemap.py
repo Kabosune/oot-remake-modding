@@ -33,6 +33,7 @@ import byml  # noqa: E402
 import kaeblocks  # noqa: E402
 import kaemesh  # noqa: E402
 import navmesh  # noqa: E402
+import nightlight  # noqa: E402
 import phsh  # noqa: E402
 import zsmod  # noqa: E402
 import zstool  # noqa: E402
@@ -65,6 +66,8 @@ MESH_STEP = 0.5         # climb per 0.5 m cell that counts as walkable on a mode
 NAVMESH = f"Phive/NavMesh/{bt.DEKU}.Nin_Ounce_NVN2.bphnm.zs"
 SPAWNERS = {"stalchild": ["Work/Scene/Component/AutoPlacementMgrParam/Enemy_Stalchild.game__scene__AutoPlacementMgrParam.gyml"]}
 ENEMY_STEP = 0.2        # metres: the game's EnemyBase takes a higher step for a wall (ThresholdStepHeightOffsetAsWall)
+ENEMY_ROOM = 2.0        # metres free above a block world's enemy_floor: a Wolfos's model is 1.82 m tall (ActorInfo)
+WALL_ROOM = 0.4         # metres enemy_floor should stay off blocks that stand beside it
 WOOD, SOIL = "Material_Wood_Thick", "Material_Soil"   # what the boxes count as: Stalchildren don't rise through Wood or Stone
 LAST_SCENE = "ZoraRiver_Child"      # the last row of the game's scene list (GameBancInfo, 1.1.1)
 KEYS = {"enemy": {"actor", "at", "yaw"},
@@ -215,7 +218,7 @@ def load_map(path):
     Link's arrival."""
     m = tomllib.loads(Path(path).read_text(encoding="utf-8"))
     unknown = set(m) - {"scene", "name", "tile", "lighting", "night_spawns", "enemy", "enemy_floor", "box", "stairs",
-                        "box_material", "mesh", "material", "blocks"}
+                        "box_material", "mesh", "material", "blocks", "night_light"}
     if unknown:
         raise MapError(f"unknown setting: {', '.join(sorted(unknown))}")
     scene = scene_name(m.get("scene") or "Zz_" + re.sub(r"[^A-Za-z0-9]+", "_", m.get("name", "")))
@@ -226,6 +229,10 @@ def load_map(path):
         raise MapError("tile must be above 0")
     if m.get("lighting", "field") not in ("mixed", "field"):
         raise MapError('lighting is "mixed" or "field"')
+    try:
+        night_light = nightlight.settings(m.get("night_light"))
+    except ValueError as e:
+        raise MapError(str(e)) from None
     boxes = []
     for kind in ("box", "stairs"):
         for n, e in enumerate(m.get(kind, []), 1):
@@ -268,7 +275,7 @@ def load_map(path):
         except (KeyError, TypeError, ValueError):
             raise MapError("enemy_floor needs from = [x, z] and to = [x, z], the lower numbers in from") from None
     return {"box_material": m.get("box_material"), "night_spawns": m.get("night_spawns"), "enemies": _enemies(m), "enemy_floor": ground,
-            "scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "field"), "boxes": boxes,
+            "scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "field"), "night_light": night_light, "boxes": boxes,
             "materials": materials, "meshes": meshes, "blocks": blocks}
 
 
@@ -420,18 +427,21 @@ def crossings(tris, x, z):
 
 
 def enemy_spot(solid, tris, x, y, z):
-    """What is wrong with (x, y, z) as a place for an enemy, on boxes or on the models' own collision."""
+    """What is wrong with (x, y, z) as a place for an enemy, on boxes or on the models' own collision. Boxes are looked up
+    just beside the point, on all four sides: on a seam or an edge the point itself is in none of them, or in several."""
     bad = []
     cross = crossings(tris, x, z)
-    over = [hi[1] for lo, hi in solid if lo[0] < x < hi[0] and lo[2] < z < hi[2] and hi[1] <= y + 0.01]
-    over += [h for h, up in cross if up and h <= y + 0.01]
+    beside = [[(lo[1], hi[1]) for lo, hi in solid if lo[0] < px < hi[0] and lo[2] < pz < hi[2]]
+              for px in (x - 0.01, x + 0.01) for pz in (z - 0.01, z + 0.01)]
+    model = [h for h, up in cross if up and h <= y + 0.01]
+    over = min(([t for _, t in c if t <= y + 0.01] + model for c in beside), key=lambda c: max(c, default=-np.inf))   # the lowest side
     near = [h for h in over if y - h <= 1]
     above = next(((h, up) for h, up in cross if h > y + 0.01), None)
     if above and above[1] and (not near or above[0] - y < HEADROOM):   # the next face overhead looks up: under the ground
         bad.append(f"inside a solid model or under the ground, which is at y {above[0]:.2f} there")
     elif not near:
         bad.append("no solid ground within 1 m under it" + (f": the ground is at y {max(over):.2f} there" if over else ""))
-    if any(lo[0] < x < hi[0] and lo[1] < y + 0.5 < hi[1] and lo[2] < z < hi[2] for lo, hi in solid):
+    if any(a < y + 0.5 and b > y + 0.01 for c in beside for a, b in c):
         bad.append("inside a solid box")
     return bad
 
@@ -467,6 +477,50 @@ def enemy_ground(solid, tris, lo, hi):
     return []
 
 
+def floor_height(solid, tris, lo, hi):
+    """The height of the level ground under the rectangle lo to hi (x, z) in a block world, read from its solid boxes: the
+    highest one that all of it shares, with ENEMY_ROOM free above. -> (height or None, what is wrong with it)."""
+    (x0, z0), (x1, z1) = lo, hi
+    near = [(a, b) for a, b in solid if a[0] < x1 - 1e-6 and b[0] > x0 + 1e-6 and a[2] < z1 - 1e-6 and b[2] > z0 + 1e-6]
+    xs, zs = (sorted({p, q} | {v for a, b in near for v in (a[i], b[i]) if p < v < q}) for i, p, q in ((0, x0, x1), (2, z0, z1)))
+    columns, area = {}, {}                                  # between two edges the ground can't change: one look per piece
+    for xa, xb in zip(xs, xs[1:]):
+        for za, zb in zip(zs, zs[1:]):
+            x, z = (xa + xb) / 2, (za + zb) / 2
+            columns[x, z] = c = [(a[1], b[1]) for a, b in near if a[0] < x < b[0] and a[2] < z < b[2]]
+            for top in {t for _, t in c if not any(a < t + 1e-6 < b for a, b in c)}:
+                area[top] = area.get(top, 0) + (xb - xa) * (zb - za)
+    flat = "enemy_floor needs level ground"
+    if not area:
+        return None, [f"{flat}: there are no blocks under it"]
+    whole = (x1 - x0) * (z1 - z0)
+    free = lambda c, y: min((a for a, b in c if b > y + 1e-6), default=np.inf) - y  # noqa: E731
+    level = [y for y, much in area.items() if much > whole - 1e-6]
+    good = [y for y in level if all(free(c, y) >= ENEMY_ROOM for c in columns.values())]
+    y = max(good or level or [max(area, key=lambda t: (round(area[t], 6), t))])
+    for (x, z), c in columns.items():
+        at = f"at x {x:.1f}, z {z:.1f}"
+        if not any(abs(t - y) < 1e-6 for _, t in c) or free(c, y) <= 0:
+            tops = [t for _, t in c]
+            if any(a <= y + 1e-6 < b for a, b in c):
+                return None, [f"{flat}: most of it is at y {y:g}, but {at} blocks stand on it, up to y {max(tops):g}"]
+            here = f"the ground is at y {max(t for t in tops if t < y):g}" if any(t < y for t in tops) else "there is no ground"
+            return None, [f"{flat}: most of it is at y {y:g}, but {at} {here}. Slopes and steps need a walking mesh the builder can't make"]
+        if free(c, y) < ENEMY_ROOM:
+            return None, [f"{flat} with {ENEMY_ROOM:g} m free above: over the ground at y {y:g} there is only {free(c, y):g} m {at}"]
+    low, high = (tris.min(1), tris.max(1)) if len(tris) else (np.zeros((0, 3)),) * 2
+    if ((high[:, 0] > x0) & (low[:, 0] < x1) & (high[:, 2] > z0) & (low[:, 2] < z1) & (high[:, 1] > y + 0.01) & (low[:, 1] < y + ENEMY_ROOM)).any():
+        return None, [f"{flat}: a solid model stands in it, over it or close beside it (y {y:g})"]
+    return y, []
+
+
+def enemy_height(m):
+    """The height of `enemy_floor`: that of the ground in a block world, else 0. -> (height or None, errors)."""
+    if not (m["enemy_floor"] and m.get("blocks")):
+        return 0.0, []
+    return floor_height([(b["lo"], b["hi"]) for b in m["boxes"] if b["solid"]], solid_triangles(m)[0], *m["enemy_floor"])
+
+
 def most_nearby(m, blocks, others):
     """The most objects near one spot of the map: visible blocks within LIST_REACH, and all `others`, wherever they are."""
     if not blocks:
@@ -490,13 +544,21 @@ def check_map(m):
     if any(lo[0] < 0.4 and hi[0] > -0.4 and lo[2] < 0.4 and hi[2] > -0.4 and lo[1] < HEADROOM and hi[1] > 0.01
            for lo, hi in solid) or any(0.01 < y < HEADROOM for y, _ in here):
         errors.append("Link would arrive inside a solid box")
+    level, wrong = enemy_height(m)
     for e in m["enemies"]:
         errors += [f"{e['actor']} at {e['at']}: {x}" for x in enemy_spot(solid, tris, *e["at"])]
         x, y, z = e["at"]
         ground = m["enemy_floor"]
-        if ground and not (ground[0][0] <= x <= ground[1][0] and ground[0][1] <= z <= ground[1][1] and abs(y) <= 1):
+        if ground and level is not None and not (ground[0][0] <= x <= ground[1][0] and ground[0][1] <= z <= ground[1][1]
+                                                 and abs(y - level) <= 1):
             warnings.append(f"{e['actor']} at {e['at']} stands outside enemy_floor: it can't find its way there")
-    if m["enemy_floor"]:
+    if m["enemy_floor"] and m.get("blocks"):
+        errors += wrong
+        (x0, z0), (x1, z1) = m["enemy_floor"]
+        if level is not None and any(a[0] < x1 + WALL_ROOM - 1e-6 and b[0] > x0 - WALL_ROOM + 1e-6 and a[2] < z1 + WALL_ROOM - 1e-6
+                                     and b[2] > z0 - WALL_ROOM + 1e-6 and a[1] < level + HEADROOM and b[1] > level + 0.01 for a, b in solid):
+            warnings.append(f"blocks stand within {WALL_ROOM} m of enemy_floor: enemies may push against them")
+    elif m["enemy_floor"]:
         errors += enemy_ground(solid, tris, *m["enemy_floor"])
     elif m["night_spawns"] or m["enemies"]:
         warnings.append("no enemy_floor: enemies would use the Deku Tree's walking routes, which don't fit this map")
@@ -541,6 +603,9 @@ def check_map(m):
                      f"{len(m['blocks']['world']['tiles'])} pictures in one texture")
         if m["lighting"] == "mixed":
             warnings.append('lighting = "mixed" washes a block world out around midday (S42): leave it out, or use "field"')
+        if m["enemy_floor"] and level is not None:
+            (x0, z0), (x1, z1) = m["enemy_floor"]
+            facts.append(f"enemy_floor: level ground at y {level:g}, {x1 - x0:g} x {z1 - z0:g} m")
     if walk:
         facts.append(f"Link can walk to {walk[0]:.0f} of {walk[1]:.0f} m2 of floor (the rest, such as wall tops, "
                      "needs climbing or jumping)")
@@ -685,8 +750,6 @@ def build(m, game, out, scene=None):
         entries.update(e)
         extra[f"Pack/Actor/{name}.pack.zs"] = 512 * 1024
         names.append(name)
-    for e in m["enemies"]:
-        st["Actors"].append(bt.placed(e["actor"], np.add(bt.SPAWN, e["at"]), extra={"Rotate": [0.0, float(np.radians(e["yaw"])), 0.0]}))
     files.update(bt.host_rows(game, names, bt.FLAG_HEAP + 2 * 1024 * 1024))
     blocks = tiles(m) + fillers(m)
     dy["Actors"] += [bt.cube_actor(lo, hi, bt.SPAWN) for lo, hi in blocks]
@@ -718,6 +781,8 @@ def build(m, game, out, scene=None):
         for i, part in enumerate(chunks):                          # each on a block corner of its own: corners stay exact
             at = np.round((part["p"].min((0, 1)) + part["p"].max((0, 1))) / 2 - m["blocks"]["at"]) + m["blocks"]["at"]
             add_model(f"{tag}_Blocks_{i:02d}", look, part, at, f"{tag}_Blocks_00" if i else None, m["blocks"]["sharp"])
+    for e in m["enemies"]:                                    # last: the other placement hashes are the same with and without them
+        st["Actors"].append(bt.placed(e["actor"], np.add(bt.SPAWN, e["at"]), extra={"Rotate": [0.0, float(np.radians(e["yaw"])), 0.0]}))
     banc = game.byml(bt.DEKU_BANC)
     for k, v in bt.S6_BANC.items():
         if v is None:
@@ -733,6 +798,13 @@ def build(m, game, out, scene=None):
     if m["night_spawns"]:
         banc["EnemyAutoPlacementParams"] = list(SPAWNERS[m["night_spawns"]])
         entries[bt.DEKU_BANC.replace(bt.DEKU, scene)] = bt.rstb_entry(game, bt.DEKU_BANC) + 8192   # with the "field" lines
+    lighter, own_world = ({}, {}), {}
+    if m.get("night_light"):
+        try:
+            *lighter, own_world, banc["WorldMgrName"] = nightlight.files(game, scene, m["night_light"], bt.Rstb(game.r / bt.RSTB).get)
+        except ValueError as e:                            # a scene name the game has, or files that aren't 1.1.1's
+            raise MapError(f"night_light: {e}") from e
+        entries.update(lighter[1])
     box = game.byml(bt.DEKU_AABB)
     corners = [c for b in m["boxes"] for c in (b["lo"], b["hi"])] + [
         c for e in m["meshes"] for a in e["parts"].values() for c in (a["p"].min((0, 1)), a["p"].max((0, 1)))]
@@ -742,15 +814,19 @@ def build(m, game, out, scene=None):
     files.update({bt.DEKU_S: (st, 3), bt.DEKU_D: (dy, 3), bt.DEKU_BANC: (banc, 0), bt.DEKU_AABB: (box, 0),
                   bt.DEKU_COMPOUND: (game.raw(bt.EMPTY_COMPOUND), 1), bt.DEKU_VSTATS: (game.raw(bt.SMALL_VSTATS), 1)})
     note, like = bt.new_scene(game, files, scene)
+    files.update(lighter[0])
     if m["enemy_floor"]:
         lo, hi = [np.add(v, (bt.SPAWN[0], bt.SPAWN[2])) for v in m["enemy_floor"]]
-        files[NAVMESH.replace(bt.DEKU, scene)] = (navmesh.flat(game.raw(navmesh.SAGE_ROOM), lo, hi, bt.SPAWN[1]),
+        level, wrong = enemy_height(m)
+        if wrong:
+            raise MapError(wrong[0])
+        files[NAVMESH.replace(bt.DEKU, scene)] = (navmesh.flat(game.raw(navmesh.SAGE_ROOM), lo, hi, bt.SPAWN[1] + level),
                                                   byml.frame_dict_id(game.r / navmesh.SAGE_ROOM))
     triangles = f" and {len(tris)} triangles" if m["meshes"] else ""
     made = f", {len(made)} models" if made else ""
     bt.write_mod(out, files, game, [f"{m['name']}: {len(solid)} collision boxes{triangles} on {len(names)} hosts, "
                                     f"{len(blocks)} blocks{made}", note],
-                 extra=extra, entries=entries, like=like | look_like)
+                 extra=extra, entries=entries, like=like | look_like | own_world)
 
 
 # ---------------------------------------------------------------- reading a built mod back
@@ -781,6 +857,7 @@ def verify(mod, game):
     missing = [rel for rel in needed if not (r / rel).is_file()]
     if missing:
         return bad + [f"{rel}: missing" for rel in missing]
+    bad += nightlight.problems(r, game, byml.loads(settings[0].read_bytes()).get("WorldMgrName", ""), rstb.get, vanilla.get)
     if main != f"Work/Banc/Scene/{scene}/{scene}.bcett.json":
         bad.append(f"the scene settings' Banc.Main is {main}")
     actors = []
@@ -960,7 +1037,10 @@ def main():
             game, out = bt.Game(a.romfs), Path(a.out) / f"KaeGae Map - {m['name']}"
             if out.exists():
                 sys.exit(f"{out} is already there: move or delete it first")
-            build(m, game, out, scene)
+            try:
+                build(m, game, out, scene)
+            except MapError as e:
+                sys.exit(f"{a.map}: {e}")
             bad = verify(out, game)
             print(f"built {out}")
     for b in bad:
