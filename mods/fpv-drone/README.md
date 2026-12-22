@@ -1,9 +1,13 @@
 # FPV Drone
 
-**Download: [`fpv-drone.zip`](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/fpv-drone.zip)** (2.0.0). It needs
+**Download: [`fpv-drone.zip`](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/fpv-drone.zip)** (2.0.1). It needs
 [KaeGae Core](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/kaegae-core.zip) 0.8 or newer installed as well.
 Older version without Core (for a real Switch 2 for now):
 [`fpv-drone-1.0.0.zip`](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/archive/fpv-drone-1.0.0.zip).
+
+**2.0.1 (22 December 2026):** complete register lists for its system call, which a real Switch 2 probably needs
+([why](../../docs/switch2-hardware.md)). It flies the same. Works in Fritchii on 1.1.1 with KaeGae Core 0.9.4 (22 December): taking off, Free fly, Angle mode
+and landing. Not tried with this build: Acro, Simple, carrying Link, game 1.0.0 and a real Switch 2.
 
 Fly a free camera or a first-person-view quadcopter around Hyrule, and take Link along if you
 like. Press **L3** (click the left stick) and the camera leaves from wherever the game camera is.

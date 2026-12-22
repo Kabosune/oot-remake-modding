@@ -290,13 +290,25 @@ Mods often need to run at a precise place inside the game's code. Core owns thos
 - At run time Core fills the pointers and calls every subscribed mod, in priority order, with the
   register values. Any number of mods can share a hook point.
 - Adding a hook point is a pack and Core update. Mods never ship patches to `main`.
-- Before use, Core checks that each patched place holds exactly the expected bytes. A mismatch
-  disables that hook point and the mods that need it.
-- **Room for the stubs (17 Nov 2026, Core 0.9): full.** The stubs have to sit inside `main`'s own
+- Before use, Core checks that each patched place holds its own stub. A mismatch disables that hook
+  point and the mods that need it. Where `main`'s code can't be read (a console may not allow it) Core
+  looks for a marker instead: 16 bytes that its patch writes into `main`'s read-only padding (each pack's
+  `[core] hook-marker`), a hash of the stubs that is also built into Core. No marker, or another
+  Core's: the hook points stay off. With the marker they are on but "NOT CHECKED", in the log and
+  for mods (`kae_has("hookpoints.checked")` is 0).
+- **When a stub changes**, the marker follows by itself. The tag before each stub (`KPHOOK03`, for `main`s
+  that can be read) has to be raised by hand; `tests/test_kaegae_console.py` fails until it is.
+- **When what a stub hands over changes** (which registers or stack places hold the arguments), move the
+  slots too: `[core] hook-slots` in both packs and `KP_HOOK_SLOTS` in both `.ld` files, to a place inside
+  Core's claim that no released `.ips` reads. If a loader applies two Core `.ips` files and the old one
+  comes last, the new marker is still there but the old stubs run. With their own slots empty they do
+  nothing; sharing the slots, they would call the new Core with the wrong arguments and crash. Used so far:
+  `+0x00` in Core's claim up to 0.9.3 (Mouse Probe: `+0x00..+0x88`), `+0xC0` from 0.9.4.
+- **Room for the stubs (Core 0.9.3): full.** The stubs have to sit inside `main`'s own
   code (a hook site's branch can't reach Core's module, which loads at a different address each
   run), so they go in `.text` padding: each pack's `[core] hook-code` range. On 1.1.1 that range
-  (`0x3C46310..0x3C46400`, 240 bytes) is used up by the movement, view and pouch stubs; 1.0.0's
-  (256 bytes) has 16 left. **Before the next hook point:** let `hook-code` be a list of ranges
+  (`0x3C46310..0x3C46400`, 240 bytes) has 4 left after the movement, view and pouch stubs; 1.0.0's
+  (256 bytes) has 20. **Before the next hook point:** let `hook-code` be a list of ranges
   (free on 1.1.1: `0x3C461D0..0x3C46200`, 48 bytes, the retired Equip Anything 0.3.0 patch's; and
   the padding slots in `symbols/e0f3ccfa-slots.txt` from 128 on, 24 bytes each; check
   `registry/` first), or move to one shared stub with a 2–3 instruction jump per site. If a stub

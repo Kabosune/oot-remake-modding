@@ -8,11 +8,24 @@ from the controller's pitch.
 
 Still in progress. This folder holds the findings and the builds.
 
+**0.4.1 (22 December 2026):** complete register lists for its system calls, which a real Switch 2 probably needs
+([why](../../docs/switch2-hardware.md)). It works the same. Works in Fritchii on 1.1.1 with KaeGae Core 0.9.4 (22 December): grabbing Link, throwing him, getting up.
+Not tried with this build: other characters, game 1.0.0 and a real Switch 2.
+
 **0.4.0 (17 November 2026; works in Fritchii on 1.0.0 and 1.1.1 with KaeGae Core 0.8.5): game versions 1.0.0 and 1.1.1.** Every game
 function, global and vtable it uses now comes from KaeGae Core by name ([`module/symbols.c`](module/symbols.c)),
 so the same file runs on both versions. 0.3.0 used 1.1.1's own addresses and crashed on 1.0.0 when
 switched on. Needs KaeGae Core 0.8.5 or newer (the first Core with these names); on an older Core it
 says which name is missing and stays off. Nothing else changed.
+
+## Using it
+
+- **Hold the left button** on Link (or another character) to pick him up, move the mouse to carry him, let go to throw him.
+- **Right-click to let Link get up.** After a throw he stays down until you do. A right-click while he stands drops him.
+- **Middle click** switches between pulling his whole body and only one part of it, so the rest dangles.
+- **While you hold him, Link drifts away from the camera**. He's held at a fixed distance from the camera, and the game's camera
+  follows him, so the two push each other on. **That can pull him through a door into the next area** (it happened in the 22 December test, and 0.4.0 pulls him
+  forward too), so don't hold him for long near one. Tilting the controller changes the distance.
 
 ## Settings (0.3.0)
 
@@ -42,30 +55,31 @@ mouse doesn't grab while the Mods menu is open.
 
 | Zip | What it is | For |
 |---|---|---|
-| [`mouse-grab.zip`](../../releases/mouse-grab.zip) | Mouse Grab 0.3.0 on its own, with its settings page, built for KaeGae Core 0.5 (runs on 0.5.x and 0.6). Tested in Fritchii on 11 November 2026 with Core 0.5.2 | Playing around with the mod |
-| [`kaegae-core.zip`](../../releases/kaegae-core.zip) | KaeGae Core 0.5.2, needed by the mod | Install once, with any KaeGae mods |
+| [`mouse-grab.zip`](../../releases/mouse-grab.zip) | Mouse Grab 0.4.1 on its own, with its settings page. Needs KaeGae Core 0.8.5 or newer. Works in Fritchii on 1.1.1 with Core 0.9.4 (22 December 2026) | Playing around with the mod |
+| [`kaegae-core.zip`](../../releases/kaegae-core.zip) | KaeGae Core 0.9.4, needed by the mod | Install once, with any KaeGae mods. Replace an older Core's whole folder |
 
 Install both: `python3 tools/kaegae.py install releases/kaegae-core.zip releases/mouse-grab.zip`,
 or copy both zips' folders into the emulator's load folder by hand. If another mod already uses
 `exefs/subsdk2`, the tool moves Mouse Grab to a free one (by hand: rename it to a free
 `subsdk3` ... `subsdk8`). Turn off older Mouse Grab folders that have their own `exefs/subsdk1`.
 
-On a real Switch 2, use the [hardware test builds](#hardware-test-builds-11-november-2026) for now.
+On a real Switch 2: not known to work, see [Running on a real Switch 2](../../docs/switch2-hardware.md).
 
 ## What's in the zip, and real hardware
 
 Mouse Grab needs two downloads, each in its own mod folder:
 
 - [`kaegae-core.zip`](https://github.com/Kabosune/oot-remake-modding/blob/main/releases/kaegae-core.zip):
-  KaeGae Core 0.5.1. `exefs/subsdk1` is Core itself; `E0F3CCFA....ips` is a 141-byte patch to `main`
-  that jumps from one spot in the game to Core. On its own the patch does nothing.
+  KaeGae Core. `exefs/subsdk1` is Core itself; `E0F3CCFA....ips` (1.1.1) and `33FA6C2C....ips` (1.0.0) are small patches to `main`
+  that jump from three spots in the game to Core. On its own the patch does nothing.
 - [`mouse-grab.zip`](https://github.com/Kabosune/oot-remake-modding/blob/main/releases/mouse-grab.zip):
   the mod, `exefs/subsdk2`. Without Core it loads and does nothing.
 
 From 0.4.0 game versions 1.0.0 and 1.1.1 are supported (0.3.0 and older: 1.1.1 only). The `mod.toml` in each folder is the
 [KaeGae manifest](../../api/MANIFEST.md); the game ignores it.
 
-**Real Switch 2: not working yet.** In Fritchii it works; on a jailbroken Switch 2 with
+**Real Switch 2: not known to work.** Core 0.9.4 and Mouse Grab 0.4.1 change what most likely crashed, but nobody has tried them on a console. In
+Fritchii it works; with an old build on a jailbroken Switch 2 with
 [ns2jb-modloader](https://github.com/SebaaMG/ns2jb-modloader) the game crashes at the boot logo
 ([issue #2](https://github.com/Kabosune/oot-remake-modding/issues/2)). That report was with the
 older one-module build (Core and Mouse Grab together in `subsdk1`). `tools/ns2jb.py` repacks any

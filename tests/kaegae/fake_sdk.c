@@ -169,6 +169,8 @@ EXPORT int sdk_file_len = -1;            // -1: no file yet
 EXPORT int sdk_mounts, sdk_writes, sdk_auto_abort = 1, sdk_mount_result;
 static const char settings_path[] = "kaesd:/kaegae/settings.txt";
 EXPORT uint32_t _ZN2nn2fs19MountSdCardForDebugEPKc(const char *name) { (void)name; sdk_mounts++; return (uint32_t)sdk_mount_result; }
+EXPORT int sdk_cache_mounts, sdk_cache_index = -1;
+EXPORT uint32_t _ZN2nn2fs17MountCacheStorageEPKci(const char *name, int index) { (void)name; sdk_cache_mounts++; sdk_cache_index = index; return 0; }
 EXPORT uint32_t _ZN2nn2fs15CreateDirectoryEPKc(const char *path) { (void)path; return 0x402; }
 EXPORT uint32_t _ZN2nn2fs10CreateFileEPKcl(const char *path, long size) {
     if (!same(path, settings_path) || sdk_file_len >= 0)

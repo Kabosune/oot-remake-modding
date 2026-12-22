@@ -2,6 +2,7 @@
 
 #include <kaegae.h>
 #include "menu.h"
+#include "settings.h"
 #include "sys.h"
 
 /* nn::hid state structs (Switch 1 layout: sampling number, buttons, two sticks, attributes;
@@ -28,6 +29,10 @@ void hid_detail_handheld(int *n, void *out, int count, const uint32_t *id)
   __asm__(DETAIL("17NpadHandheldState"));
 void hid_detail_joydual(int *n, void *out, int count, const uint32_t *id)
   __asm__(DETAIL("16NpadJoyDualState"));
+
+/* The public one, for Longshot (longshot_states). Weak: nothing else uses it. */
+void hid_public_fullkey(void *out, int count, const uint32_t *id)
+  __asm__("_ZN2nn3hid13GetNpadStatesEPNS0_16NpadFullKeyStateEiRKj") __attribute__((weak));
 
 /* NpadIdType values */
 enum { NPAD_NO1 = 0, NPAD_HANDHELD = 0x20 };
@@ -95,16 +100,40 @@ int input_controller(void)
 static void actions_update(void);
 static void keyboard_menu_keys(void);
 
+/* Longshot has no detail::GetNpadStates, only the public one, which gives one controller (as a Pro
+ * Controller) and leaves the sticks' direction bits out: they are made from the axes here. */
+static void longshot_states(int *count, void *states, int max, const uint32_t *npad_id)
+{
+  if (!hid_public_fullkey)
+    return;
+  npad_state_t *state = states;
+  hid_public_fullkey(states, max, npad_id);
+  *count = 1;
+  const int32_t on = 16000; /* about half of a stick's travel */
+  if (state->lx < -on) state->buttons |= BTN_LS_LEFT;
+  if (state->ly > on) state->buttons |= BTN_LS_UP;
+  if (state->lx > on) state->buttons |= BTN_LS_RIGHT;
+  if (state->ly < -on) state->buttons |= BTN_LS_DOWN;
+  if (state->rx < -on) state->buttons |= BTN_RS_LEFT;
+  if (state->ry > on) state->buttons |= BTN_RS_UP;
+  if (state->rx > on) state->buttons |= BTN_RS_RIGHT;
+  if (state->ry < -on) state->buttons |= BTN_RS_DOWN;
+}
+
 void input_update(void)
 {
   uint32_t previously_held = buttons_held;
   buttons_held = 0;
   stick_axes[0] = stick_axes[1] = stick_axes[2] = stick_axes[3] = 0;
   /* the controller is the one used last; one that's gone gives way to one that's there */
-  bool connected[3], used[3];
-  used[INPUT_PRO] = read_npad(hid_detail_fullkey, NPAD_NO1, &connected[INPUT_PRO]);
-  used[INPUT_JOYCONS] = read_npad(hid_detail_joydual, NPAD_NO1, &connected[INPUT_JOYCONS]);
-  used[INPUT_HANDHELD] = read_npad(hid_detail_handheld, NPAD_HANDHELD, &connected[INPUT_HANDHELD]);
+  bool connected[3] = { false }, used[3] = { false };
+  if (on_longshot()) {
+    used[INPUT_PRO] = read_npad(longshot_states, NPAD_NO1, &connected[INPUT_PRO]);
+  } else {
+    used[INPUT_PRO] = read_npad(hid_detail_fullkey, NPAD_NO1, &connected[INPUT_PRO]);
+    used[INPUT_JOYCONS] = read_npad(hid_detail_joydual, NPAD_NO1, &connected[INPUT_JOYCONS]);
+    used[INPUT_HANDHELD] = read_npad(hid_detail_handheld, NPAD_HANDHELD, &connected[INPUT_HANDHELD]);
+  }
   for (int i = 0; i < 3; i++)
     if (used[i] || (!connected[controller] && connected[i]))
       controller = i;

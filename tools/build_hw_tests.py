@@ -7,10 +7,12 @@
 
 kaiHEN builds (SD layout: /kaihen/contents/0400486024dec000/exefs/subsdk1):
 
-  kaegae-core-kaihen-load-only      Core subsdk1 with fixed NSO0 header, no svcOutputDebugString,
-                                    and kp_module_init returning immediately (tests loading only)
-  kaegae-core-kaihen-no-debug-log   Full Core subsdk1 with fixed NSO0 header and no svcOutputDebugString
-                                    (tests - + + Mods menu via GOT hooks, without needing .ips)
+  kaegae-core-<version>-kaihen            The subsdk1 of releases/kaegae-core.zip, byte for byte, without the .ips
+                                          files (step 1 of the test plan in docs/switch2-hardware.md)
+  kaegae-core-<version>-kaihen-load-only  The same source with KAE_LOAD_ONLY: its start returns at once (step 2)
+
+The older kaegae-core-kaihen-load-only.zip and kaegae-core-kaihen-no-debug-log.zip (Core 0.9.2) are outdated.
+They stay as they are because issue #2 links to them; nothing here builds them any more.
 
 ns2jb-modloader builds (legacy):
 
@@ -29,30 +31,31 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
+import kaemod  # noqa: E402
 import ns2jb  # noqa: E402
 
 OUT = REPO / "releases" / "hardware-test"
 PY = sys.executable
 
-KAIHEN_BUILDS = [
-    ("kaegae-core-kaihen-load-only", "KaeGae Core (kaiHEN load only)",
-     [REPO / "tools/kaemod.py", "--define", "KAE_LOAD_ONLY"],
-     "Hardware test (kaiHEN): KaeGae Core subsdk1 with a fixed NSO0 header (ModuleNameOffset=0,\n"
-     "ModuleNameSize=0), no svcOutputDebugString, and kp_module_init returning immediately.\n"
-     "Nothing visible changes in the game. If the game boots and plays normally, Switch 2 +\n"
-     "kaiHEN loads the extra subsdk1 cleanly.\n"),
-    ("kaegae-core-kaihen-no-debug-log", "KaeGae Core (kaiHEN no debug log)",
-     [REPO / "tools/kaemod.py", "--define", "KAE_NO_DEBUG_OUT"],
-     "Hardware test (kaiHEN): Full KaeGae Core subsdk1 with a fixed NSO0 header and debug\n"
-     "logging switched off (no svcOutputDebugString). No .ips files are included because\n"
-     "kaiHEN currently skips .ips patches on ZBIC-compressed NSOs (like OoTR's main).\n"
-     "Press - and + together in-game to test opening the Mods menu (only needs GOT hooks).\n"),
-]
-
-KAIHEN_INSTALL = ("\nInstall: copy the kaihen folder in this zip to the root of the microSD card, merging\n"
-                  "it with the one there. Only one test at a time: remove any previous subsdk1 first\n"
-                  "(/kaihen/contents/0400486024dec000/exefs/subsdk1).\n"
-                  "Game versions 1.0.0 and 1.1.1. Results: https://github.com/Kabosune/oot-remake-modding/issues/2\n")
+VERSION = kaemod.core_version()
+KAIHEN_FOLDER = "/kaihen/contents/0400486024dec000"
+KAIHEN_INSTALL = (f"\nBefore: close the game and take these off the microSD card (move them to a computer to keep them):\n"
+                  f"  {KAIHEN_FOLDER}/   the whole folder, with any older subsdk1 or main in it\n"
+                  "  /kaihen/exefs_patches/   only the folders in it that hold KaeGae or First Person patches\n"
+                  "Then copy the kaihen folder in this zip to the root of the card, merging it with the one there.\n"
+                  f"The module has to end up at {KAIHEN_FOLDER}/exefs/subsdk1\n"
+                  "Only one test at a time. The plan, and what each result means:\n"
+                  "https://github.com/Kabosune/oot-remake-modding/blob/main/docs/switch2-hardware.md#4-tests-for-the-tester\n"
+                  "Results: https://github.com/Kabosune/oot-remake-modding/issues/2\n")
+KAIHEN_CORE = (f"kaegae-core-{VERSION}-kaihen", f"KaeGae Core {VERSION} for kaiHEN, test step 1",
+               f"The released KaeGae Core {VERSION} (the same module as in kaegae-core.zip), without its .ips files:\n"
+               "kaiHEN skips those for this game. So the hook points are off and most mods don't run with it.\n"
+               "Not tried on a console yet.\n"
+               "Test: start the game, load a save, press - and + together. The Mods menu should open.\n")
+KAIHEN_LOAD_ONLY = (f"kaegae-core-{VERSION}-kaihen-load-only", f"KaeGae Core {VERSION} for kaiHEN, test step 2 (load only)",
+                    "Only needed if step 1 crashes at the logo. The same Core, but its start returns at once, so it does\n"
+                    "nothing: no Mods menu, nothing to see. Not tried on a console yet.\n"
+                    "Test: does the game start and play as normal?\n")
 
 NS2JB_BUILDS = [
     ("first-person-no-keyboard", "First Person (no keyboard)",
@@ -91,6 +94,20 @@ def build_group(builds, install_note, **convert_kw):
                 print("  ", f)
 
 
+def build_kaihen():
+    layout = dict(root="kaihen", lowercase_title=True, include_ips=False)
+    with tempfile.TemporaryDirectory() as tmp:
+        load_only = Path(tmp) / "load-only.zip"
+        subprocess.run([PY, str(REPO / "tools/kaemod.py"), "--define", "KAE_LOAD_ONLY", "--out", str(load_only)], check=True,
+                       stdout=subprocess.DEVNULL)
+        for source, (slug, title, note) in ((REPO / "releases/kaegae-core.zip", KAIHEN_CORE), (load_only, KAIHEN_LOAD_ONLY)):
+            files = ns2jb.convert(source, OUT / f"{slug}.zip", f"{title} (Ocarina of Time, Switch 2)\n\n{note}{KAIHEN_INSTALL}",
+                                  **layout)
+            print(f"{slug}.zip")
+            for f in files:
+                print("  ", f)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--target", choices=("kaihen", "ns2jb", "all"), default="kaihen",
@@ -98,7 +115,7 @@ def main():
     a = p.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     if a.target in ("kaihen", "all"):
-        build_group(KAIHEN_BUILDS, KAIHEN_INSTALL, root="kaihen", lowercase_title=True, include_ips=False)
+        build_kaihen()
     if a.target in ("ns2jb", "all"):
         build_group(NS2JB_BUILDS, NS2JB_INSTALL)
 

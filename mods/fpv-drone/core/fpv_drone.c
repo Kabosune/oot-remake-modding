@@ -11,6 +11,7 @@
 //
 // The drone's attitude is three unit vectors in world space: right, up, back (the rows of the game's
 // view matrix; the drone faces -back).
+#include <kae_svc.h>
 #include <kaegae.h>
 
 #include "kmath.h"
@@ -110,7 +111,7 @@ static void step(const KaeInput *in) {
     uint64_t now = 0;
 #if defined(__aarch64__)
     register uint64_t x0 __asm__("x0");
-    __asm__ volatile("svc #0x1e" : "=r"(x0) : : "x1", "x2", "x3", "x4", "x5", "x6", "x7", "memory");
+    __asm__ volatile("svc #0x1e" : "=r"(x0) : : "x1", "x2", "x3", "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
     now = x0;   // svcGetSystemTick: 19.2 MHz
 #endif
     float dt = d.tick ? (float)(now - d.tick) * TICK_S : 0;
@@ -304,8 +305,8 @@ static int start(void) {
     if (kae_on_player_move(player_move, 0, 0) != KAE_OK)
         KAE_LOG("fpv drone: Link can't be carried in this game version");
     kae_settings("FPV Drone", settings, COUNT);
-    KAE_LOG("fpv drone 2.0.0 on Core");
+    KAE_LOG("fpv drone 2.0.1 on Core");
     return 0;
 }
 
-KAE_MOD("kabosune.fpv-drone", "2.0.0", start, 0);
+KAE_MOD("kabosune.fpv-drone", "2.0.1", start, 0);

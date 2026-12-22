@@ -56,6 +56,7 @@ static int start(void) {
             kae_sym("NoSuchThing"), (long long)kae_field("No.such"));
     KAE_LOG("start: has %d%d%d%d%d%d%d", kae_has("event.frame"), kae_has("event.input"), kae_has("event.draw"),
             kae_has("event.actor_move"), kae_has("motion"), kae_has("symbols"), kae_has("nothing"));
+    KAE_LOG("start: hook points checked %d", kae_has("hookpoints.checked"));
     KAE_LOG("start: alloc %d readable %d%d", a && b && a != b && ((uintptr_t)a & 15) == 0,
             kae_readable(a, 100), kae_readable((void *)0x10000000, 8));
     kae_free(a);
