@@ -5,7 +5,7 @@ Found for [Mouse Grab](../mods/mouse-grab/README.md), November 2026. "Tested" me
 Fritchii v5.6; everything else is read from the disassembly.
 
 All calls below run on the game's thread (from an actor's movement update; see
-[modules.md](modules.md#hook-points)).
+[modules.md](modules.md#hooking-from-a-module)).
 
 ## Objects
 

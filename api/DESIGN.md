@@ -22,9 +22,9 @@ together, be checked for conflicts before the game starts, and share what is kno
 instead of each rediscovering it.
 
 **Supported game versions: 1.0.0 and 1.1.1, both.** (1.0.0 is main build `33FA6C2C…`, 1.1.1 is
-`E0F3CCFA…`.) Working assumption: 1.1.1 is the game's last update, so nothing is built only to
-survive a future one. If one does arrive, the design still copes, since everything
-build-specific is in one file per build.
+`E0F3CCFA…`.) 1.1.1 was not the last update: 1.1.2 and 1.1.3 followed
+([game versions](../docs/game-versions.md)) and aren't supported yet. The design copes, since
+everything build-specific is in one file per build: each needs its own symbol pack.
 
 ## Goals
 

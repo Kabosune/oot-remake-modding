@@ -46,9 +46,18 @@ hooks  = ["0x2BCD714",                     # hook point Actor.MoveUpdate
 owner    = "practicerom.sloperinagz"
 name     = "sloperinaGZ"
 standard = false
-code     = ["0x3BE6A00..0x3BE6A10", "0x3BE6A40..0x3BE6A54"]
-hooks    = ["0x3AF2A6C"]
-source   = "its 0.0.3 patch"
+code     = ["0x3BE6A00..0x3BE6A10",          # an OOTGZ tag
+            "0x3BE6A40..0x3BE6A54",          # the jump into its subsdk9
+            "0x3BE6A80..0x3BE6B30",          # position lock stubs
+            "0x3BE6C00..0x3BE6C18",          # no-void stub
+            "0x3BE6C40..0x3BE6D50"]          # trail stub
+memory   = ["0x4E2A070..0x4E2A088"]          # hook slot, lock bits, trail slot
+hooks    = ["0x3AF2A6C",                     # every frame
+            "0x17C8D24", "0x17C8D2C", "0x188D3B8", "0x188D3C0",    # position locks
+            "0x818640",                      # no-void
+            "0x1899D8C"]                     # trail
+source   = "its 0.0.20 patch (19 December 2026); memory from src/game/builds.hpp"
+note     = "its source allows its code to grow up to 0x3BE7000, over the proposed emulator built-ins below"
 
 # ---- proposed emulator built-ins (open pull requests, 20 December 2026) ----
 # zortos293/Lichii#3678 and Frizti/Fritchii#83 give the 1.1.1 built-ins 1.0.0's addresses. Not in

@@ -4,7 +4,7 @@ Base `0x80020000`. `main offset = address - 0x80020000`, `IPS offset = main offs
 Machine-readable copy: [`symbols/e0f3ccfa.ld`](../symbols/e0f3ccfa.ld).
 
 "Source" says where a finding comes from. **Hookshot** means it's used in
-[Hookshot](https://github.com/NotRexed/Hookshot)'s `host/` or `nx2/oot_patches.py` (and works there).
+[Hookshot](https://github.com/ItsNotRexed/Hookshot)'s `host/` or `nx2/oot_patches.py` (and works there).
 **Disasm** means it was read from the disassembly here. **Untested** means nobody has confirmed it
 in game yet.
 
