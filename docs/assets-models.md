@@ -37,7 +37,7 @@ File counts are from our list of the 1.1.1 romfs (**checked**).
 | Skeletons for retargeting | `Model/<set>.Skeleton.bfres.zs` | 55 | BFRES with only a skeleton (**claimed**, [OOTR_Blender](https://github.com/Tzeentchnet/OOTR_Blender)) |
 | Duplicates in another packing | `Model/*.bfres.mc` | 5 | mesh codec. Each has a `.bfres.zs` twin: use that |
 | Animation graphs | `AS/<name>.root.asb.zs` | 919 | [ASB](asb.md) |
-| Animation events | `AnimationEvent/` | 916 | not looked at |
+| Animation events | `AnimationEvent/Animation/<set>.anim.baev.zs` (459) and `AnimationEvent/AsNode/<name>.root.baev.zs` (457) | 916 | `.baev`, contents not read |
 | Cloth and hair | `Phive/Cloth/<name>.Nin_Ounce_NVN2.bphcl` | 171, not compressed | Havok, in Nintendo's Phive wrapper |
 | Which of those an actor uses | `Pack/Actor/<Actor>.pack.zs` | 8,373 | SARC of small BYML files |
 | The same facts again, for all actors | `RSDB/ActorInfo.Product.111.rstbl.byml.zs` | 1, with 8,363 rows | BYML |
@@ -85,21 +85,21 @@ bone (`Weapon_L`, `Weapon_R`, `Pod_A`, `Pod_B`). Tunics, boots and gauntlets are
 
 ### Models (BFRES 10.4)
 
-We checked these on the two models we have extracted, both level pieces with one bone: version bytes `00 04 0a 00`, the offsets below, and that textures are only named, not inside. Unpacking and recompressing
-one of them gave back the same data. The rest is from [OOTR_Blender's format page](https://github.com/Tzeentchnet/OOTR_Blender/blob/main/docs/asset-formats/bfres.md) (MIT) and
+**Checked** on two level pieces with one bone each: version bytes `00 04 0a 00`, the offsets below, and that textures are only named, not inside. Unpacking and recompressing one of them gave back the same data.
+**Checked** on one skinned model, young Link's: the same version bytes, the FMDL skeleton pointer and counts, and the FSKL row. He has 309 bones, 25 shapes and 25 materials. That is three files out of 6,409, so other models could still differ. The rest is from [OOTR_Blender's format page](https://github.com/Tzeentchnet/OOTR_Blender/blob/main/docs/asset-formats/bfres.md) (MIT) and
 [ocarina-forge's](https://github.com/glinesbdev/ocarina-forge/blob/main/docs/formats.md) (MIT).
 
 | Where | What |
 |---|---|
 | header `+0x28` | the model (FMDL). `+0x18` and `+0x1C`: relocation table offset and file size |
-| FMDL `+0x18`, `+0x38`, `+0x68` | skeleton, materials, then the counts of vertex buffers, shapes and materials (u16 each) |
+| FMDL `+0x18`, `+0x38`, `+0x68` | skeleton, materials, then the counts of vertex buffers (`+0x68`), shapes (`+0x6A`) and materials (`+0x6C`), u16 each |
 | FSKL `+0x10`, `+0x38` | bone array, bone count. A bone is `0x58` bytes, its parent at `+0x22` |
 | FMAT `+0x20`, `+0xA3` | texture names, texture count. A material is `0xB0` bytes |
 
-Useful to know (**claimed**):
+Useful to know (**claimed**, unless marked):
 
-- A vertex stores which bones move it by the skeleton's own slot number, up to 8 bones. Each shape also lists the bones it uses (forge, asset swapper).
-- Characters have three detail levels per shape. A new shape can point all three at the same triangles (asset swapper).
+- A vertex stores which bones move it by the skeleton's own slot number, up to 8 bones. Each shape also lists the bones it uses (forge, asset swapper). The first shape of young Link's model does use 8 (**checked**, that shape only).
+- Characters have three detail levels per shape. A new shape can point all three at the same triangles (asset swapper). Young Link's first shape has three (**checked**, that shape only).
 - **98 `Npc_` models share Link's 60 body bone names** (`Skl_Root`, `Spine_1`, `Arm_1_L` and so on), which is why so many characters can wear his animations. 15 enemies and others also have the 21 core bones: Skull Kid, Stalfos,
   Gibdo, ReDead, both Moblins, the Iron Knuckles, Wolfos, Koume and Kotake, Twinrova, Ganon and the cow (snaildev99).
 - The game finds bones and materials by name. Link's code needs a material called `Mt_Hairs`; without it the game crashes (snaildev99).
@@ -123,7 +123,8 @@ point the graph at another clip name.
 ### Cloth, hair, skirts, capes
 
 - One cloth file per character holds all of it: skirt, sleeves, hair, earrings and straps, each as a mesh called `SimulationMesh_<part>`. 166 of the 171 files have the same name as a model (**checked**).
-- The file is a Havok tagfile, SDK `20250200`, followed by a small parameter list (**claimed**, OoT Mod Studio and PhysicsTool; both say all 171 files were read).
+- The file starts with a `Phive` header of `0x30` bytes, then a Havok tagfile (`TAG0`), SDK `20250200` (**checked** in young Link's file only). A small parameter list follows it
+  (**claimed**, OoT Mod Studio and PhysicsTool; both say all 171 files were read).
 - **Cloth finds its bones by name** and moves the `Ph_...` bones. It assumes the model's rest pose, so moving a joint without fixing the cloth file bends the cloth (**claimed**, OoT Mod Studio).
 - **The actor's pack must list the same cloth meshes as the file.** With the wrong list, the hair stays a solid block (**claimed**, OoT Mod Studio).
 - A second system, helper bones, moves things like the hips and the ankle twist with the joints. It isn't simulation: `Phive/HelperBoneParam` in the pack says which joint drives which bone (**claimed**, snaildev99).
@@ -212,7 +213,7 @@ If you build one by hand, these are the traps the authors hit (**claimed**):
 - **Another clip in the same place:** change the clip name in the animation graph. The new name must be in the file's string list and in one of the actor's animation sets. This one is easy to script and doesn't change the file's
   size if the name is already in the graph. [What we proved](#what-we-proved-with-a-script) has the exact edit.
 - **New movement under the old name:** OoT Mod Studio's Animation tab, or BfresStudio's "Replace in". The game keeps asking for the same clip and gets the new one.
-- **By script:** the game also accepts plain curves (float keys, straight lines between them), so a writer doesn't need Nintendo's compressed kinds. KeroJester put 24 of Majora's Mask's Goron clips on Link this way.
+- **By script** (**claimed**, KeroJester): the game also accepts plain curves (float keys, straight lines between them), so a writer doesn't need Nintendo's compressed kinds. KeroJester put 24 of Majora's Mask's Goron clips on Link this way.
 - Keep the clip's length if something is timed to it. Hits, doors and chests rely on it.
 - For a set that you rewrite, the string block has to stay last, with its size and count right. An early version of OoT Mod Studio got that wrong, and every character was drawn wrong.
 
@@ -239,7 +240,15 @@ On scratch copies outside the repo, with files already extracted from a 1.1.1 du
 
 The clip edit: for a SkeletalAnimation element (type 3), the word at `param block + 4` is the clip name's offset in the string pool. Overwrite it with another name's offset.
 
-**Not checked by us:** any skinned model, any clip data and any cloth file. None of those was extracted here, so everything about their insides is from the linked projects.
+**Not checked by us.** The full 1.1.1 files are available for checking, but only a little of that has been done: the header, skeleton and first shape of young Link's model, and the header of his cloth file. Still open:
+
+- anything inside a clip (FSKA), including the clip counts and the 60 frames a second
+- the insides of cloth files, and whether each actor's pack lists the same cloth meshes as its file
+- how many characters share Link's bone names, and which models have a `Mt_Hairs` material
+- vertex data, and detail levels and bones per vertex beyond that one shape
+- this repo's tools on a broad sample. The results above are from a handful of files
+
+Until then, those statements rest on the linked projects.
 
 ## Known limits
 
@@ -259,7 +268,7 @@ The clip edit: for a SkeletalAnimation element (type 3), the word at `param bloc
 4. **Can `IsRetarget` give an enemy another enemy's moves?** The game does it between close relatives only.
 5. **Cloth from scratch.** PhysicsTool can convert Tears of the Kingdom cloth to this game's format, but says it hasn't been validated in the game.
 6. **Enemy ragdolls.** Settings exist for them ([ragdoll notes](ragdoll-and-animation.md)); which enemies use them isn't known.
-7. **What is in `AnimationEvent/`?** Probably the footsteps, hit windows and effects that belong to a clip (**guess**). An imported clip would need them.
+7. **What is in the `AnimationEvent/` files?** One folder follows the animation sets, the other the animation graphs, going by their names. Probably the footsteps, hit windows and effects that belong to a clip (**guess**). An imported clip would need them.
 8. **1.0.0 and 1.1.2 or later:** nothing on this page was checked there.
 
 ## Useful game tests
