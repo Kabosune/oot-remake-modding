@@ -117,11 +117,19 @@ shared   = ["practicerom.sloperinagz"]
 owner    = "practicerom.sloperinagz"
 name     = "sloperinaGZ"
 standard = false
-code     = ["0x3C46400..0x3C46410", "0x3C46440..0x3C46454"]     # an OOTGZ tag and the jump into its subsdk9
-hooks    = ["0x3B500DC"]
-shared   = ["craftycorvid.ultrawide"]
-source   = "its 0.0.3 patch"
-note     = "inside Ultrawide's range: don't expect those two to work together"
+code     = ["0x3C46400..0x3C46410",          # an OOTGZ tag
+            "0x3C46440..0x3C46454",          # the jump into its subsdk9
+            "0x3C46480..0x3C46530",          # position lock stubs
+            "0x3C46600..0x3C46618",          # no-void stub
+            "0x3C46640..0x3C46750"]          # trail stub
+memory   = ["0x4E9A4D0..0x4E9A4E8"]          # hook slot, lock bits, trail slot
+hooks    = ["0x3B500DC",                     # every frame
+            "0x180EA24", "0x180EA2C", "0x18D2C18", "0x18D2C20",    # position locks
+            "0x82C510",                      # no-void
+            "0x18DF5EC"]                     # trail
+shared   = ["craftycorvid.ultrawide", "kabosune.fpv-drone"]
+source   = "its 0.0.20 patch (19 December 2026); memory from src/game/builds.hpp"
+note     = "overlaps Ultrawide and FPV Drone 1.x: don't expect it to work together with either. Its source allows its code to grow up to 0x3C47000"
 
 [[claim]]
 owner    = "kabosune.mouse-probe"

@@ -8,7 +8,7 @@ same information in the form `tools/kaegae.py check` reads ([api/MANIFEST.md](..
 This page is game version 1.1.1 (build `E0F3CCFA…`). For 1.0.0 (`33FA6C2C…`) the registry is
 [`registry/33fa6c2c.toml`](../registry/33fa6c2c.toml): its code cave is `0x3BE6850..0x3BE7000`
 (KaeGae Core's hook stubs at `0x3BE6900..0x3BE6A00`, sloperinaGZ from `0x3BE6A00`) and its free
-`.bss` tail `0x4E2A068..0x4E30000` (Core's hook slots at `0x4E2FB00`). See
+`.bss` tail `0x4E2A068..0x4E30000` (Core's hook slots at `0x4E2FB00`, sloperinaGZ's at `0x4E2A070`). See
 [game-versions.md](game-versions.md).
 
 ## Code cave: `.text` padding `0x3C461D0..0x3C47000` (3632 bytes, executable, zero)
@@ -17,7 +17,7 @@ This page is game version 1.1.1 (build `E0F3CCFA…`). For 1.0.0 (`33FA6C2C…`)
 |---|---|
 | `0x3C46200..0x3C46310` | Lichii's built-in patches (Fritchii v5.6): Dynamic FPS's code at `0x3C46200..0x3C46278`, the experimental high refresh rate patch up to `0x3C46310` |
 | `0x3C46400..0x3C46610` | [craftycorvid/oot-mod](https://github.com/craftycorvid/oot-mod) (Ultrawide) |
-| `0x3C46400..0x3C46410`, `0x3C46440..0x3C46454` | [sloperinaGZ](https://github.com/PracticeROM/sloperina) 0.0.3: an `OOTGZ` tag and the jump into its `subsdk9` module. **Inside Ultrawide's range**: don't expect those two to work together |
+| `0x3C46400..0x3C46410`, `0x3C46440..0x3C46454`, `0x3C46480..0x3C46530`, `0x3C46600..0x3C46618`, `0x3C46640..0x3C46750` | [sloperinaGZ](https://github.com/PracticeROM/sloperina) 0.0.20: an `OOTGZ` tag, the jump into its `subsdk9` module, and stubs for its position locks, no-void and trail. **Overlaps Ultrawide and FPV Drone 1.x**: don't expect it to work together with either. Its source sets `0x3C46400..0x3C47000` as the space it may grow into, which takes in First Person 1.x's range too |
 | `0x3C46610..0x3C46B00` | FPV Drone (this repo): hooks + constant table (about 470 bytes used) |
 | `0x3C46B00..0x3C46FB0` | First Person (this repo) |
 | `0x3C46E00..` (extent not known) | Fritchii v5.8.3's built-in "Water ripples at any frame rate". **Inside First Person's range**: with First Person on, Fritchii leaves this fix out and says so in its log (`a user mod already patched main+0x3c46e00`) |
@@ -59,13 +59,16 @@ reference, relocation or data pointer reaches past it (checked by scanning all o
 | `0x84ebfd00..0x84ebfe00` | FPV Drone state |
 | `0x84ebfb00..0x84ebfc00` | KaeGae Core's hook slots: one function pointer per hook point |
 | `0x84ebfe00..0x84ec0000` | **Lichii's built-in patches** (Fritchii v5.6). Dynamic FPS keeps its last tick and smoothed frame time at `0x84ebfe00` / `+8`; the high refresh rate patch uses `0x84ebfe20` on. Writing here changes the game's speed |
+| `0x84eba4d0..0x84eba4e8` | sloperinaGZ 0.0.20: three 8-byte slots (its frame hook, lock bits, trail) |
 | everything else | free |
 
 ## Hook sites
 
-Two mods can't hook the same instruction. sloperinaGZ's ranges and hook were read from its 0.0.3
-IPS for this build; none of its bytes overlap First Person or FPV Drone. Running all three
-together in game hasn't been tried (its levitate option toggles on L3, like the drone).
+Two mods can't hook the same instruction. sloperinaGZ's ranges and hooks were read from its 0.0.20
+IPS for this build (21 December 2026), its `.bss` slots from `src/game/builds.hpp` in its source. Its
+no-void and trail stubs write into FPV Drone 1.x's range, so those two can't be on together. It
+writes nothing in First Person's. (0.0.3 wrote only the tag, the jump and the `0x3b500dc` hook, and
+overlapped neither.)
 
 | Site | Used by |
 |---|---|
@@ -79,4 +82,4 @@ together in game hasn't been tried (its levitate option toggles on L3, like the 
 | `main+0x805bd0` | Lichii built-in "Max Resolution" |
 | `main+0x4f1e8, 0x20c2b0, 0x23b9a8, 0x25d76c, 0x33b82c, 0x774368, 0x3485cc0, 0x3b5c758` | Ultrawide |
 | `main+0x6e0f04..`, `0x3af1920`, `0x3af1994`, `0x3b4ef90..` | TheCraZyDuDee's FPS mods |
-| `main+0x3b500dc` | sloperinaGZ 0.0.3 |
+| `main+0x3b500dc` (every frame), `0x180ea24`, `0x180ea2c`, `0x18d2c18`, `0x18d2c20` (position locks), `0x82c510` (no-void), `0x18df5ec` (trail) | sloperinaGZ 0.0.20 (0.0.3 had only the first) |
