@@ -46,6 +46,9 @@ All numbers are metres. `(0, 0, 0)` is the ground under Link where he arrives, `
 | `name` | The mod folder's name |
 | `tile` | Visible blocks are cut into pieces of at most this size (default 4), so the stone texture isn't stretched far |
 | `lighting` | `"field"` (default): Hyrule Field's sky, sun, effects and shadows. `"mixed"`: its sky and sun, with the Deku Tree's other light settings (harsher, no shadows) |
+| `night_spawns` | `"stalchild"`: Hyrule Field's Stalchildren, which come out between 20:00 and 6:00. Not tried in the game yet |
+| `enemy_floor` | `{from = [x, z], to = [x, z]}`: the level ground (y 0) enemies can find their way on. Stay 0.4 m off the walls; pillars inside it aren't cut out. Without it the map has the Deku Tree's routes, which don't fit. Not tried in the game yet |
+| `[[enemy]]` | `actor` (e.g. `"Enemy_Wolfos"`), `at` and `yaw` (degrees): one of the game's enemies. Not tried in the game yet |
 | `[[box]]` | `from` and `to`: two opposite corners, the lower numbers in `from` |
 | `[[stairs]]` | The same, plus `steps` and `up` (`"+x"`, `"-x"`, `"+z"`, `"-z"`: the way they climb) |
 | `mirror` | On either: `"x"`, `"z"` or `"xz"` adds the mirrored copies |
@@ -55,8 +58,16 @@ The way out is always in the same place: behind Link, about 3 to 9 m from where 
 Walking in there takes him back to Kokiri Forest. Leave level floor (y 0) there, up to z 9.5; the arena has a doorway
 and a passage.
 
-Every block is the game's 1 m stone block (`Land_SacredForest_Prop_A_06`), scaled. Enemies, chests and other textures aren't
+Every block is the game's 1 m stone block (`Land_SacredForest_Prop_A_06`), scaled. Chests and other textures aren't
 supported yet.
+
+### Notes on enemies (read from the game's files, 22 Dec 2026)
+
+- The game never places `Enemy_Stalchild` by hand; its spawner (`EnemyAutoPlacementParams`, [enemy-spawning.md](enemy-spawning.md))
+  makes them near Link. Its `StalchildParam` has `CreateStartTime` 20 and `CreateEndTime` 6, and outside those hours it sinks away.
+- `Enemy_Wolfos` and `Enemy_Tektite_Blue` are placed by hand in the game with next to no settings. A Tektite has no
+  path-finding settings, so it's the one to try if the walking routes turn out to be the problem.
+- [`tools/navmesh.py`](../tools/navmesh.py) makes the routes: SageRoom's file, from your own dump, cut down to one rectangle.
 
 ## What is checked without the game
 

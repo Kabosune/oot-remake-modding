@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "mods" / "custom-map-tests")]
 import build_tests as bt  # noqa: E402  (the parts of the map tests that are known to work in the game)
 import byml  # noqa: E402
+import navmesh  # noqa: E402
 import zsmod  # noqa: E402
 import zstool  # noqa: E402
 
@@ -41,6 +42,7 @@ EXIT = "FieldAndDungeonEntranceEventRequestActor"
 FIELD_BANC = "Banc/GameBancParam/HyruleField_Child.game__banc__GameBancParam.bgyml"
 FIELD_LIGHT = ("RenderingMode", "EnvSetName", "EnvEffectType", "CloudEnvType", "SceneShadowSetting")
 WAY_OUT = [(0.0, 3.5), (0.0, 9.0)]   # x, z: from inside the exit's trigger area to where the game walks Link as he leaves
+NAVMESH = f"Phive/NavMesh/{bt.DEKU}.Nin_Ounce_NVN2.bphnm.zs"
 SPAWNERS = {"stalchild": ["Work/Scene/Component/AutoPlacementMgrParam/Enemy_Stalchild.game__scene__AutoPlacementMgrParam.gyml"]}
 KEYS = {"enemy": {"actor", "at", "yaw"},
         "box": {"from", "to", "mirror", "visible", "solid"},
@@ -92,7 +94,7 @@ def _enemies(m):
 def load_map(path):
     """-> {"scene", "name", "tile", "boxes": [{"lo", "hi", "visible", "solid"}]}, all in metres from Link's arrival."""
     m = tomllib.loads(Path(path).read_text(encoding="utf-8"))
-    unknown = set(m) - {"scene", "name", "tile", "lighting", "night_spawns", "enemy", "box", "stairs"}
+    unknown = set(m) - {"scene", "name", "tile", "lighting", "night_spawns", "enemy", "enemy_floor", "box", "stairs"}
     if unknown:
         raise MapError(f"unknown setting: {', '.join(sorted(unknown))}")
     scene = m.get("scene", "")
@@ -130,7 +132,15 @@ def load_map(path):
         raise MapError("the map has no solid boxes")
     if m.get("night_spawns") not in (None, *SPAWNERS):
         raise MapError(f"night_spawns is one of: {', '.join(SPAWNERS)}")
-    return {"night_spawns": m.get("night_spawns"), "enemies": _enemies(m),
+    ground = m.get("enemy_floor")
+    if ground is not None:
+        try:
+            ground = [[float(v) for v in ground[k]] for k in ("from", "to")]
+            if [len(v) for v in ground] != [2, 2] or any(a >= b for a, b in zip(*ground)):
+                raise ValueError
+        except (KeyError, TypeError, ValueError):
+            raise MapError("enemy_floor needs from = [x, z] and to = [x, z], the lower numbers in from") from None
+    return {"night_spawns": m.get("night_spawns"), "enemies": _enemies(m), "enemy_floor": ground,
             "scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "field"), "boxes": boxes}
 
 
@@ -251,6 +261,13 @@ def check_map(m):
             errors.append(f"{e['actor']} at {e['at']}: no solid ground within 1 m under it")
         if any(lo[0] < x < hi[0] and lo[1] < y + 0.5 < hi[1] and lo[2] < z < hi[2] for lo, hi in solid):
             errors.append(f"{e['actor']} at {e['at']}: inside a solid box")
+    if m["enemy_floor"]:
+        (x0, z0), (x1, z1) = m["enemy_floor"]
+        spots = [(x, z) for x in np.linspace(x0, x1, 40) for z in np.linspace(z0, z1, 40)]
+        if not all(any(lo[0] <= x <= hi[0] and lo[2] <= z <= hi[2] and lo[1] < 0 and hi[1] >= -0.01 for lo, hi in solid) for x, z in spots):
+            errors.append("enemy_floor reaches past the ground at y 0")
+    elif m["night_spawns"] or m["enemies"]:
+        warnings.append("no enemy_floor: enemies would use the Deku Tree's walking routes, which don't fit this map")
     if len(blocks) > MAX_BLOCKS:
         errors.append(f"{len(blocks)} visible blocks, over {MAX_BLOCKS}: big maps fail to load after a save reload "
                       "(raise `tile`)")
@@ -349,6 +366,10 @@ def build(m, game, out):
     files.update({bt.DEKU_S: (st, 3), bt.DEKU_D: (dy, 3), bt.DEKU_BANC: (banc, 0), bt.DEKU_AABB: (box, 0),
                   bt.DEKU_COMPOUND: (game.raw(bt.EMPTY_COMPOUND), 1), bt.DEKU_VSTATS: (game.raw(bt.SMALL_VSTATS), 1)})
     note, like = bt.new_scene(game, files, scene)
+    if m["enemy_floor"]:
+        lo, hi = [np.add(v, (bt.SPAWN[0], bt.SPAWN[2])) for v in m["enemy_floor"]]
+        files[NAVMESH.replace(bt.DEKU, scene)] = (navmesh.flat(game.raw(navmesh.SAGE_ROOM), lo, hi, bt.SPAWN[1]),
+                                                  byml.frame_dict_id(game.r / navmesh.SAGE_ROOM))
     bt.write_mod(out, files, game, [f"{m['name']}: {len(solid)} collision boxes on {len(names)} hosts, {len(blocks)} blocks", note],
                  extra=extra, entries=entries, like=like)
 
