@@ -143,7 +143,7 @@ every function, and it only draws inside the game's frame.
 | UI shader | `Layout2Shader/MergeShader.Product.100.Nin_Ounce_NVN2.bfsha.zs` | BFSHA 9.1.1; 121 programs picked by 55 options; attributes `_p0`, `_u0` |
 | UI pictures | `UI/Layout2Archive/Common.Product.100.Nin_Ounce_NVN2.bntx.zs` | 878 textures, 65 MB packed, 244 MB unpacked, no dictionary |
 | Item icons | `UI/Tex/Icon/<name>.bntx.zs` | one ASTC 4x4 texture each, about 13 MB in all |
-| UI layouts | `UI/Layout2Archive/Common.Product.100.Nin_Ounce_NVN2.blarc.zs` | SARC of `.buil` files (`BFFH`), no public tools |
+| UI layouts | `UI/Layout2Archive/Common.Product.100.Nin_Ounce_NVN2.blarc.zs` | SARC of `.buil` files (`BFFH`); there's a [public tool](assets-audio-text-ui.md#menus-hud-and-icons) now |
 
 - Font scramble: the file is `u32 magic, u32 size, font`, every big-endian word XORed with one key.
   The key is word 1 XOR (file size - 8); for this game's fonts it is `0xA6018502`.

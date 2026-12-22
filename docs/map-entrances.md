@@ -119,7 +119,7 @@ usually needs the same change in `AoC1/Banc/BancBasedResource`.
 ### Area name
 - The `LocationArea` actor holds `Dynamic: {Location: <name>}`, a big `Scale` and optionally a `Presence` flag. Its AI, `LocationArea.root.ainb`, calls `OneShotRequestOpenLocationUI` (code at 0x9b41f0).
 - `Location` row id = `Work/Location/<Name>.game__location__Location.gyml`, sorted by `__RowId`. `DisplayType` hashes: 121762225 = Dungeon, 427232017 = LargeZone, unset = Zone.
-- Text: `Mals/<lang>.Product.110.sarc.zs` -> `LocationMsg/Location.msbt`, label = location name. Not checked: whether `tools/msbtmod.py` can add a label.
+- Text: `Mals/<lang>.Product.110.sarc.zs` -> `LocationMsg/Location.msbt`, label = location name. `tools/msbtmod.py` can't add a label yet, but [how to is known](assets-audio-text-ui.md#text).
 
 ### Not checked
 Adult doors, a clear spot for a new door in Kokiri, and whether `DestinationAnchor` or `StartPos` actors need extra data.
