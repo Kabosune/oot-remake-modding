@@ -93,10 +93,11 @@ The cause of the failed loads is known: [the full list of nearby objects](../cus
 
 The midday glare of S42 is gone in S46, whose settings are the defaults for `[blocks]` now: [what was seen](../map-builder.md#the-light). Still open: dusk and night are
 too dark in the shade. The cause is known, and `[night_light]` in the map file lights only the hours from dusk to dawn: [Dark nights](../map-builder.md#dark-nights).
-Its test builds S50 to S54 are made and **haven't been in the game**.
+**Its first builds, S50 and S52, didn't load** (0 of 3). The likely cause is found and fixed: S58 loads (1 of 1), and the shade in
+front of Link is readable at 1:14. The comparison of its pictures with S46's isn't done yet, so it isn't the default.
 
-Enemies on a flat spot of the same world **work** (S47, S48): [how, and what was seen](../map-builder.md#enemies-on-a-block-world). S55 is S48 with S50's night light. **Don't run S55:** S50 and S52 stay on a
-black screen, and it has the same change.
+Enemies on a flat spot of the same world **work** (S47, S48): [how, and what was seen](../map-builder.md#enemies-on-a-block-world). S60 is S48 with S58's night light, and
+hasn't been in the game. It replaces S55, which has the fault of S50.
 
 The test world is "High quality minecraft world" by SOLDMARS on Sketchfab (CC-BY-4.0). It isn't in the repo; ask KaboWabo for theirs.
 

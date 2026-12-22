@@ -307,8 +307,14 @@ per model. The game's own models use such a setting too, though not this exact c
 
 ### Dark nights
 
-`[night_light]` gives a map its own light from dusk to dawn. It works for any map, and is meant for block worlds. **Not in the game yet:** built as S50 to S53,
-checked in the files only.
+`[night_light]` gives a map its own light from dusk to dawn. It can be set for any map and is meant for block worlds. **Seen in the game so far** (22 December 2026):
+
+- S58, `ambient = 8`, loaded on its one fresh start. At 1:14 the shade in front of Link is readable. 60 FPS on arrival.
+- S54, `brightness = 0.7` without a `[night_light]`, helps little at night, and noon is paler.
+- The first builds, S50 (`ambient`) and S52 (`exposure`), didn't load: black screen after the door, 0 of 3 fresh starts. The likely cause is fixed (below). Builds made before the fix
+  (S50 to S53) have to be built again; `verify` now refuses them.
+
+**Not known yet:** how dusk, dawn and noon look with it (the comparison of the pictures isn't done), `exposure` and `shade_exposure`, more than one load, and `[night_light]` together with enemies (S60).
 
 ```toml
 [night_light]
@@ -343,9 +349,15 @@ ambient = 8
 - `brightness = 0.5` then halves what is left.
 
 **How it works:** the map gets its own `WorldParam`, time tables and dusk-to-dawn palettes ([`tools/nightlight.py`](../tools/nightlight.py)). The rows from 6:00 to 16:59 still
-point at the game's palettes, so the day can't change; around 17:00 and 6:00 the game blends between the two. Rain and clouds get the same change.
+point at the game's palettes. The 6:00 row takes 30 minutes to blend in from the changed sunrise, so the first minutes after 6:00 may differ too. Rain and clouds get the same change.
 
-**Other places stay as they are.** The game looks for palettes only in `Pack/EnvPalette.pack`, so the map's copies have to go in there, next to the game's 274 files. `verify` checks that
+**Why S50 and S52 didn't load:** the game reads a `WorldParam` into memory as large as its size table entry and builds its settings in what is left. The map's own file has longer
+names, 1,132 bytes instead of Hyrule Field's 960, but had Hyrule Field's entry, 6,720. That left 5,588 bytes; every `WorldParam` of the game has 5,664 or more. Both logs show
+the last setting in the file, `VolumeFogNoiseParams`, being written to address 0 while the scene loads its `WorldParam` (`0x3cddb0`, `0x344da08`, file offsets in `main`).
+The entry now grows with the file, and `verify` checks it. The map's new files in the pack are also aligned to 8 bytes now, as all of the game's are; nothing shows that mattered.
+The game fits this: S56 (only S50's larger pack, not aligned) and S57 (only a `WorldParam` of its own, with enough room) load, and so does S58, one fresh start each.
+
+**Other places stay as they are.** This is checked in the files, not in the game. The game looks for palettes only in `Pack/EnvPalette.pack`, so the map's copies have to go in there, next to the game's 274 files. `verify` checks that
 those are all there and byte for byte the same. The pack is a shared file, though: a mod that changes it too, such as Dark Deku Tree, can't be used at the same time.
 
 ### How it works

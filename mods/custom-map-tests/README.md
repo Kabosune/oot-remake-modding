@@ -983,12 +983,23 @@ So a bigger `LoadRadius` for the hosts brings the floor back and **does not make
 | S48 | S47 with `night_spawns = "stalchild"` (every block counts as soil) | 3 of 3 | Stalchildren rise at night, up to two at once, fight, can be beaten and are gone by 6:32. 44 to 58 FPS with them, on a hot, slowed-down graphics card. [More](../../docs/map-builder.md#enemies-on-a-block-world) |
 | S49A | S48 moved so that Link arrives on the flat spot | not run | S47 and S48 passed |
 | S49B | S48 moved so that he arrives on a larger field | not run | S48 passed |
-| S50 | S46 with `[night_light]` `ambient = 8` | not run yet | |
-| S51 | S46 with `ambient = 16` | not run yet | |
-| S52 | S46 with `exposure = 1.5` | not run yet | |
-| S53 | S46 with `shade_exposure = 2` | not run yet | |
-| S54 | S46 with `brightness = 0.7` | not run yet | Expected to be paler at midday |
-| S55 | S48 with S50's `[night_light]` `ambient = 8` | not run | **Don't run it:** S50, with the same change, stayed on a black screen on 2 of 2 fresh starts, and S52 on 1 of 1 |
+| S50 | S46 with `[night_light]` `ambient = 8` | **0 of 2** | Title and Kokiri Forest fine. After the door black with the loading symbol, 60 FPS, for 43 to 60 s; no crash. Cause: see below |
+| S51 | S46 with `ambient = 16` | not run | Has S50's fault |
+| S52 | S46 with `exposure = 1.5` | **0 of 1** | As S50 |
+| S53 | S46 with `shade_exposure = 2` | not run | Has S50's fault |
+| S54 | S46 with `brightness = 0.7` | 1 of 1 | Helps little at night, and noon is paler |
+| S55 | S48 with S50's `[night_light]` `ambient = 8` | not run | Has S50's fault. Replaced by S60 |
+| S56 | S46 with only S50's larger palette pack | 1 of 1 | Looks like S46 at night, as it should |
+| S57 | S46 with only a `WorldParam` of its own, a copy of Hyrule Field's | 1 of 1 | Looks like S46 at night, as it should |
+| S58 | S50 with a larger size table entry for its `WorldParam`, and the pack's new files aligned to 8 | 1 of 1 | At 1:14 the shade in front of Link is readable. 60 FPS on arrival. The comparison of the pictures with S46 isn't done yet |
+| S59 | S46 with 12 lamps above the map (`LocationalLightScenePlacement`), no new `WorldParam` or pack | not run yet | The fallback. Expected to show at night and not by day |
+| S60 | S48 with S58's `[night_light]` `ambient = 8` | not run yet | Enemies and lighter nights together |
+
+**Why S50 and S52 don't load** (from the logs and files; the loads of S56, S57 and S58 fit it): their `WorldParam` outgrew its size table entry, so one of its settings got no memory.
+[The details](../../docs/map-builder.md#dark-nights). `verify` passed them, and now refuses them.
+
+S59 rests on this: a lamp with `IsEnableExposure` (on by default, constructor at `0x319a670`) should go through the camera's exposure like the sun does. That is 6 at night and 14 at noon,
+so the same lamp should look 256 times weaker at noon. How far a lamp reaches isn't known.
 
 S46's settings are the map builder's defaults for `[blocks]` now. To build S42 again, set `lighting = "mixed"`, `brightness = 1` and `sharp = false`.
 More: `docs/map-builder.md`, "The light".

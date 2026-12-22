@@ -854,7 +854,7 @@ def verify(mod, game):
     missing = [rel for rel in needed if not (r / rel).is_file()]
     if missing:
         return bad + [f"{rel}: missing" for rel in missing]
-    bad += nightlight.problems(r, game, byml.loads(settings[0].read_bytes()).get("WorldMgrName", ""), rstb.get)
+    bad += nightlight.problems(r, game, byml.loads(settings[0].read_bytes()).get("WorldMgrName", ""), rstb.get, vanilla.get)
     if main != f"Work/Banc/Scene/{scene}/{scene}.bcett.json":
         bad.append(f"the scene settings' Banc.Main is {main}")
     actors = []
