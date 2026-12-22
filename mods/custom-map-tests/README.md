@@ -1008,7 +1008,11 @@ size table, `Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs`, both `B
 files, `Pack/Actor/Land_Deku_TreeRoot_B_01.pack.zs`, `Pack/Actor/Obj_TBox_A_02.pack.zs`, `Pack/Actor/Obj_TBox_A_01.pack.zs`
 and `RSDB/ActorInfo.Product.111.rstbl.byml.zs`. Needs `pip install zstandard trimesh scipy numpy`.
 
-The looks tests (S25–S28) also need `Pack/Actor/Land_SacredForest_Prop_A_06.pack.zs`,
+That's enough for the first tests only. Later ones read more files: a longer list, with the test each one starts at, is at
+the top of `build_tests.py`. Every test that makes a new scene (S1 on, so S25–S35 too) also needs `RSDB/GameBancInfo`, the
+`BancBasedResource` tables, the folder `Bake/Probe/Scene/InsideTheDekuTree/` and the Deku Tree's other per-scene files.
+
+The looks tests (S25–S35) also need `Pack/Actor/Land_SacredForest_Prop_A_06.pack.zs`,
 `Model/Land_SacredForest_Prop_A.Land_SacredForest_Prop_A_06.bfres.zs` and `Tex/Stone_SacredForest_Prop_A_06_Alb.bntx.zs`
 in `--romfs`, and the textures made first (ARM's `astcenc`, built from https://github.com/ARM-software/astc-encoder):
 

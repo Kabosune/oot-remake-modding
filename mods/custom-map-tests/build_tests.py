@@ -23,6 +23,19 @@
     RSDB/ActorInfo.Product.111.rstbl.byml.zs
     Pack/Actor/Land_SacredForest_Prop_A_06.pack.zs, Model/Land_SacredForest_Prop_A.Land_SacredForest_Prop_A_06.bfres.zs,
     Tex/Stone_SacredForest_Prop_A_06_Alb.bntx.zs (S25 on, with --looks: the textures from make_looks.py)
+  and for every test that makes a new scene (S1 on, so all --looks tests too):
+    RSDB/GameBancInfo.Product.111.rstbl.byml.zs
+    Banc/BancBasedResource/ and AoC1/Banc/BancBasedResource/, from each: StartPos, LocationArea, MapParam,
+        NoEscapeRangeArea and GmdReset (.byml.zs)
+    Bake/Probe/Scene/InsideTheDekuTree/ (the whole folder)
+    Bake/Light/InsideTheDekuTree.bklight.zs
+    Bake/Scene/InsideTheDekuTree_G_0_0.bkres.zs, _G_0_1, _G_1_0 and _G_1_1
+    Game/AdjacentRoomsInfo/InsideTheDekuTree.game__AdjacentRoomsInfo.bgyml
+    Game/BakeSceneLayerConfig/InsideTheDekuTree.game__bake__SceneLayerConfig.bgyml
+    PreComputedCulling/InsideTheDekuTree/Boxes.bbox.zs
+    Phive/NavMesh/InsideTheDekuTree.Nin_Ounce_NVN2.bphnm.zs
+    Phive/VolumeStats/InsideTheDekuTree/InsideTheDekuTree.phive__VolumeStatsSourceParam.bgyml
+    RSDB/DungeonParam.Product.111.rstbl.byml.zs (S7 only)
 
 Needs: pip install zstandard trimesh scipy numpy
 """
@@ -1734,7 +1747,7 @@ def new_scene(game, files, scene, keep_foliage=False, door_event="keep", dungeon
     bp["Banc"]["Main"] = f"Work/Banc/Scene/{scene}/{scene}.bcett.json"
     for rel in (DEKU_S, DEKU_D):                  # S5: each placement file names its scene by the same path (all 160
         files[rel.replace(DEKU, scene)][0]["FilePath"] = bp["Banc"]["Main"]   # of the game's match; S3 kept the old one)
-    probes = sorted(str(p.relative_to(game.r)) for p in (game.r / "Bake/Probe/Scene" / DEKU).iterdir())
+    probes = sorted(p.relative_to(game.r).as_posix() for p in (game.r / "Bake/Probe/Scene" / DEKU).iterdir())
     for rel in DEKU_SCENE_FILES + probes:
         raw = game.raw(rel) if rel.endswith(".zs") else (game.r / rel).read_bytes()
         did = byml.frame_dict_id(game.r / rel) if rel.endswith(".zs") else 0
