@@ -56,6 +56,7 @@ MODEL_REACH = 64.0      # metres from the models' middle where a vertex is still
 MESH_STEP = 0.5         # climb per 0.5 m cell that counts as walkable on a model: 45 degrees
 NAVMESH = f"Phive/NavMesh/{bt.DEKU}.Nin_Ounce_NVN2.bphnm.zs"
 SPAWNERS = {"stalchild": ["Work/Scene/Component/AutoPlacementMgrParam/Enemy_Stalchild.game__scene__AutoPlacementMgrParam.gyml"]}
+ENEMY_STEP = 0.2        # metres: the game's EnemyBase takes a higher step for a wall (ThresholdStepHeightOffsetAsWall)
 KEYS = {"enemy": {"actor", "at", "yaw"},
         "box": {"from", "to", "mirror", "visible", "solid"},
         "stairs": {"from", "to", "mirror", "visible", "solid", "steps", "up"},
@@ -159,8 +160,9 @@ def _enemies(m):
 
 
 def load_map(path):
-    """-> {"scene", "name", "tile", "boxes": [{"lo", "hi", "visible", "solid"}], "materials", "meshes"}, all in metres
-    from Link's arrival."""
+    """-> {"scene", "name", "tile", "boxes": [{"lo", "hi", "visible", "solid"}], "materials", "meshes",
+    "night_spawns", "enemies": [{"actor", "at", "yaw"}], "enemy_floor": [[x, z], [x, z]] or None}, all in metres from
+    Link's arrival."""
     m = tomllib.loads(Path(path).read_text(encoding="utf-8"))
     unknown = set(m) - {"scene", "name", "tile", "lighting", "night_spawns", "enemy", "enemy_floor", "box", "stairs", "mesh",
                         "material"}
@@ -358,6 +360,59 @@ def walkable(boxes, cell=0.5, tris=()):
     return len(seen) * cell ** 2, sum(len(f) for f in floors.values()) * cell ** 2, out
 
 
+def crossings(tris, x, z):
+    """Where a vertical line at (x, z) crosses the triangles: [(height, faces up)] from the bottom up."""
+    return sorted(surfaces(tris, np.array([x + 1e-5]), np.array([z + 1e-5])).get((0, 0), []))
+
+
+def enemy_spot(solid, tris, x, y, z):
+    """What is wrong with (x, y, z) as a place for an enemy, on boxes or on the models' own collision."""
+    bad = []
+    cross = crossings(tris, x, z)
+    over = [hi[1] for lo, hi in solid if lo[0] < x < hi[0] and lo[2] < z < hi[2] and hi[1] <= y + 0.01]
+    over += [h for h, up in cross if up and h <= y + 0.01]
+    near = [h for h in over if y - h <= 1]
+    above = next(((h, up) for h, up in cross if h > y + 0.01), None)
+    if above and above[1] and (not near or above[0] - y < HEADROOM):   # the next face overhead looks up: under the ground
+        bad.append(f"inside a solid model or under the ground, which is at y {above[0]:.2f} there")
+    elif not near:
+        bad.append("no solid ground within 1 m under it" + (f": the ground is at y {max(over):.2f} there" if over else ""))
+    if any(lo[0] < x < hi[0] and lo[1] < y + 0.5 < hi[1] and lo[2] < z < hi[2] for lo, hi in solid):
+        bad.append("inside a solid box")
+    return bad
+
+
+def enemy_ground(solid, tris, lo, hi):
+    """What is wrong with the rectangle lo to hi (x, z) as `enemy_floor`, which is one level face at y 0. On models the
+    ground has to be within ENEMY_STEP of it everywhere, with nothing solid standing on it."""
+    (x0, z0), (x1, z1) = lo, hi
+    xs, zs = (np.linspace(a + 1e-4, b - 1e-4, max(40, min(int((b - a) / 0.25) + 2, 400)) if len(tris) else 40)
+              for a, b in ((x0, x1), (z0, z1)))
+    level = np.zeros((len(xs), len(zs)), bool)               # is there a box with its top at y 0 or higher?
+    for a, b in solid:
+        if a[1] < 0 and b[1] >= -0.01:
+            level |= ((xs >= a[0]) & (xs <= b[0]))[:, None] & ((zs >= a[2]) & (zs <= b[2]))
+    if not len(tris):
+        return [] if level.all() else ["enemy_floor reaches past the ground at y 0"]
+    low, high = tris.min(1), tris.max(1)
+    near = tris[(high[:, 0] >= x0) & (low[:, 0] <= x1) & (high[:, 2] >= z0) & (low[:, 2] <= z1)]
+    crossed = surfaces(near, xs, zs)
+    flat = f"enemy_floor needs level ground at y 0, to within {ENEMY_STEP} m"
+    for i, j in np.argwhere(~level):
+        up = [h for h, faces_up in crossed.get((i, j), []) if faces_up]
+        if not any(abs(h) <= ENEMY_STEP for h in up):
+            here = f"the ground is at y {min(up, key=abs):.2f}" if up else "there is no ground"
+            return [f"{flat}: at x {xs[i]:.1f}, z {zs[j]:.1f} {here}. Slopes and steps need a walking mesh the builder can't make"]
+    points = near.reshape(-1, 3)
+    inside = (points[:, 0] > x0) & (points[:, 0] < x1) & (points[:, 2] > z0) & (points[:, 2] < z1)
+    tall = [(x, h, z) for x, h, z in points[inside] if ENEMY_STEP < h < HEADROOM]
+    tall += [(xs[i], h, zs[j]) for (i, j), s in crossed.items() for h, _ in s if ENEMY_STEP < h < HEADROOM]
+    if tall:
+        x, h, z = max(tall, key=lambda t: t[1])
+        return [f"{flat}: a model reaches up to y {h:.2f} at x {x:.1f}, z {z:.1f}"]
+    return []
+
+
 def check_map(m):
     """-> (errors, warnings, facts), all lists of text."""
     errors, warnings = [], []
@@ -373,17 +428,13 @@ def check_map(m):
            for lo, hi in solid) or any(0.01 < y < HEADROOM for y, _ in here):
         errors.append("Link would arrive inside a solid box")
     for e in m["enemies"]:
+        errors += [f"{e['actor']} at {e['at']}: {x}" for x in enemy_spot(solid, tris, *e["at"])]
         x, y, z = e["at"]
-        over = [hi[1] for lo, hi in solid if lo[0] < x < hi[0] and lo[2] < z < hi[2] and hi[1] <= y + 0.01]
-        if not over or y - max(over) > 1:
-            errors.append(f"{e['actor']} at {e['at']}: no solid ground within 1 m under it")
-        if any(lo[0] < x < hi[0] and lo[1] < y + 0.5 < hi[1] and lo[2] < z < hi[2] for lo, hi in solid):
-            errors.append(f"{e['actor']} at {e['at']}: inside a solid box")
+        ground = m["enemy_floor"]
+        if ground and not (ground[0][0] <= x <= ground[1][0] and ground[0][1] <= z <= ground[1][1] and abs(y) <= 1):
+            warnings.append(f"{e['actor']} at {e['at']} stands outside enemy_floor: it can't find its way there")
     if m["enemy_floor"]:
-        (x0, z0), (x1, z1) = m["enemy_floor"]
-        spots = [(x, z) for x in np.linspace(x0, x1, 40) for z in np.linspace(z0, z1, 40)]
-        if not all(any(lo[0] <= x <= hi[0] and lo[2] <= z <= hi[2] and lo[1] < 0 and hi[1] >= -0.01 for lo, hi in solid) for x, z in spots):
-            errors.append("enemy_floor reaches past the ground at y 0")
+        errors += enemy_ground(solid, tris, *m["enemy_floor"])
     elif m["night_spawns"] or m["enemies"]:
         warnings.append("no enemy_floor: enemies would use the Deku Tree's walking routes, which don't fit this map")
     if len(blocks) > MAX_BLOCKS:
