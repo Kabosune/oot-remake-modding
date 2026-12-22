@@ -1,7 +1,7 @@
 # A small floating island with a ruined shrine: every model and texture is our own (maps/island/make.py makes them; run
 # it first). Metres; (0, 0, 0) is the ground under Link where he arrives, -z is ahead of him, y is up.
 # Format: docs/map-builder.md
-scene = "KaeGae_Island"
+scene = "Zz_KaeGae_Island"
 name = "Island"
 
 [[mesh]]                        # what Link can touch: seen and solid

@@ -113,7 +113,7 @@ nothing reads the exit and chest empties yet.
 
 ## Sources
 
-- [Map builder guide](https://github.com/Kabosune/oot-remake-modding/blob/claude/project-thread-ylf9dj/docs/map-builder.md) and [custom map research](custom-maps.md)
+- [Map builder guide](map-builder.md) and [custom map research](custom-maps.md)
 - [Custom models and collision](custom-models.md)
 - [OoT Remake Map Tools guide](https://github.com/KeroJester/HookshotMods/blob/main/blender/README.md) and [release 0.17.2](https://github.com/KeroJester/HookshotMods/releases/tag/blender-tools-v0.17.2). It was still the newest release of the tools on 21 December
 - [ocarina-forge](https://github.com/glinesbdev/ocarina-forge): its [format notes](https://github.com/glinesbdev/ocarina-forge/blob/main/docs/formats.md), [Godot guide](https://github.com/glinesbdev/ocarina-forge/blob/main/docs/godot-project.md) and [roadmap](https://github.com/glinesbdev/ocarina-forge/blob/main/ROADMAP.md)

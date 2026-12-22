@@ -3,8 +3,8 @@
 Researched 21 December 2026, before the first game test.
 
 > **Since then (game test of 21 December):** both work in the game. On the island map the models and textures are visible, Link stands
-> on the mesh collision, walks up the ramp and is stopped by the arch's pillars. The tools are [`tools/phsh.py`](https://github.com/Kabosune/oot-remake-modding/blob/claude/project-thread-ylf9dj/tools/phsh.py) and
-> [`tools/kaemesh.py`](https://github.com/Kabosune/oot-remake-modding/blob/claude/project-thread-ylf9dj/tools/kaemesh.py) on branch `claude/project-thread-ylf9dj`. The two-shape experiment
+> on the mesh collision, walks up the ramp and is stopped by the arch's pillars. The tools are [`tools/phsh.py`](../tools/phsh.py) and
+> [`tools/kaemesh.py`](../tools/kaemesh.py). The two-shape experiment
 > below was not run; the island map took its place. Current state: [handoff](handoff/README.md).
 
 Fully custom collision looks reachable. The collision format can now be read and written outside the game, and an existing tool already puts new geometry into the game’s models. No custom collision mesh has been tried in the game yet, so that is the next experiment.

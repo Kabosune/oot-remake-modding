@@ -32,7 +32,7 @@ The most used geometry pieces in the Dynamic file: `Land_Deku_CaveProp_B_09` (16
 |---|---|---|
 | `.bfres` | `FRES`, version bytes `00 04 0a 00` (10.4); textures not embedded, material names point at `Tex/*_Alb`, `_Nrm`, `_Rgh` | Switch-Toolbox opens them ([romfs.md](romfs.md)); writing this version for this game not tried |
 | `.bntx` | version `01 01 04 00`, platform tag `Ounc` (not `NX  `) | [`tools/bntx.py`](../tools/bntx.py) reads them (info, mip 0 as a PNG): block-linear like the Switch 1 but with a different order inside each GOB (17 Nov); a writer not tried |
-| `.bphsh` | `Phive` header, Havok `SDKV20250200` (2025.2) tagfile, `hknpMeshShape` | [`tools/phsh.py`](https://github.com/Kabosune/oot-remake-modding/blob/claude/project-thread-ylf9dj/tools/phsh.py) on the island branch reads and writes them, and Link stands on a mesh it made. [PhiveSharp](https://github.com/BladesawStudios/PhiveSharp) (AGPL-3.0) reads and rewrites Tears of the Kingdom's; not tried on this game's. The [zeldamods wiki page](https://epd.zeldamods.org/wiki/Bphsh) covers Havok 2023.2 |
+| `.bphsh` | `Phive` header, Havok `SDKV20250200` (2025.2) tagfile, `hknpMeshShape` | [`tools/phsh.py`](../tools/phsh.py) reads and writes them, and Link stands on a mesh it made. [PhiveSharp](https://github.com/BladesawStudios/PhiveSharp) (AGPL-3.0) reads and rewrites Tears of the Kingdom's; not tried on this game's. The [zeldamods wiki page](https://epd.zeldamods.org/wiki/Bphsh) covers Havok 2023.2 |
 | `.bphnm` | `Phive` header | not looked at |
 | `.tscb` | `TSCB` version `0d 01` | TotK-like |
 
