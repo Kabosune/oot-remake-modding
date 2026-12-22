@@ -10,10 +10,14 @@ The map becomes a scene of its own behind Kokiri Forest's Deku Tree door, made t
 "Making a new scene"). `verify` looks for the mistakes that crashed or stalled the game in those tests. It can't show
 that a map loads: only the game can. Format and limits: docs/map-builder.md.
 
-Needs Python 3.11 and: pip install zstandard numpy
+Boxes use the game's stone block. `[[mesh]]` brings in your own models (OBJ) with your own textures and collision that
+follows the model (tools/kaemesh.py, tools/phsh.py).
+
+Needs Python 3.11 and: pip install zstandard numpy (with your own models also: pillow astc-encoder-py)
 """
 import argparse
 import re
+import struct
 import sys
 import tomllib
 from collections import deque
@@ -25,6 +29,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "mods" / "custom-map-tests")]
 import build_tests as bt  # noqa: E402  (the parts of the map tests that are known to work in the game)
 import byml  # noqa: E402
+import kaemesh  # noqa: E402
+import phsh  # noqa: E402
 import zsmod  # noqa: E402
 import zstool  # noqa: E402
 
@@ -41,8 +47,16 @@ EXIT = "FieldAndDungeonEntranceEventRequestActor"
 FIELD_BANC = "Banc/GameBancParam/HyruleField_Child.game__banc__GameBancParam.bgyml"
 FIELD_LIGHT = ("RenderingMode", "EnvSetName", "EnvEffectType", "CloudEnvType", "SceneShadowSetting")
 WAY_OUT = [(0.0, 3.5), (0.0, 9.0)]   # x, z: from inside the exit's trigger area to where the game walks Link as he leaves
+SURFACES = {"dirt": 1, "grass": 2, "sand": 3, "snow": 5, "stone": 7, "metal": 10, "wood": 14, "ice": 15}   # numbers in
+# the game's collision files, named after the pieces that use them (house floors 14, ladders 10, cliffs 7, ivy 2, ...)
+PHSH = "Phive/Shape/Dcc/{}__Physical.Nin_Ounce_NVN2.bphsh.zs"
+MODEL_VIEW = 400.0      # metres a model is drawn from (the stone block's own: 80)
+MODEL_REACH = 64.0      # metres from the models' middle where a vertex is still exact to 3 cm
+MESH_STEP = 0.5         # climb per 0.5 m cell that counts as walkable on a model: 45 degrees
 KEYS = {"box": {"from", "to", "mirror", "visible", "solid"},
-        "stairs": {"from", "to", "mirror", "visible", "solid", "steps", "up"}}
+        "stairs": {"from", "to", "mirror", "visible", "solid", "steps", "up"},
+        "mesh": {"file", "at", "visible", "solid"},
+        "material": {"name", "albedo", "normal", "roughness", "surface"}}
 
 
 class MapError(Exception):
@@ -76,10 +90,64 @@ def _stairs(lo, hi, steps, up):
         yield a, b
 
 
+def _materials(m, folder):
+    out = {}
+    for n, e in enumerate(m.get("material", []), 1):
+        name = e.get("name", "")
+        if set(e) - KEYS["material"] or not re.fullmatch(r"[A-Za-z0-9]{1,16}", name) or name in out:
+            raise MapError(f"material {n}: needs a name of its own (up to 16 letters or digits); settings: "
+                           + ", ".join(sorted(KEYS["material"])))
+        if e.get("surface", "stone") not in SURFACES:
+            raise MapError(f"material {name}: surface is one of {', '.join(SURFACES)}")
+        rough = e.get("roughness", 0.8)
+        for k in ("albedo", "normal", "roughness"):
+            if isinstance(e.get(k), str) and not (folder / e[k]).is_file():
+                raise MapError(f"material {name}: no file {folder / e[k]}")
+        if not isinstance(e.get("albedo"), str) or not (isinstance(rough, str) or 0 <= rough <= 1):
+            raise MapError(f"material {name}: needs albedo = <picture>, and roughness is a picture or 0 to 1")
+        out[name] = {"albedo": folder / e["albedo"], "normal": folder / e["normal"] if "normal" in e else None,
+                     "roughness": folder / rough if isinstance(rough, str) else float(rough),
+                     "surface": SURFACES[e.get("surface", "stone")]}
+    return out
+
+
+def _meshes(m, folder, materials):
+    out = []
+    for n, e in enumerate(m.get("mesh", []), 1):
+        if set(e) - KEYS["mesh"] or not isinstance(e.get("file"), str) or len(e.get("at", [0, 0, 0])) != 3:
+            raise MapError(f"mesh {n}: needs file = <model.obj>; settings: {', '.join(sorted(KEYS['mesh']))}")
+        if not (folder / e["file"]).is_file():
+            raise MapError(f"mesh {n}: no file {folder / e['file']}")
+        parts = kaemesh.read_obj(folder / e["file"])
+        if not parts or set(parts) - set(materials):
+            raise MapError(f"mesh {n}: {'no triangles' if not parts else 'no [[material]] for ' + ', '.join(sorted(set(parts) - set(materials)))}")
+        for a in parts.values():
+            a["p"] = a["p"] + np.array(e.get("at", [0, 0, 0]), float)
+        out.append({"parts": parts, "visible": e.get("visible", True), "solid": e.get("solid", True)})
+    return out
+
+
+def models(m):
+    """The visible meshes as one part per material: {material: {"p", "n", "u"}}."""
+    out = {}
+    for e in m["meshes"]:
+        for name, a in e["parts"].items() if e["visible"] else ():
+            out.setdefault(name, []).append(a)
+    return {name: {k: np.concatenate([a[k] for a in v]) for k in "pnu"} for name, v in sorted(out.items())}
+
+
+def solid_triangles(m):
+    """The solid meshes' triangles (n, 3, 3) and each one's surface number."""
+    got = [(a["p"], np.full(len(a["p"]), m["materials"][name]["surface"]))
+           for e in m["meshes"] if e["solid"] for name, a in e["parts"].items()]
+    return (np.concatenate([p for p, _ in got]), np.concatenate([s for _, s in got])) if got else (np.zeros((0, 3, 3)), np.zeros(0, int))
+
+
 def load_map(path):
-    """-> {"scene", "name", "tile", "boxes": [{"lo", "hi", "visible", "solid"}]}, all in metres from Link's arrival."""
+    """-> {"scene", "name", "tile", "boxes": [{"lo", "hi", "visible", "solid"}], "materials", "meshes"}, all in metres
+    from Link's arrival."""
     m = tomllib.loads(Path(path).read_text(encoding="utf-8"))
-    unknown = set(m) - {"scene", "name", "tile", "lighting", "box", "stairs"}
+    unknown = set(m) - {"scene", "name", "tile", "lighting", "box", "stairs", "mesh", "material"}
     if unknown:
         raise MapError(f"unknown setting: {', '.join(sorted(unknown))}")
     scene = m.get("scene", "")
@@ -113,9 +181,12 @@ def load_map(path):
             for a, b in parts:
                 for a2, b2 in _mirrored(a, b, mirror):
                     boxes.append({"lo": a2, "hi": b2, "visible": e.get("visible", True), "solid": e.get("solid", True)})
-    if not any(b["solid"] for b in boxes):
-        raise MapError("the map has no solid boxes")
-    return {"scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "field"), "boxes": boxes}
+    materials = _materials(m, Path(path).parent)
+    meshes = _meshes(m, Path(path).parent, materials)
+    if not any(b["solid"] for b in boxes + meshes):
+        raise MapError("the map has nothing solid")
+    return {"scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "field"), "boxes": boxes,
+            "materials": materials, "meshes": meshes}
 
 
 def tiles(m):
@@ -181,12 +252,48 @@ def host_parts(boxes):
     return host_parts(order[:half]) + host_parts(order[half:])
 
 
+def mesh_parts(tris):
+    """Split triangles into groups (index arrays) one collision host can carry."""
+    todo, out = [np.arange(len(tris))], []
+    while todo:
+        ix = todo.pop()
+        mid = tris[ix].mean(1)
+        span = np.ptp(mid, axis=0)[[0, 2]]
+        if span.max() <= HOST_SPAN or len(ix) == 1:
+            out.append(ix)
+            continue
+        order = ix[np.argsort(mid[:, 0 if span[0] >= span[1] else 2], kind="stable")]
+        todo += [order[len(ix) // 2:], order[:len(ix) // 2]]
+    return out
+
+
 # ---------------------------------------------------------------- checks on the layout
 
-def walkable(boxes, cell=0.5):
+def surfaces(tris, xs, zs):
+    """Where vertical lines at each (x, z) of the grid cross the triangles: {(i, j): [(height, faces up)]}."""
+    out = {}
+    for t in tris:
+        (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) = t
+        det = (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0)       # above 0: the triangle faces up
+        if abs(det) < 1e-9:
+            continue
+        i0, i1 = np.searchsorted(xs, (min(x0, x1, x2), max(x0, x1, x2)))
+        j0, j1 = np.searchsorted(zs, (min(z0, z1, z2), max(z0, z1, z2)))
+        for i in range(i0, i1):
+            for j in range(j0, j1):
+                a = ((zs[j] - z0) * (x2 - x0) - (xs[i] - x0) * (z2 - z0)) / det
+                b = ((z1 - z0) * (xs[i] - x0) - (x1 - x0) * (zs[j] - z0)) / det
+                if a >= -1e-9 and b >= -1e-9 and a + b <= 1 + 1e-9:
+                    out.setdefault((i, j), []).append((y0 + a * (y1 - y0) + b * (y2 - y0), det > 0))
+    return out
+
+
+def walkable(boxes, cell=0.5, tris=()):
     """(floor area Link can walk to from the spawn, all floor area with headroom, whether he reaches the way out), in m2.
-    Steps up to STEP; he may drop."""
-    lo, hi = np.min([b[0] for b in boxes], 0), np.max([b[1] for b in boxes], 0)
+    Steps up to STEP (on models: slopes up to 45 degrees); he may drop."""
+    lo = np.min([b[0] for b in boxes] + [np.min(t, 0) for t in tris], 0)
+    hi = np.max([b[1] for b in boxes] + [np.max(t, 0) for t in tris], 0)
+    rise = MESH_STEP if len(tris) else STEP
     nx, nz = int(np.ceil((hi[0] - lo[0]) / cell)), int(np.ceil((hi[2] - lo[2]) / cell))
     if nx * nz > 1_000_000:
         return None
@@ -199,6 +306,14 @@ def walkable(boxes, cell=0.5):
                 columns.setdefault((x, z), []).append((a[1], b[1]))
     floors = {c: sorted({t for _, t in s if not any(lo2 < t + HEADROOM and hi2 > t + 1e-6 for lo2, hi2 in s)})
               for c, s in columns.items()}
+    if len(tris):
+        crossed = surfaces(tris, lo[0] + (np.arange(nx) + 0.5) * cell + 1e-4, lo[2] + (np.arange(nz) + 0.5) * cell + 1e-4)
+        for c, s in crossed.items():
+            solid = columns.get(c, [])
+            free = lambda t: not any(t + 0.05 < y < t + HEADROOM for y, _ in s) and not any(   # noqa: E731
+                a < t + HEADROOM and b > t + 1e-6 for a, b in solid)
+            own = [t for t in floors.get(c, []) if free(t)]
+            floors[c] = sorted(set(own + [y for y, up in s if up and free(y)]))
     start = (int(-lo[0] // cell), int(-lo[2] // cell))
     below = [t for t in floors.get(start, []) if t <= 0.01]
     seen = {(start, max(below))} if below else set()
@@ -206,7 +321,7 @@ def walkable(boxes, cell=0.5):
     while todo:
         (x, z), y = todo.popleft()
         for c in ((x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)):
-            can = [t for t in floors.get(c, []) if t <= y + STEP + 1e-6]
+            can = [t for t in floors.get(c, []) if t <= y + rise + 1e-6]
             if can and (c, max(can)) not in seen:
                 seen.add((c, max(can)))
                 todo.append((c, max(can)))
@@ -221,12 +336,14 @@ def check_map(m):
     errors, warnings = [], []
     solid = [(b["lo"], b["hi"]) for b in m["boxes"] if b["solid"]]
     blocks = tiles(m) + fillers(m)
-    parts = host_parts(solid)
-    under = [hi for lo, hi in solid if lo[0] < 0 < hi[0] and lo[2] < 0 < hi[2]]
-    if not any(-1.0 <= hi[1] <= 0.01 for hi in under):
+    tris, _ = solid_triangles(m)
+    parts = host_parts(solid) if solid else []
+    under = [hi[1] for lo, hi in solid if lo[0] < 0 < hi[0] and lo[2] < 0 < hi[2]]
+    here = surfaces(tris, np.array([1e-4]), np.array([1e-4])).get((0, 0), [])
+    if not any(-1.0 <= y <= 0.01 for y in under + [y for y, up in here if up]):
         errors.append("nothing solid under Link where he arrives: a box must have its top at y -1 to 0 under (0, 0, 0)")
     if any(lo[0] < 0.4 and hi[0] > -0.4 and lo[2] < 0.4 and hi[2] > -0.4 and lo[1] < HEADROOM and hi[1] > 0.01
-           for lo, hi in solid):
+           for lo, hi in solid) or any(0.01 < y < HEADROOM for y, _ in here):
         errors.append("Link would arrive inside a solid box")
     if len(blocks) > MAX_BLOCKS:
         errors.append(f"{len(blocks)} visible blocks, over {MAX_BLOCKS}: big maps fail to load after a save reload "
@@ -236,7 +353,7 @@ def check_map(m):
         near = max(int((np.linalg.norm(mid - p, axis=1) < NEAR).sum()) for p in mid[::max(len(mid) // 200, 1)])
         if near > NEAR_BLOCKS:
             errors.append(f"{near} visible blocks within {NEAR:.0f} m of one spot, over {NEAR_BLOCKS}: some won't be drawn")
-    los, his = np.array([b["lo"] for b in m["boxes"]]), np.array([b["hi"] for b in m["boxes"]])
+    los, his = np.array([b["lo"] for b in m["boxes"]]).reshape(-1, 3), np.array([b["hi"] for b in m["boxes"]]).reshape(-1, 3)
     overlap = sum(int(((np.minimum(his[i], his[i + 1:]) - np.maximum(los[i], los[i + 1:])) > 1e-6).all(axis=1).sum())
                   for i in range(len(los) - 1))
     if overlap:
@@ -244,8 +361,20 @@ def check_map(m):
     for part in parts:
         if (np.max([b[1] for b in part], 0) - np.min([b[0] for b in part], 0))[[0, 2]].max() > 2 * HOST_SPAN:
             warnings.append(f"a box is over {2 * HOST_SPAN:.0f} m long: its far end may lose its collision")
-    walk = walkable(solid)
+    walk = walkable(solid, tris=tris)
     facts = [f"{len(solid)} collision boxes on {len(parts)} host(s), {len(blocks)} visible blocks"]
+    shown = models(m)
+    if shown:
+        points = np.concatenate([a["p"].reshape(-1, 3) for a in shown.values()])
+        if np.ptp(points, axis=0).max() > 2 * MODEL_REACH:
+            warnings.append(f"the models span over {2 * MODEL_REACH:.0f} m: far vertices are rounded to 6 cm or more")
+        for name, a in shown.items():
+            n = len(kaemesh.vertices(a)[0])
+            if n > kaemesh.MAX_VERTICES:
+                errors.append(f"material {name} has {n} vertices, over {kaemesh.MAX_VERTICES}: split it into two materials")
+    if m["meshes"]:
+        facts.append(f"models: {sum(len(a['p']) for a in shown.values())} triangles in {len(shown)} materials; "
+                     f"{len(tris)} collision triangles on {len(mesh_parts(tris)) if len(tris) else 0} host(s)")
     if walk:
         facts.append(f"Link can walk to {walk[0]:.0f} of {walk[1]:.0f} m2 of floor (the rest, such as wall tops, "
                      "needs climbing or jumping)")
@@ -276,8 +405,84 @@ def exit_trigger(static):
                    for k in ("AiGroups", "FarDeleteGroups", "SimultaneousGroups")}
 
 
+def mesh_host(game, name, tris, surface):
+    """A collision host (a flag copy, as for boxes) whose shape is a mesh: `tris` in metres from the host.
+    -> (files, size table entries)."""
+    pack, entries = bt.flag_copy(game, name, [])
+    sarc = zstool.Sarc(pack)
+    files = {n: sarc.read(n) for n in sarc.names()}
+    at = bt.FLAG_SHAPE.replace(bt.FLAG, name)
+    shape = byml.loads(files[at])
+    for k in bt.PRIMITIVES:
+        shape.pop(k, None)
+    lo, hi = tris.min((0, 1)), tris.max((0, 1))
+    shape["AutoCalc"] = {"Axis": bt.f3(0, 0, 0), "Center": bt.f3(0, 0, 0), "Max": bt.f3(*hi), "Min": bt.f3(*lo),
+                         "Tensor": bt.f3(0, 0, 0), "Volume": 0.0}               # as in the game's own mesh shapes
+    shape["PhshMesh"] = [{"PhshMeshPath": f"Work/Phive/Shape/Dcc/{name}__Physical.phsh"}]
+    files[at] = byml.dumps(shape)
+    entries[at] = bt.shape_entry(files[at]) + 4096
+    like = phsh.split(game.raw(PHSH.format(kaemesh.FMDB)))                       # for its type table and header
+    kinds, which = np.unique(surface, return_inverse=True)
+    entry = b"".join(struct.pack("<4I", k, 0, 0x200 if k == SURFACES["stone"] else 0, 0) for k in kinds)
+    verts, index = np.unique(np.round(tris.reshape(-1, 3) * 512).astype(np.int64), axis=0, return_inverse=True)
+    raw = phsh.generate(verts / 512.0, index.reshape(-1, 3), like["types"], like["head"], entry, b"\xff" * len(entry), which)
+    wrong = phsh.problems(phsh.split(raw))
+    if wrong:
+        raise MapError(f"{name}: bad collision mesh: {wrong[0]}")
+    did = byml.frame_dict_id(game.r / PHSH.format(kaemesh.FMDB))
+    return {f"Pack/Actor/{name}.pack.zs": (zsmod.sarc_pack(files, like=game.raw(bt.FLAG_PACK)), 4),
+            PHSH.format(name): (raw, did)}, entries
+
+
+def model_actor(game, m, material, part):
+    """A copy of the stone block's actor that shows `part` with the map's own textures. -> (name, files, size table
+    entries, {new file: the game file it was made from}, the change to its ActorInfo row)."""
+    from PIL import Image
+    name = f"{m['scene']}_M_{material}"
+    project = kaemesh.fixed_name(name, len(kaemesh.PROJECT))
+    textures = {k: kaemesh.fixed_name(name, len(v), f"_{k}") for k, v in kaemesh.TEXTURES.items()}
+    sarc = zstool.Sarc(game.raw(bt.CUBE_PACK))
+    src = {str(n): sarc.read(n) for n in sarc.names()}
+    ren = {n: n.replace(bt.CUBE, name) for n in src}
+    out = {ren[n]: b for n, b in src.items()}
+    find = lambda part: next(n for n in src if n.startswith(part))     # noqa: E731
+    work = lambda n: "Work/" + ren[n].removesuffix(".bgyml") + ".gyml"  # noqa: E731
+
+    def edit(part, change):
+        value = byml.loads(src[find(part)])
+        change(value)
+        out[ren[find(part)]] = byml.dumps(value)
+
+    edit("Actor/", lambda v: v["Components"].update(ModelInfoRef="?" + ren[find("Component/ModelInfo/")],
+                                                    PhysicsRef="?" + ren[find("Component/Physics/")]))
+    edit("Component/ModelInfo/", lambda v: v.update(ModelProjectName=project))
+    edit("Component/Physics/", lambda v: v.update(ControllerSetPath=work(find("Phive/ControllerSetParam/"))))
+    edit("Phive/ControllerSetParam/", lambda v: v["ShapeNamePathAry"][0].update(FilePath=work(find("Phive/ShapeParam/"))))
+    entries = {ren[n]: bt.rstb_entry(game, n) + max(len(out[ren[n]]) - len(b), 0) + 1024 for n, b in src.items()}
+    look = m["materials"][material]
+    pictures = {"Alb": Image.open(look["albedo"]), "Nrm": look["normal"] and Image.open(look["normal"]),
+                "Rgh": look["roughness"] if isinstance(look["roughness"], float) else Image.open(look["roughness"])}
+    pack, model = f"Pack/Actor/{name}.pack.zs", f"Model/{project}.{kaemesh.FMDB}.bfres.zs"
+    did = lambda rel: byml.frame_dict_id(game.r / rel)                  # noqa: E731
+    files = {pack: (zsmod.sarc_pack(out, like=game.raw(bt.CUBE_PACK)), did(bt.CUBE_PACK)),
+             model: (kaemesh.bfres(game.raw(bt.CUBE_MODEL), part, project, textures), did(bt.CUBE_MODEL))}
+    like = {pack: bt.CUBE_PACK, model: bt.CUBE_MODEL}
+    for k, tex in textures.items():
+        old, new = f"Tex/{kaemesh.TEXTURES[k]}.bntx.zs", f"Tex/{tex}.bntx.zs"
+        files[new], like[new] = (kaemesh.bntx(game.raw(old), k, tex, pictures[k]), did(old)), old
+    lo, hi = part["p"].min((0, 1)), part["p"].max((0, 1))
+
+    def row(r):
+        r["ModelProjectName"] = project
+        r["DisplayRadius"], r["LoadRadius"] = type(r["DisplayRadius"])(MODEL_VIEW), type(r["LoadRadius"])(MODEL_VIEW + 100)
+        r["ModelAabbMin"], r["ModelAabbMax"] = bt.f3(*lo), bt.f3(*hi)
+
+    return name, files, entries, like, row
+
+
 def build(m, game, out):
-    """The map as a mod in `out` (romfs/...): S22's scene, with this map's boxes instead of the Minecraft ones."""
+    """The map as a mod in `out` (romfs/...): S22's scene, with this map's boxes and models instead of the Minecraft
+    blocks."""
     scene = m["scene"]
     bt.rng.seed(scene)                                     # same map name, same placement hashes
     st, dy = bt.emptied_deku(game)
@@ -286,9 +491,9 @@ def build(m, game, out):
     areas, groups = exit_trigger(game.byml(bt.DEKU_S))
     st["Actors"] += areas
     st.update(groups)
-    files, entries, extra, names = {}, {}, {}, []
+    files, entries, extra, names, look_like, made = {}, {}, {}, [], {}, []
     solid = [(b["lo"], b["hi"]) for b in m["boxes"] if b["solid"]]
-    for i, part in enumerate(host_parts(solid)):
+    for i, part in enumerate(host_parts(solid) if solid else []):
         name = f"{scene}_Host_{i:02d}"
         lo, hi = np.min([b[0] for b in part], 0), np.max([b[1] for b in part], 0)
         at = np.array([(lo[0] + hi[0]) / 2, lo[1] - 6.0, (lo[2] + hi[2]) / 2])   # its flag pole hidden below (B60)
@@ -298,9 +503,34 @@ def build(m, game, out):
         extra[f"Pack/Actor/{name}.pack.zs"] = 512 * 1024
         entries.update(e)
         names.append(name)
+    tris, surface = solid_triangles(m)
+    for i, ix in enumerate(mesh_parts(tris) if len(tris) else []):
+        name = f"{scene}_Mesh_{i:02d}"
+        lo, hi = tris[ix].min((0, 1)), tris[ix].max((0, 1))
+        at = np.round([(lo[0] + hi[0]) / 2, lo[1] - 6.0, (lo[2] + hi[2]) / 2])
+        st["Actors"].append(bt.placed(name, np.add(bt.SPAWN, at)))
+        f, e = mesh_host(game, name, tris[ix] - at, surface[ix])
+        files.update(f)
+        entries.update(e)
+        extra[f"Pack/Actor/{name}.pack.zs"] = 512 * 1024
+        names.append(name)
     files.update(bt.host_rows(game, names, bt.FLAG_HEAP + 2 * 1024 * 1024))
     blocks = tiles(m) + fillers(m)
     dy["Actors"] += [bt.cube_actor(lo, hi, bt.SPAWN) for lo, hi in blocks]
+    shown = models(m)
+    if shown:
+        points = np.concatenate([a["p"].reshape(-1, 3) for a in shown.values()])
+        at = np.round((points.min(0) + points.max(0)) / 2)         # one origin for all: shared edges stay shared
+        for material, part in shown.items():
+            name, f, e, like, row = model_actor(game, m, material, {**part, "p": part["p"] - at})
+            files.update(f)
+            entries.update(e)
+            look_like.update(like)
+            extra[next(rel for rel in f if rel.startswith("Model/"))] = 128 * 1024   # the game's need up to 40 KB on top
+            for table, change in ((bt.ACTORINFO, row), (bt.GAMEACTORINFO, None)):
+                files[table] = (bt.rows_with(files[table][0], bt.CUBE, [name], change), None)
+            dy["Actors"].append(bt.placed(name, np.add(bt.SPAWN, at), extra={"Bakeable": True, "Rotate": [0.0, 0.0, 0.0]}))
+            made.append(name)
     banc = game.byml(bt.DEKU_BANC)
     for k, v in bt.S6_BANC.items():
         if v is None:
@@ -314,15 +544,17 @@ def build(m, game, out):
                 banc[k] = field[k]
         entries[bt.DEKU_BANC.replace(bt.DEKU, scene)] = bt.rstb_entry(game, bt.DEKU_BANC) + 4096   # the added lines
     box = game.byml(bt.DEKU_AABB)
-    lo = np.add(bt.SPAWN, np.min([b["lo"] for b in m["boxes"]], 0)) - 20
-    hi = np.add(bt.SPAWN, np.max([b["hi"] for b in m["boxes"]], 0)) + 20
+    corners = [c for b in m["boxes"] for c in (b["lo"], b["hi"])] + [
+        c for e in m["meshes"] for a in e["parts"].values() for c in (a["p"].min((0, 1)), a["p"].max((0, 1)))]
+    lo, hi = np.add(bt.SPAWN, np.min(corners, 0)) - 20, np.add(bt.SPAWN, np.max(corners, 0)) + 20
     for i, k in enumerate("XYZ"):
         box["Min"][k], box["Max"][k] = float(lo[i]), float(hi[i])
     files.update({bt.DEKU_S: (st, 3), bt.DEKU_D: (dy, 3), bt.DEKU_BANC: (banc, 0), bt.DEKU_AABB: (box, 0),
                   bt.DEKU_COMPOUND: (game.raw(bt.EMPTY_COMPOUND), 1), bt.DEKU_VSTATS: (game.raw(bt.SMALL_VSTATS), 1)})
     note, like = bt.new_scene(game, files, scene)
-    bt.write_mod(out, files, game, [f"{m['name']}: {len(solid)} collision boxes on {len(names)} hosts, {len(blocks)} blocks", note],
-                 extra=extra, entries=entries, like=like)
+    bt.write_mod(out, files, game, [f"{m['name']}: {len(solid)} collision boxes and {len(tris)} triangles on {len(names)} hosts, "
+                                    f"{len(blocks)} blocks, {len(made)} models", note],
+                 extra=extra, entries=entries, like=like | look_like)
 
 
 # ---------------------------------------------------------------- reading a built mod back
@@ -394,14 +626,29 @@ def verify(mod, game):
             if name not in vanilla_ids:
                 bad.append(f"{name}: a new actor without a pack")
             continue
+        sarc = zstool.Sarc(zsmod.unzs(pack.read_bytes(), game.dicts)[0])
+        if f"Component/ModelInfo/{name}.engine__component__ModelInfo.bgyml" in {str(n) for n in sarc.names()}:
+            bad += _verify_model(name, sarc, r, game)
+            continue
         hosts += 1
-        bad += _verify_host(name, zstool.Sarc(zsmod.unzs(pack.read_bytes(), game.dicts)[0]), rstb)
+        bad += _verify_host(name, sarc, rstb, r, game)
     if not hosts:
         bad.append("no collision hosts placed: Link would fall through the map")
     return bad
 
 
-def _verify_host(name, sarc, rstb):
+def _verify_model(name, sarc, r, game):
+    """The model actor's .bfres and the textures it names are in the mod."""
+    info = byml.loads(sarc.read(f"Component/ModelInfo/{name}.engine__component__ModelInfo.bgyml"))
+    path = r / f"Model/{info['ModelProjectName']}.{info['FmdbName']}.bfres.zs"
+    if not path.is_file():
+        return [f"{name}: no model {path.name}"]
+    raw = zsmod.unzs(path.read_bytes(), game.dicts)[0]
+    return [f"{name}: no texture {tex}" for tex in re.findall(rb"[A-Za-z0-9_]{28}_(?:Alb|Nrm|Rgh)(?=\0)", raw)
+            if not (r / f"Tex/{tex.decode()}.bntx.zs").is_file()]
+
+
+def _verify_host(name, sarc, rstb, r, game):
     """The host's chain ActorParam -> PhysicsParam -> ControllerSetParam -> ShapeParam, and room for the shape."""
     inside = lambda ref: ref.removeprefix("?").removeprefix("Work/").replace(".gyml", ".bgyml")   # noqa: E731
     try:
@@ -415,6 +662,15 @@ def _verify_host(name, sarc, rstb):
     bad = []
     parsed = byml.loads(raw)
     n = sum(len(parsed.get(k) or []) for k in bt.PRIMITIVES)
+    for part in parsed.get("PhshMesh") or []:
+        rel = PHSH.format(part["PhshMeshPath"].split("/")[-1].removesuffix("__Physical.phsh"))
+        if not (r / rel).is_file():
+            bad.append(f"{name}: no collision mesh {rel}")
+            continue
+        mesh = zsmod.unzs((r / rel).read_bytes(), game.dicts)[0]
+        bad += [f"{name}: collision mesh: {x}" for x in phsh.problems(phsh.split(mesh))]
+        if rstb.get(rel) < len(mesh) + 384:
+            bad.append(f"{rel}: size table entry {rstb.get(rel)}, needs {len(mesh) + 384} (the game's own have 368 or 384 on top)")
     if n > 1022:
         bad.append(f"{name}: {n} collision parts, over 1,022: the game drops the actor (B29)")
     if rstb.get(shape) < bt.shape_entry(raw):
@@ -438,6 +694,14 @@ def preview(m, path, width=1400):
                 faces.append(([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], base, 0.72))
             if x1 > box["hi"][0] - 1e-6:
                 faces.append(([(x1, y0, z0), (x1, y0, z1), (x1, y1, z1), (x1, y1, z0)], base, 0.55))
+    if m["meshes"]:
+        from PIL import Image as I
+        light = np.array([0.35, 0.85, 0.4]) / np.linalg.norm([0.35, 0.85, 0.4])
+        for name, a in models(m).items():
+            colour = tuple(np.asarray(I.open(m["materials"][name]["albedo"]).convert("RGB").resize((1, 1), I.BOX))[0, 0].clip(0, 190) * 1.3)
+            g = np.cross(a["p"][:, 1] - a["p"][:, 0], a["p"][:, 2] - a["p"][:, 0])
+            g /= np.linalg.norm(g, axis=1, keepdims=True)
+            faces += [(t, colour, 0.45 + 0.55 * max(s, 0)) for t, s in zip(a["p"], g @ light)]
     a, b = np.radians(28), np.radians(48)
     turn = np.array([[np.cos(a), 0, -np.sin(a)], [0, 1, 0], [np.sin(a), 0, np.cos(a)]])
     tilt = np.array([[1, 0, 0], [0, np.cos(b), -np.sin(b)], [0, np.sin(b), np.cos(b)]])
@@ -449,16 +713,18 @@ def preview(m, path, width=1400):
     nearest = np.full((size[1], size[0]), -np.inf)
     for f, c, s in drawn:
         px = np.column_stack([40 + (f[:, 0] - pts[:, 0].min()) * scale, 40 + (pts[:, 1].max() - f[:, 1]) * scale, f[:, 2]])
-        o, u, v = px[0], px[1] - px[0], px[3] - px[0]
+        o, u, v = px[0], px[1] - px[0], px[-1] - px[0]
         det = u[0] * v[1] - u[1] * v[0]
+        if abs(det) < 1e-6:
+            continue
         x0, y0 = np.floor(px[:, :2].min(0)).astype(int)
         x1, y1 = np.ceil(px[:, :2].max(0)).astype(int) + 1
         ys, xs = np.mgrid[y0:y1, x0:x1]
         i = ((xs - o[0]) * v[1] - (ys - o[1]) * v[0]) / det        # where in the face each pixel is, 0 to 1 both ways
         j = ((ys - o[1]) * u[0] - (xs - o[0]) * u[1]) / det
         depth = o[2] + i * u[2] + j * v[2]
-        show = (i >= 0) & (i <= 1) & (j >= 0) & (j <= 1) & (depth > nearest[y0:y1, x0:x1])
-        edge = np.minimum(np.minimum(i, 1 - i) * np.hypot(*u[:2]), np.minimum(j, 1 - j) * np.hypot(*v[:2])) < 1
+        show = (i >= 0) & (i <= 1) & (j >= 0) & (j <= 1) & ((len(px) > 3) | (i + j <= 1)) & (depth > nearest[y0:y1, x0:x1])
+        edge = (len(px) > 3) & (np.minimum(np.minimum(i, 1 - i) * np.hypot(*u[:2]), np.minimum(j, 1 - j) * np.hypot(*v[:2])) < 1)
         nearest[y0:y1, x0:x1][show] = depth[show]
         img[y0:y1, x0:x1][show] = (np.array(c) * s * np.where(edge, 0.82, 1.0)[..., None]).astype(np.uint8)[show]
     Image.fromarray(img).save(path)

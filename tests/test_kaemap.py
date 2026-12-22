@@ -74,6 +74,25 @@ assert near(slab, [((-4.9, -0.9, -4.9), (4.9, -0.1, 4.9))]), slab
 assert near(post, [((-4.9, -0.9, -4.9), (5.3, -0.1, 4.9)), ((5.1, -0.9, -4.9), (5.9, 2.9, 4.9))]), post
 # and cut between the tiles' joints: tiles meet at x 0, fillers at -2.5 and 2.5
 assert sorted({round(lo[0], 6) for lo, _ in kaemap.fillers(layout("tile = 5\n" + FLOOR))}) == [-4.9, -2.5, 2.5]
+# own models: a sloped sheet from an OBJ is ground Link can stand on and walk up; a steep one isn't
+def sheet(rise):
+    (tmp / "s.obj").write_text(f"v -5 0 5\nv 5 0 5\nv 5 0 -5\nv -5 0 -5\nv 5 {rise} -15\nv -5 {rise} -15\nusemtl m\nf 1 2 3 4\nf 4 3 5 6\n")
+    (tmp / "m.png").write_bytes(b"")
+    m = layout('[[mesh]]\nfile = "s.obj"\n[[material]]\nname = "m"\nalbedo = "m.png"\nsurface = "grass"\n')
+    assert kaemap.check_map(m)[0] == []
+    return m, kaemap.walkable([], tris=kaemap.solid_triangles(m)[0])
+
+
+assert sheet(5)[1][0] == 200.0 and sheet(20)[1][0] == 105.0   # its first half-metre row only
+part = kaemap.models(sheet(5)[0])["m"]
+verts, index = kaemap.kaemesh.vertices(part)
+assert len(verts) == 8 and np.allclose(verts["p"][index][:, :, :3], part["p"], atol=0.01)   # a hard edge: 4 + 4 corners
+try:
+    layout('[[mesh]]\nfile = "s.obj"\n')
+except kaemap.MapError as e:
+    assert "no [[material]] for m" in str(e)
+else:
+    raise AssertionError("a mesh without its material was accepted")
 # collision is split into hosts the game accepts
 many = [((x, 0, z), (x + 1, 1, z + 1)) for x in range(60) for z in range(60)]
 parts = kaemap.host_parts(many)
