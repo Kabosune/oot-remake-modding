@@ -4,11 +4,13 @@ every mod in this repo that runs on it, built as they ship (tools/kaemod.py).
     python3 tests/test_kaegae_console.py                  # build them all and check
     python3 tests/test_kaegae_console.py some.zip ...     # check the modules in built zips instead
     python3 tests/test_kaegae_console.py main.bin ...     # also start Core on your real main (any version
-                                                          # with a symbol pack), its code unreadable
+                                                          # with a symbol pack), its code unreadable and readable
 
   registers   after each system call (svc), follows the code and reports every register the call may
               have changed that is read before it is set again (api/include/kae_svc.h)
   MOD0        all thirteen words of the module header are there and point at the right things
+  hook stubs  the tag before them was raised when they changed, and Core and its .ips agree on the marker
+  a main      Core's start with the right .ips, an old one, another mod's and none; another build ID
 
 The scan follows branches and jumps, but not calls or returns: past those the compiler already
 expects x0-x17 and the caller-saved v registers to be gone. A changed x1-x7 handed to a call would
@@ -24,6 +26,7 @@ import zipfile
 from pathlib import Path
 
 from capstone import CS_ARCH_ARM64, CS_MODE_ARM, Cs
+from unicorn import UcError
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
@@ -123,18 +126,31 @@ def in_zip(path):
         return {f"{Path(path).name} {n.rsplit('/', 1)[-1]}": z.read(n) for n in z.namelist() if "/subsdk" in n}
 
 
-def start_on(image, core):
-    """Core's start in strict console mode on a real main: only its import slots are relocated, and
-    the part of its data its own start code locks (up to the page of the first slot) is read-only."""
+def start_on(image, core, ips, sdk, readable=False, build_id=None):
+    """Core's start on a real main, patched with `ips`, in strict console mode (with `readable`, main's
+    code can be read all the same). Only main's import slots are relocated, and the part of its data its
+    own start code locks (up to the page of the first slot) is read-only. Returns (pack, log, number of
+    import slots changed, the hook slots)."""
     import test_kaegae_modules as modules
     emu = modules.emu
     build = kaemod.main_build(image)
     assert build, f"{image}: not a main image of any build with a symbol pack"
     pack = kaemod.hook_builds()[build][0]
-    data, mod0 = Path(image).read_bytes(), pack["detect"]["mod0"]
+    data, mod0 = bytearray(Path(image).read_bytes()), pack["detect"]["mod0"]
+    if ips:
+        at = 5
+        while ips[at:at + 4] != b"EEOF":
+            offset, size = struct.unpack_from(">IH", ips, at)
+            data[offset - 0x100:offset - 0x100 + size] = ips[at + 6:at + 6 + size]
+            at += 6 + size
+    if build_id:
+        note = mod0 + struct.unpack_from("<i", data, mod0 + 0x2C)[0]
+        assert data[note + 16:note + 36] == bytes.fromhex(build), "main's note doesn't hold the pack's build ID"
+        data[note + 16:note + 36] = bytes.fromhex(build_id)
+    data = bytes(data)
     dynamic, bss, bss_end, _, _, _, relro = (mod0 + f for f in struct.unpack_from("<7i", data, mod0 + 4))
     tags = dict(struct.unpack_from("<qQ", data, dynamic + 16 * i) for i in range(64))
-    base, p = modules.MAIN_BASE, emu.Process(lose_registers=True, execute_only=True)
+    base, p = modules.MAIN_BASE, emu.Process(lose_registers=True, execute_only=not readable)
     real = p.load("main", base, [(0, data[:mod0 & ~0xFFF], mod0 & ~0xFFF), (mod0 & ~0xFFF, data[mod0 & ~0xFFF:relro], relro - (mod0 & ~0xFFF)),
                                  (relro, data[relro:], bss_end - relro)], size=pack["detect"]["size"])
     slots = [struct.unpack_from("<Q", data, tags[emu.DT_JMPREL] + at)[0] for at in range(0, tags[emu.DT_PLTRELSZ], 24)]
@@ -142,8 +158,6 @@ def start_on(image, core):
         p.write(base + slot, struct.pack("<Q", base + struct.unpack_from("<Q", data, slot)[0]))
     p.uc.mem_protect(base + relro, (min(slots) & ~0xFFF) - relro, emu.UC_PROT_READ)
     real.exports = {"nnMain": base + pack["detect"]["nnmain"], "aligned_alloc": base}
-    with tempfile.TemporaryDirectory() as tmp:
-        sdk = modules.build_fakes(Path(tmp), pack=pack)[1]["sdk"]
     p.load("subsdk1", modules.CORE_BASE, emu.nso_segments(core))
     p.load("sdk", modules.SDK_BASE, emu.elf_segments(sdk))
     p.write(emu.RETURN_AT + 0x100, bytes(8))
@@ -153,12 +167,95 @@ def start_on(image, core):
     assert not p.unresolved, p.unresolved
     before = {slot: p.u64(base + slot) for slot in slots}
     p.call(p.modules[1].init)
-    log = "\n  ".join(p.log)
     changed = sum(p.u64(base + slot) != was for slot, was in before.items())
-    assert f"game {pack['version']}, main at" in log and "5 of 5 controller styles" in log and " off" not in log, log
-    assert log.count("hook point in place") == 3 and log.count("not checked") == 3, log
-    assert changed == len(pack["plt-dynamic"]) == 8, changed
-    print(f"Core on the real main of {pack['version']}, its code unreadable: ok (version found, 8 imports and 3 hook points in place)")
+    return "\n  ".join(p.log), changed, struct.unpack("<3Q", p.read(base + pack["core"]["hook-slots"], 24))
+
+
+def check_real_main(image, core):
+    """Core on a real main with its own .ips, an older Core's, another mod's and none, main's code
+    unreadable and readable; and with another build ID in main."""
+    import test_kaegae_modules as modules
+    build = kaemod.main_build(image)
+    assert build, f"{image}: not a main image of any build with a symbol pack"
+    pack = kaemod.hook_builds()[build][0]
+    with zipfile.ZipFile(REPO / "tests" / "kaegae" / "old-mods" / "kaegae-core-0.9.2-ips.zip") as z:
+        old = z.read(f"{build}.ips")
+    with tempfile.TemporaryDirectory() as tmp:
+        sdk = modules.build_fakes(Path(tmp), pack=pack)[1]["sdk"]
+    own = kaemod.hook_patch(image, build)[0]
+    for name, ips in (("own .ips", own), ("0.9.2's .ips", old), ("another mod's .ips", modules.another_mods_ips(pack)), ("no .ips", None)):
+        for readable in (False, True):
+            log, changed, slots = start_on(image, core, ips, sdk, readable)
+            assert f"game {pack['version']}, main at" in log and "5 of 5 controller styles" in log, log
+            assert changed == len(pack["plt-dynamic"]) == 8, changed
+            word = "hook point in place: " if readable else "hook point on, NOT CHECKED: "
+            on = 3 if ips is own else 0
+            assert log.count("hook point in place: ") + log.count("NOT CHECKED: ") == log.count(word) == on, (name, readable, log)
+            assert sum(map(bool, slots)) == on and len(re.findall(r"hook point \S+ off: ", log)) == 3 - on, (name, readable, log)
+            assert ("can't be read here, and" in log) == (not readable and not on), (name, readable, log)
+    print(f"Core on the real main of {pack['version']}: ok (8 imports in place; 3 hook points on with its own .ips, "
+          "off with 0.9.2's, another mod's or none, main's code unreadable and readable)")
+    other = build[:-1] + ("0" if build[-1] != "0" else "1")
+    log, changed, slots = start_on(image, core, own, sdk, build_id=other)
+    assert f"its build ID is {other}" in log and "unknown game build, doing nothing" in log and not changed and not any(slots), log
+    print("the same main with another build ID: ok (refused, nothing changed in it)")
+
+
+# The tag in front of each stub, and a hash of the stubs it stands for (kaemod.hook_marker over every
+# build's stubs and jumps). See check_tag.
+STUBS = ("KPHOOK02", "5f4d4ce45acf36630e844ab7e3087a84")
+
+
+def stubs_hash(source=kaemod.CORE / "hookpoints.S"):
+    return b"".join(kaemod.hook_marker(kaemod.hook_records(b, source))[8:] for b in sorted(kaemod.hook_builds())).hex()
+
+
+def check_tag():
+    """The stubs in main and Core's module agree on how arguments are handed over. Two things tell that a
+    stub in main belongs to this module: the tag before it (where main's code can be read) and the
+    marker (where it can't). The marker follows from the stubs. The tag is raised by hand: this fails
+    when a stub changed and the tag didn't."""
+    text = (kaemod.CORE / "hookpoints.S").read_text()
+    tags = set(re.findall(r'\.ascii\s+"(KPHOOK\d\d)"', text))
+    value = re.search(r"#define TAG 0x([0-9A-F]+)ULL", (kaemod.CORE / "hooks.c").read_text())[1]
+    assert tags == {bytes.fromhex(value)[::-1].decode()}, f"hookpoints.S has {tags}, hooks.c {value}"
+    now = (*tags, stubs_hash())
+    assert now == STUBS, (f"Core's hook stubs changed: raise the tag in hookpoints.S and hooks.c if it is still {STUBS[0]}, "
+                          f"then put {now} in STUBS here")
+    with tempfile.TemporaryDirectory() as tmp:
+        changed = Path(tmp) / "hookpoints.S"
+        changed.write_text(text.replace("[sp, #-0x30]!", "[sp, #-0x40]!", 1).replace("[sp], #0x30", "[sp], #0x40", 1))
+        assert changed.read_text() != text and stubs_hash(changed) != STUBS[1], "a changed stub kept its marker"
+    print("hook stubs: ok (the tag belongs to these stubs, and a changed stub changes the marker)")
+
+
+def check_markers(core):
+    """Core's module looks for the very bytes its .ips files write."""
+    for build, (pack, *_rest) in kaemod.hook_builds().items():
+        marker = kaemod.hook_marker(kaemod.hook_records(build))
+        record = struct.pack(">IH", pack["core"]["hook-marker"] + 0x100, 16) + marker
+        assert record in kaemod.hook_patch(build=build)[0], f"{pack['version']}: the marker isn't in the .ips"
+        assert any(marker in data for _, data in segments(core)), f"{pack['version']}: Core wasn't built with the .ips's marker"
+    print("markers: ok (Core and its .ips files agree, every build)")
+
+
+def check_strict_mode():
+    """Strict mode has to refuse every read of an execute-only page, also of one that has just run."""
+    import test_kaegae_modules as modules
+    emu = modules.emu
+    code, reader = 0x10000000, 0x20003000      # not the same page number in the low bits: they would share a TLB slot, which hides the leak
+    for ran in (False, True):
+        p = emu.Process(execute_only=True)
+        for at, words in ((code, (0xD503201F, 0xD61F0040)), (reader, (0xF9400020, 0xD65F03C0))):      # nop, br x2; ldr x0, [x1], ret
+            p.uc.mem_map(at, 0x1000)
+            p.write(at, struct.pack("<2I", *words))
+        p.uc.mem_protect(code, 0x1000, emu.UC_PROT_EXEC)
+        try:
+            p.call(code if ran else reader, 0, code, reader)
+        except UcError:
+            continue
+        raise AssertionError(f"a read of an execute-only page got through ({'after it ran' if ran else 'before it ran'})")
+    print("strict console mode: ok (a read of main's code is refused, also right after that code ran)")
 
 
 def main():
@@ -183,8 +280,13 @@ def main():
     if failed:
         sys.exit(f"{failed} modules with problems")
     print("all modules: ok (no register read after a system call may have changed it, complete MOD0 headers)")
+    check_strict_mode()
+    check_tag()
+    core = next((nso for name, nso in modules.items() if name == "Core" or name.endswith(kaemod.CORE_SLOT)), None)
+    if core:
+        check_markers(core)
     for image in mains:
-        start_on(image, next(nso for name, nso in modules.items() if name == "Core" or name.endswith(kaemod.CORE_SLOT)))
+        check_real_main(image, core)
 
 
 if __name__ == "__main__":

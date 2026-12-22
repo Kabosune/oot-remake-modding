@@ -5,6 +5,9 @@
 Older version without Core (for a real Switch 2 for now):
 [`fpv-drone-1.0.0.zip`](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/archive/fpv-drone-1.0.0.zip).
 
+**2.0.1 (not released yet):** complete register lists for its system call, which a real Switch 2 probably needs
+([why](../../docs/switch2-hardware.md)). It flies the same. Module tests only.
+
 Fly a free camera or a first-person-view quadcopter around Hyrule, and take Link along if you
 like. Press **L3** (click the left stick) and the camera leaves from wherever the game camera is.
 Link stands still while you fly. Press L3 again to go back to the normal game.

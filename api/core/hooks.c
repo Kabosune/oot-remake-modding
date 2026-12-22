@@ -2,14 +2,21 @@
 //
 // A hook point is a place in main's code, named in the symbol pack, where Core's patch jumps to
 // a stub. The stub calls the function pointer in the hook point's slot, when there is one. Core
-// fills the slot only after checking that the place holds its own stub, if main's code can be read.
-// Where it can't (it is marked execute-only, and a console may enforce that) Core fills the slot
-// unchecked: the slot is Core's own memory, and without the patch nothing reads it.
+// fills the slot only after checking that the place holds its own stub.
+//
+// main's code is marked execute-only, and where a console enforces that Core can't look. The patch
+// therefore also writes a marker into the padding after main's read-only data: a hash of these very
+// stubs, which the module is built with too. Without that marker the hook points stay off: the patch
+// isn't there, or it is another Core's, whose stubs may hand over their arguments differently. With
+// it they are on but not checked: another mod may still have patched the same place.
 #include "core.h"
 
 #define TAG 0x32304B4F4F48504BULL   // "KPHOOK02", just before each stub
 
 void kp_view_entry(void);   // view_entry.S
+
+bool kp_hooks_checked;
+static bool marked;         // the marker of this Core's own patch is in main
 
 static bool same_text(const char *a, const char *b) {
     for (; *a == *b; a++, b++)
@@ -27,8 +34,14 @@ static void on_move(void *actor) {
     }
 }
 
-// Puts `fn` in the hook point's slot, unless main can be read and doesn't hold Core's own stub there.
-// Logs why not.
+static bool find_marker(void) {
+    uintptr_t at = kp_main + kp_build->hook_marker;
+    return kp_build->hook_marker && kp_readable(at, sizeof kp_build->marker) &&
+           __builtin_memcmp((const void *)at, kp_build->marker, sizeof kp_build->marker) == 0;
+}
+
+// Puts `fn` in the hook point's slot if main holds Core's own stub there, or, where main's code
+// can't be read, if it holds the marker of Core's own patch. Logs why not.
 static bool place(const char *name, void *fn) {
     const kp_hookpoint_t *point = 0;
     for (uint32_t i = 0; i < kp_build->hookpoint_count; i++)
@@ -53,10 +66,18 @@ static bool place(const char *name, void *fn) {
             kp_logf("hook point %s off: something else patches that place in main", name);
             return false;
         }
+    } else if (!marked) {
+        kp_logf("hook point %s off: main's code can't be read here, and this Core's .ips left no marker (missing, skipped or from another Core)", name);
+        return false;
     }
     void **slots = (void **)(kp_main + kp_build->hook_slots);
     slots[point->slot] = fn;
-    kp_logf("hook point in place: %s%s", name, check ? "" : " (not checked: main's code can't be read here)");
+    if (check) {
+        kp_logf("hook point in place: %s", name);
+    } else {
+        kp_hooks_checked = false;
+        kp_logf("hook point on, NOT CHECKED: %s (main's code can't be read here; this Core's .ips marker is there)", name);
+    }
     return true;
 }
 
@@ -65,12 +86,16 @@ bool kp_hooks_start(void) {
         kp_log("hook points off: this build's symbol pack has none");
         return false;
     }
+    marked = find_marker();
+    kp_logf("marker of this Core's .ips at main+0x%x: %s", kp_build->hook_marker, marked ? "found" : "not found");
+    kp_hooks_checked = true;      // until a hook point is on without a check
     if (kp_view_start() && place("Camera.View", (void *)kp_view_entry))
         kp_event_on[KP_EV_VIEW] = true;
     if (kp_pouch_start() && place("Pouch.Equip", (void *)kp_pouch_entry))
         kp_event_on[KP_EV_POUCH_EQUIP] = true;
-    if (!place("Actor.MoveUpdate", (void *)on_move))
-        return false;
-    kp_event_on[KP_EV_ACTOR_MOVE] = true;
-    return true;
+    bool move = place("Actor.MoveUpdate", (void *)on_move);
+    kp_event_on[KP_EV_ACTOR_MOVE] = move;
+    if (!move && !kp_event_on[KP_EV_VIEW] && !kp_event_on[KP_EV_POUCH_EQUIP])
+        kp_hooks_checked = false;      // none is on
+    return move;
 }

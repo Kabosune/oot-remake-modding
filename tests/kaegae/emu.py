@@ -17,7 +17,7 @@ An emulator forgives things a console may not, so there is a strict console mode
 """
 import struct
 
-from unicorn import (Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_INTR, UC_PROT_EXEC, UC_PROT_READ,
+from unicorn import (Uc, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_INTR, UC_HOOK_MEM_READ, UC_PROT_EXEC, UC_PROT_READ,
                      UC_PROT_WRITE)
 from unicorn.arm64_const import *
 
@@ -64,6 +64,8 @@ class Process:
         self.uc.mem_map(STACK_TOP - STACK_SIZE, STACK_SIZE)
         self.uc.mem_map(RETURN_AT, PAGE)
         self.uc.hook_add(UC_HOOK_INTR, self._interrupt)
+        if execute_only:         # without a read hook Unicorn lets code read an execute-only page that has just run
+            self.uc.hook_add(UC_HOOK_MEM_READ, lambda *_: None)
         self.modules = []        # in the order rtld would search them
         self.log = []
         self.unresolved = []

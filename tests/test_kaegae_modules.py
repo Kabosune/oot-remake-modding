@@ -59,7 +59,8 @@ SECTIONS {{
   . = {move:#x};
   .text_move : {{ KEEP(*(.text_move)) }} :move
   . = {mod0:#x};
-  .rodata   : {{ KEEP(*(.rodata.mod0)) *(.rodata .rodata.*) HIDDEN(__kp_build_id_start = .); HIDDEN(__kp_build_id_end = .); }} :ro
+  .rodata   : {{ KEEP(*(.rodata.mod0)) *(.rodata .rodata.*)
+                . = ALIGN(4); HIDDEN(__kp_build_id_start = .); LONG(4) LONG(20) LONG(3) LONG(0x554E47) {build_id} HIDDEN(__kp_build_id_end = .); }} :ro
   .hash     : {{ *(.hash) }} :ro
   .gnu.hash : {{ *(.gnu.hash) }} :ro
   .dynsym   : {{ *(.dynsym) }} :ro
@@ -83,9 +84,10 @@ def run(*cmd):
     subprocess.run([str(c) for c in cmd], executable=shutil.which(str(cmd[0])), check=True)
 
 
-def build_fakes(work, nnmain=None, pack=None):
+def build_fakes(work, nnmain=None, pack=None, build_id=None):
     """The fake main (with nnMain where the pack says, or elsewhere) and the two fake sdk modules,
-    laid out as the pack's game build (its hook point sites, nnMain and MOD0 where the pack says)."""
+    laid out as the pack's game build (its hook point sites, nnMain, MOD0 and build ID as the pack says;
+    `build_id` gives it another ID)."""
     pack = pack or PACK
     work.mkdir(parents=True, exist_ok=True)
     objs = []
@@ -94,7 +96,8 @@ def build_fakes(work, nnmain=None, pack=None):
         run("clang", *FAKE_FLAGS, "-c", src, "-o", obj)
         objs.append(obj)
     script = work / "main.ld"
-    script.write_text(MAIN_LD.format(nnmain=nnmain or pack["detect"]["nnmain"], mod0=pack["detect"]["mod0"],
+    note = " ".join(f"BYTE({b})" for b in bytes.fromhex(build_id or pack["build"]))
+    script.write_text(MAIN_LD.format(build_id=note, nnmain=nnmain or pack["detect"]["nnmain"], mod0=pack["detect"]["mod0"],
                                      view=pack["hookpoint"]["Camera.View"]["site"] - VIEW_LEAD,
                                      move=pack["hookpoint"]["Actor.MoveUpdate"]["site"] - 4))
     main = work / "main.elf"
@@ -110,6 +113,59 @@ def build_fakes(work, nnmain=None, pack=None):
             "-z", "max-page-size=4096", "-T", kaemod.CORE / "module.ld", "-o", elf, objs[0], obj, libc)
         sdks[name] = elf.read_bytes()
     return main.read_bytes(), sdks
+
+
+def another_mods_ips(pack):
+    """A patch that isn't Core's and jumps from the same place as Camera.View: the replaced instruction
+    and the way back, in main's code padding."""
+    site, code = pack["hookpoint"]["Camera.View"]["site"], int(pack["core"]["hook-code"].split("..")[0], 16)
+    jump = lambda at, to: 0x14000000 | ((to - at) >> 2 & 0x3FFFFFF)      # noqa: E731
+    return kaemod.nxpatch.ips32([(site, struct.pack("<I", jump(site, code)), b""),
+                                 (code, struct.pack("<2I", pack["hookpoint"]["Camera.View"]["replaces"], jump(code + 4, site + 4)), b"")])
+
+
+def check_builds_and_patches(fakes, files, tmp):
+    """Core with the .ips of its own build, an older Core's, another mod's or none, and on a main that
+    looks like a known build but isn't. Core's module must never be called by stubs it wasn't built with."""
+    ips = f"exefs/{PACK['build']}.ips"
+    with zipfile.ZipFile(HERE / "old-mods" / "kaegae-core-0.9.2-ips.zip") as z:
+        old = z.read(f"{PACK['build']}.ips")
+    assert b"KPHOOK01" in old and b"KAEGAEHK" not in old
+    CAMERA, VIEW, OUT = 0x41000000, 0x41001000, 0x41002000
+    points = PACK["hookpoint"]
+    unreadable = "main's code can't be read here"
+    for name, other, why in (("this Core's .ips", None, None),
+                             ("0.9.2's .ips", old, unreadable if CONSOLE else "something else patches that place in main"),
+                             ("another mod's .ips", another_mods_ips(PACK), unreadable if CONSOLE else ""),
+                             ("no .ips", b"", unreadable if CONSOLE else "main isn't patched there")):
+        g = Game(fakes, files, patched=other is None, other_ips=other)
+        on = [p for p in points if g.logged(placed(p))]
+        off = [p for p in points if g.logged(f"hook point {p} off: {why}")]
+        assert (on, off) == ((list(points), []) if other is None else ([], list(points))), (name, on, off, g.p.log)
+        slots = struct.unpack("<3Q", g.p.read(MAIN_BASE + PACK["core"]["hook-slots"], 24))
+        assert all(slots) if other is None else not any(slots), (name, slots)
+        g.expect(f"main+{PACK['core']['hook-marker']:#x}: " + ("found" if other is None else "not found"))
+        assert not [line for line in g.p.log if "in place" in line and CONSOLE], "not checked, but the log says in place"
+        g.game("game_boot")
+        g.expect(f"start: has 111{int(other is None)}110", f"start: hook points checked {int(other is None and not CONSOLE)}")
+        g.p.uc.mem_map(CAMERA, 0x3000)
+        g.p.write(CAMERA + 0x54, b"\1")
+        g.p.write(VIEW, struct.pack("<Q", MAIN_BASE + PACK["vtable"]["View"]["offset"]))
+        g.frame()
+        g.game("game_view", CAMERA, VIEW, OUT)
+        assert g.p.u64(OUT + 0xA8) == 1, "the view update lost its own work"
+    print("Core and its .ips: ok (on with its own; off with 0.9.2's, another mod's or none, "
+          + ("main's code unreadable)" if CONSOLE else "main's code readable)"))
+
+    # a small update could keep every address Core looks at: main's own build ID tells
+    other_id = PACK["build"][:-1] + ("0" if PACK["build"][-1] != "0" else "1")
+    g = Game(build_fakes(tmp / "other-build", pack=PACK, build_id=other_id), files, lazy=False)
+    g.expect(f"main looks like {PACK['version']}, but its build ID is {other_id}", "unknown game build, doing nothing")
+    assert not g.logged("loaded, game") and not any(g.p.read(MAIN_BASE + PACK["core"]["hook-slots"], 24))
+    g.game("game_boot")
+    g.frame()
+    assert g.rects() == [] and g.sdk_int("sdk_presents") == 1
+    print("a main with another build ID: ok (refused, its last digit is enough; the game runs)")
 
 
 def fake_pouch(pack):
@@ -163,10 +219,10 @@ def hide_callee_saved(g):
         g.p.uc.hook_add(UC_HOOK_CODE, enter, None, f, f)
 
 
-def apply_ips(p, ips, build=kaemod.HOOK_BUILD_ID):
-    """Core's patch to main, checking that it replaces the instruction it expects to."""
-    _, records = kaemod.hook_patch(build=build)
-    for offset, new, original in records:
+def apply_ips(p, ips, build=kaemod.HOOK_BUILD_ID, check=True):
+    """Core's patch to main, checking that it replaces the instruction it expects to (not with check=False:
+    another patch)."""
+    for offset, new, original in kaemod.hook_patch(build=build)[1] if check else ():
         found = p.read(MAIN_BASE + offset, len(original))
         assert found == original, f"main+{offset:#x}: the patch expects {original.hex()}, the fake main has {found.hex()}"
     at = 5
@@ -181,14 +237,16 @@ class Game:
     """A process with the fake game in it and the built modules loaded, linked and started."""
 
     def __init__(self, fakes, files, order="core-first", lazy=True, patched=True, sdk="sdk", with_core=True,
-                 other_hook=False, pack=None, lock_imports=False, longshot=False):
+                 other_hook=False, pack=None, lock_imports=False, longshot=False, other_ips=None):
         pack = pack or PACK
         main_elf, sdks = fakes
         p = self.p = emu.Process(lose_registers=CONSOLE, execute_only=CONSOLE)
         p.longshot = longshot
         self.main = p.load("main", MAIN_BASE, emu.elf_segments(main_elf), size=pack["detect"]["size"])
         write_fake_pouch(p, pack)
-        if patched:
+        if other_ips:
+            apply_ips(p, other_ips, check=False)
+        elif patched:
             apply_ips(p, files[f"exefs/{pack['build']}.ips"], pack["build"])
         added = []
         slots = sorted(name for name in files if name.startswith("exefs/subsdk"))
@@ -263,11 +321,17 @@ def sdk_rect_total(g):
     return g.sdk_int("sdk_rect_count")
 
 
+def placed(name):
+    """What Core logs for a hook point that is on. Where it can't look at main's code it has to say so."""
+    return f"hook point on, NOT CHECKED: {name} (" if CONSOLE else f"hook point in place: {name}"
+
+
 def check_full_run(g, style_set=1):
     """Hello and the probe mod on a known game with everything in place."""
     p = g.p
     assert not p.unresolved, p.unresolved
-    g.expect(f"kaegae: Core {CORE_VERSION} loaded, game {PACK['version']}, main at 0x8052f000", "hook point in place: Actor.MoveUpdate")
+    g.expect(f"kaegae: Core {CORE_VERSION} loaded, game {PACK['version']}, main at 0x8052f000", placed("Actor.MoveUpdate"),
+             f"marker of this Core's .ips at main+{PACK['core']['hook-marker']:#x}: found")
     assert not g.logged("started"), "a mod started before the game ran"
     g.game("game_boot")
     g.expect("kaegae: mod kaegae.hello 0.5.0 started", "kaegae: mod kaegae.test-probe 1.2.3 started")
@@ -276,7 +340,7 @@ def check_full_run(g, style_set=1):
     alias = sym if PACK["version"] == "1.1.1" else 0     # the probe asks for 1.1.1's alias, f_806d2530: aliases are per build
     g.expect(f"kaegae [kaegae.test-probe]: start: api {kaemod.api_version()[1]} game {PACK['version']} build {PACK['build']} base {base:#x}",
              f"start: sym {sym:#x} alias {alias:#x} vtable {vtable:#x} field 796 unknown 0x0 -1",
-             "start: has 1111110", "start: alloc 1 readable 10", "start: subscribed 0 0 0 0",
+             "start: has 1111110", f"start: hook points checked {int(not CONSOLE)}", "start: alloc 1 readable 10", "start: subscribed 0 0 0 0",
              f"kaegae [kaegae.hello]: hello from its own start. Core API 0.{kaemod.api_version()[1]}, game {PACK['version']}",
              "event.actor_move: yes", f"CctChangePosition at {sym:#x}, Actor.position at +0x31c")
     A, B, X, Y = 1, 2, 4, 8
@@ -351,13 +415,15 @@ def suite():
                                            else ["kaegae.test-probe", "kaegae.hello"]), started
             print(f"{how}: ok (Core started first or last, main's imports bound or not)")
 
+        check_builds_and_patches(fakes, separate, tmp)
+
         # game version 1.0.0: the same modules on a fake main laid out as 1.0.0 (its pack's hook
         # point sites, nnMain and MOD0), patched with Core's 1.0.0 .ips
         old = PACKS["1.0.0"]
         g = Game(build_fakes(tmp / "v1.0.0", pack=old), separate, pack=old)
         assert not g.p.unresolved, g.p.unresolved
         g.expect(f"kaegae: Core {CORE_VERSION} loaded, game 1.0.0, main at 0x8052f000",
-                 "hook point in place: Actor.MoveUpdate", "hook point in place: Camera.View")
+                 placed("Actor.MoveUpdate"), placed("Camera.View"))
         g.game("game_boot")
         sym, vt = MAIN_BASE + old["function"]["CctChangePosition"]["offset"], MAIN_BASE + old["vtable"]["Actor"]["offset"]
         g.expect("kaegae: mod kaegae.hello 0.5.0 started", "kaegae: mod kaegae.test-probe 1.2.3 started",
@@ -520,13 +586,9 @@ def suite():
         print("settings with no SD card: ok (off, said once, the menu works)")
 
         g = Game(fakes, separate, patched=False)
-        if CONSOLE:   # Core can't see that the patch is missing: it fills its slots, and nothing calls them
-            g.expect("hook point in place: Actor.MoveUpdate (not checked")
-        else:
-            g.expect("hook point Actor.MoveUpdate off: main isn't patched")
+        g.expect("hook point Actor.MoveUpdate off: main" + ("'s code can't be read here" if CONSOLE else " isn't patched"))
         g.game("game_boot")
-        if not CONSOLE:
-            g.expect("event.actor_move: no", "start: has 1110110", "start: subscribed 0 0 -3 0")
+        g.expect("event.actor_move: no", "start: has 1110110", "start: hook points checked 0", "start: subscribed 0 0 -3 0")
         g.expect("mod kaegae.hello 0.5.0 started", "mod kaegae.test-probe 1.2.3 started")
         for _ in range(3):
             g.frame()
@@ -1055,7 +1117,7 @@ def suite():
         g.p.uc.mem_map(POUCH, 0x1000)
         g.p.write(MAIN_BASE + PACK["global"]["PouchMgrPtr"]["offset"], struct.pack("<Q", POUCH))
         g.game("game_boot")
-        g.expect("hook point in place: Pouch.Equip", "pouch: has 1 1")
+        g.expect(placed("Pouch.Equip"), "pouch: has 1 1")
         equip_at = MAIN_BASE + PACK["function"]["PouchEquip"]["offset"]
         menu_at = MAIN_BASE + int(PACK["hookpoint"]["Pouch.Equip"]["menu"].split("..")[0], 16)
 
@@ -1181,8 +1243,8 @@ def suite():
             return struct.unpack("<12f", g.p.read(VIEW + 0x08, 48)), struct.unpack("<f", g.p.read(CAMERA + 0x13C, 4))[0]
 
         g = camera_game()
-        g.expect("hook point in place: Camera.View", "mod kabosune.first-person 2.0.1 started",
-                 "mod kabosune.fpv-drone 2.0.0 started", "first person 2.0.1 on Core: field of view can change")
+        g.expect(placed("Camera.View"), "mod kabosune.first-person 2.0.1 started",
+                 "mod kabosune.fpv-drone 2.0.1 started", "first person 2.0.1 on Core: field of view can change")
         game_view = (1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 1, -10)
         for _ in range(3):
             matrix, fovy = cam_frame(g)

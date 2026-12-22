@@ -1,5 +1,7 @@
 #include "sys.h"
 
+#include <kae_svc.h>   /* the registers a system call may change */
+
 #define PREFIX "slopped up sloperina: " /* on each line of the emulator's / Atmosphère's log */
 #define PREFIX_LEN (sizeof(PREFIX) - 1)
 
@@ -10,17 +12,14 @@ uint32_t sys_query_memory(sys_meminfo_t *info, uint64_t addr)
   register uint64_t x0 __asm__("x0") = (uint64_t)info;
   register uint64_t x1 __asm__("x1");
   register uint64_t x2 __asm__("x2") = addr;
-  __asm__ volatile("svc 0x6" : "+r"(x0), "=r"(x1), "+r"(x2) : : "memory", "x3", "x4", "x5",
-                   "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16",
-                   "x17", "x18");
+  __asm__ volatile("svc 0x6" : "+r"(x0), "=r"(x1), "+r"(x2) : : "x3", "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
   return (uint32_t)x0;
 }
 
 void sys_sleep_ns(int64_t ns)
 {
   register uint64_t x0 __asm__("x0") = (uint64_t)ns;
-  __asm__ volatile("svc 0xB" : "+r"(x0) : : "memory", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10",
-                   "x11", "x12", "x13", "x14", "x15", "x16", "x17", "x18");
+  __asm__ volatile("svc 0xB" : "+r"(x0) : : "x1", "x2", "x3", "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
 }
 
 #define CURRENT_PROCESS_HANDLE 0xFFFF8001 /* pseudo-handle for this process */
@@ -31,8 +30,7 @@ bool sys_get_info(uint32_t type, uint64_t sub, uint64_t *out)
   register uint64_t x1 __asm__("x1") = type;
   register uint64_t x2 __asm__("x2") = CURRENT_PROCESS_HANDLE;
   register uint64_t x3 __asm__("x3") = sub;
-  __asm__ volatile("svc 0x29" : "=r"(x0), "+r"(x1), "+r"(x2), "+r"(x3) : : "memory", "x4", "x5", "x6", "x7",
-                   "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17", "x18");
+  __asm__ volatile("svc 0x29" : "=r"(x0), "+r"(x1), "+r"(x2), "+r"(x3) : : "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
   if ((uint32_t)x0 != 0)
     return false;
   *out = x1;
@@ -43,9 +41,7 @@ static void sys_output_debug_string(const char *text, size_t len)
 {
   register uint64_t x0 __asm__("x0") = (uint64_t)text;
   register uint64_t x1 __asm__("x1") = len;
-  __asm__ volatile("svc 0x27" : "+r"(x0), "+r"(x1) : : "memory", "x2", "x3", "x4", "x5", "x6",
-                   "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17",
-                   "x18");
+  __asm__ volatile("svc 0x27" : "+r"(x0), "+r"(x1) : : "x2", "x3", "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
 }
 
 uint64_t sys_tick(void)

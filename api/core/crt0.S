@@ -4,9 +4,10 @@
 // against the other modules (main, sdk, other subsdk) and calls DT_INIT (kp_module_init, set by
 // the link command). MOD0's seventh word points at space rtld uses for its own record of the module.
 //
-// The six words after that came with newer SDKs (the game's own modules have them, and sdk may read
-// them when it lists the loaded modules): the part that is read-only after relocation (none here:
-// start = end), the module's name and its build ID note.
+// The six words after that came with newer SDKs: the part that is read-only after relocation (none
+// here: start = end), the module's name and its build ID note. The game's rtld and sdk (1.1.1) use
+// them only if the module's first word isn't 0, a newer kind of module. Ours is 0, so they stop after
+// the seventh. The six are here for tools that read them without looking at the first word.
 
     .section .text.header, "ax", %progbits
     .global __kp_module_start

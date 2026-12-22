@@ -290,9 +290,14 @@ Mods often need to run at a precise place inside the game's code. Core owns thos
 - At run time Core fills the pointers and calls every subscribed mod, in priority order, with the
   register values. Any number of mods can share a hook point.
 - Adding a hook point is a pack and Core update. Mods never ship patches to `main`.
-- Before use, Core checks that each patched place holds its own stub, if `main`'s code can be read (a
-  console may not allow that: then Core goes ahead unchecked and logs it). A mismatch
-  disables that hook point and the mods that need it.
+- Before use, Core checks that each patched place holds its own stub. A mismatch disables that hook
+  point and the mods that need it. Where `main`'s code can't be read (a console may not allow it) Core
+  looks for a marker instead: 16 bytes that its patch writes into `main`'s read-only padding (each pack's
+  `[core] hook-marker`), a hash of the stubs that is also built into Core. No marker, or another
+  Core's: the hook points stay off. With the marker they are on but "NOT CHECKED", in the log and
+  for mods (`kae_has("hookpoints.checked")` is 0).
+- **When a stub changes**, the marker follows by itself. The tag before each stub (`KPHOOK02`, for `main`s
+  that can be read) has to be raised by hand; `tests/test_kaegae_console.py` fails until it is.
 - **Room for the stubs (Core 0.9.3): full.** The stubs have to sit inside `main`'s own
   code (a hook site's branch can't reach Core's module, which loads at a different address each
   run), so they go in `.text` padding: each pack's `[core] hook-code` range. On 1.1.1 that range

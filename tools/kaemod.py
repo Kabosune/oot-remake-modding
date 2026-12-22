@@ -17,6 +17,7 @@ The zip holds one mod folder for an emulator's load folder: the modules, Core's 
 (its hook points) and a mod.toml that says what is in it, for `tools/kaegae.py check / install`. Needs clang, ld.lld, llvm-nm, llvm-objcopy (LLVM 15+) and Python 3.11+.
 """
 import argparse
+import hashlib
 import re
 import shutil
 import struct
@@ -233,7 +234,8 @@ def build_core(work, bundled=(), defines=()):
     for Core's sources only (the hardware test switches in core.h)."""
     work.mkdir(parents=True, exist_ok=True)
     packs = kaegae_symbols.load_packs()
-    (work / "symbols_gen.h").write_text(kaegae_symbols.generate(packs))
+    markers = {build: hook_marker(hook_records(build)) for build in hook_builds()}
+    (work / "symbols_gen.h").write_text(kaegae_symbols.generate(packs, markers))
     (work / "font_gen.h").write_text(kaegae_font.generate())
     for mod in bundled:
         mod.check_symbols(packs)
@@ -252,11 +254,28 @@ def build_core(work, bundled=(), defines=()):
     return elf
 
 
+def hook_records(build=HOOK_BUILD_ID, source=CORE / "hookpoints.S"):
+    """The hook points' part of the patch: the stubs and the jumps to them, [(module offset, new, original)]."""
+    _, ld, regions, sites = hook_builds()[build]
+    cave = (regions[0][0], regions[0][1])
+    return nxpatch.build_regions([source], ld, regions, sites, {}, cave=cave)[0]
+
+
+def hook_marker(records):
+    """The 16 bytes that say "this very patch is in main": a name and a hash of the stubs and the jumps
+    to them. Core's module is built with the same bytes and looks for them in main's read-only data,
+    which it can read where main's code is execute-only. Any change to a stub changes them."""
+    digest = hashlib.sha256()
+    for offset, new, _ in sorted(records):
+        digest.update(struct.pack("<II", offset, len(new)) + new)
+    return b"KAEGAEHK" + digest.digest()[:8]
+
+
 def hook_patch(verify_main=None, build=HOOK_BUILD_ID):
     """Core's patch to main for one game build, as IPS32 bytes (and its records)."""
-    pack, ld, regions, sites = hook_builds()[build]
-    cave = (regions[0][0], regions[0][1])
-    records, used, _ = nxpatch.build_regions([CORE / "hookpoints.S"], ld, regions, sites, {}, cave=cave)
+    pack = hook_builds()[build][0]
+    records = hook_records(build)
+    records.append((pack["core"]["hook-marker"], hook_marker(records), bytes(16)))
     # Keep PLT stubs for Core's GOT-wrapped imports dynamic in AOT recompilers (e.g. Longshot v4):
     # changing `add x16, x16, #lo12` -> `adds x16, x16, #lo12` preserves x16/x17/lazy-binding on
     # Switch 2 and emulators while preventing static PLT constant-folding past main's .got.plt.

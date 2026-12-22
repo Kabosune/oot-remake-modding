@@ -11,6 +11,26 @@ one (0.8.1, 0.8.2, ...). 1.0 comes when the basics won't need a redesign (the mo
 event and settings shapes, how mods are loaded, real hardware, the 1.0.0 symbol pack), not when
 every feature is in: after 1.0, new Cores never break older mods.
 
+## Core 0.9.4: the likely startup crashes on a real Switch 2 (not released; module tests only)
+
+Contains 0.9.3. Mods built for 0.5 to 0.9 run as before. **Core and its `.ips` have to come from the same zip**, as before.
+Not run in an emulator, on Longshot or on a console yet. The reasons and the evidence: [switch2-hardware.md](../docs/switch2-hardware.md).
+
+- **Core no longer reads `main`'s code to start.** It is marked execute-only, and a console may refuse the read. This is
+  the most likely reason for the reported crash at the logo.
+- **Every system call lists all registers it may change** (`api/include/kae_svc.h`): the likely next crash. Mods that make
+  system calls need a rebuild: FPV Drone 2.0.1, Mouse Grab 0.4.1 and Slopped Up Sloperina 0.4.1 (none released yet).
+- **The hook points know their own `.ips` where `main`'s code can't be read.** The patch leaves a 16-byte marker in the padding after
+  `main`'s read-only data (`tools/kaemod.py`, `hook_marker`; `[core] hook-marker` in the packs; claimed in `registry/`). Without this Core's
+  marker they stay off there. Without that check, 0.9.3's new camera hook with 0.9.2's `.ips` would have crashed the game.
+- **"Not checked" is not "in place".** The log says `hook point on, NOT CHECKED: ...` when only the marker was seen, and mods can ask
+  `kae_has("hookpoints.checked")`. One more line says whether the marker was found, in emulators too.
+- **An unknown build is refused by its full build ID**, read from `main`'s own header. Before, a small update that left two addresses
+  in place would have been taken for a version Core knows.
+- A module header (`MOD0`) with all thirteen words, and an import slot is only changed when it is writable.
+- Tests: a strict console mode (registers lost, `main`'s code unreadable) for all module tests, and `tests/test_kaegae_console.py`, which
+  checks the built modules and starts Core on a real `main` with the right, an old, another mod's and no `.ips`.
+
 ## Core 0.9.3: a safer camera hook (not released; works in Longshot v4.2.0, nightly-1801 and v4.0.0 on 1.1.1, 21-22 December; not tried in Fritchii)
 
 No new API: mods don't change.

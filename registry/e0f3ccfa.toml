@@ -23,6 +23,11 @@ kind  = "code"
 range = "0x17776A8..0x177F6A8"
 note  = "padding between functions, in pieces of at most 28 bytes: the 205 slots of symbols/e0f3ccfa-slots.txt"
 
+[space.rodata-tail]
+kind  = "code"
+range = "0x484C080..0x484D000"
+note  = "zero padding after main's read-only data (page rounding, 3968 bytes): readable, not executable, not writable. For constants a patch adds, not for code"
+
 [space.bss-tail]
 kind  = "memory"
 range = "0x4E9A4C8..0x4EA0000"
@@ -33,7 +38,8 @@ note  = "writable, zeroed at boot, referenced by nothing in the game"
 [[claim]]
 owner  = "kaegae.core"
 name   = "KaeGae Core"
-code   = ["0x3C46310..0x3C46400"]          # hook point stubs
+code   = ["0x3C46310..0x3C46400",          # hook point stubs
+          "0x484C100..0x484C110"]          # the marker of its patch (0.9.4), in space.rodata-tail
 memory = ["0x4E9FB00..0x4E9FC00"]          # one function pointer per hook point
 hooks  = ["0x2C215E4",                     # hook point Actor.MoveUpdate
           "0x4C50F0",                      # hook point Camera.View (relocated from 0x4C5068 for Longshot v4 camera.view compat)

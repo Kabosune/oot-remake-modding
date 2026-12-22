@@ -20,6 +20,7 @@ size   = 0x4E30000
 hook-slots = 0x4E2FB00      # one 8-byte function pointer per hook point: the same spot from the end of
                             # .bss as in 1.1.1; nothing in 1.0.0 refers past 0x4E2A068 (registry/33fa6c2c.toml)
 hook-code  = "0x3BE6900..0x3BE6A00"   # where Core's patch puts its hook stubs: in the zero padding after .text
+hook-marker = 0x47E8300      # 16 bytes in the padding after main's read-only data: Core's patch writes its marker there (registry claim)
                                      # (which ends at 0x3BE6850), before sloperinaGZ's claim
 
 [hookpoint."Actor.MoveUpdate"]

@@ -38,6 +38,7 @@ who patches what, and a small core module that mods call instead of patching the
 | Core 0.9.0: the pouch (`kae_on_pouch_equip`, `kae_pouch_unequip`, hook point `Pouch.Equip`) | Works in the game on 1.1.1 (18 November, Fritchii v6.1) with Equip Anything 1.0.1; on 1.0.0 the module tests and the patch check against the real main pass, not tried in the game. [CHANGELOG.md](CHANGELOG.md) |
 | Core 0.9.1: the NSO0 header fix for kaiHEN (Switch 2), Core's and the game's versions on the About tab | Works in the game on 1.1.1 (29 November, Fritchii); 1.0.0 not tried. On Switch 2 only the kaiHEN load tests in `releases/hardware-test/` so far ([issue #2](https://github.com/Kabosune/oot-remake-modding/issues/2)). [CHANGELOG.md](CHANGELOG.md) |
 | Core 0.9.2: Longshot v4.0.0 compatibility (`-fno-jump-tables`, relocated `Camera.View` hook, dynamic PLT stubs, alias-region memory check, cache storage settings, `L + Plus` menu chord) | Works in Longshot v4.0.0 on 1.1.1 (`E0F3CCFA`, 6 December) with Speedometer, First Person and the Mods menu; Switch 2 / Fritchii unchanged. [CHANGELOG.md](CHANGELOG.md) |
+| Core 0.9.4 (with 0.9.3): the likely Switch 2 startup crashes, a safer camera hook, a check of `main`'s full build ID | **Not released, module tests only** (0.9.3's camera hook alone ran in Longshot). Needs a round in Fritchii first, then a console. [CHANGELOG.md](CHANGELOG.md), [switch2-hardware.md](../docs/switch2-hardware.md) |
 
 ## Writing a mod
 

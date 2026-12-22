@@ -305,8 +305,8 @@ static int start(void) {
     if (kae_on_player_move(player_move, 0, 0) != KAE_OK)
         KAE_LOG("fpv drone: Link can't be carried in this game version");
     kae_settings("FPV Drone", settings, COUNT);
-    KAE_LOG("fpv drone 2.0.0 on Core");
+    KAE_LOG("fpv drone 2.0.1 on Core");
     return 0;
 }
 
-KAE_MOD("kabosune.fpv-drone", "2.0.0", start, 0);
+KAE_MOD("kabosune.fpv-drone", "2.0.1", start, 0);

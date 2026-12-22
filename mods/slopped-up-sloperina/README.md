@@ -22,7 +22,8 @@ started and its menu worked on 1.0.0 in Fritchii (17 November 2026). Its locks a
 Longshot has no SD card to mount. 0.4.1 keeps its files in Longshot's cache storage and reads the
 controller through the function Longshot has. Elsewhere it does what 0.4.0 did. Seen working on Longshot v4.0.0,
 v4.2.0 and nightly-1801 (22 December 2026, game 1.1.1): it starts, and its menu opens, moves and
-closes. Not tried in Fritchii yet.
+closes. Not tried in Fritchii yet. Since that test its system calls also got complete register lists
+([why](../../docs/switch2-hardware.md)); that build has only passed the module tests.
 
 ## What it does
 

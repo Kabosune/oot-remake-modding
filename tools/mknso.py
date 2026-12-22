@@ -26,6 +26,7 @@ def segments(elf):
 
 def build_id(elf):
     """The GNU build ID note's bytes, or zeros."""
+    assert elf.count(b"\x03\x00\x00\x00GNU\x00") <= 1, "something else in the module looks like its build ID note"
     i = elf.find(b"\x03\x00\x00\x00GNU\x00")     # note type 3 (NT_GNU_BUILD_ID), name "GNU"
     if i < 8:
         return bytes(0x20)

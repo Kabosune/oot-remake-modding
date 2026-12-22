@@ -18,6 +18,8 @@
  *
  * Longshot (the native PC port) has no SD card: mounting it there stops the game. The files go in its
  * cache storage instead, the same one as KaeGae Core's settings: <user folder>/cache/15/. */
+#include <kae_svc.h>   /* the registers a system call may change */
+
 #include "settings.h"
 #include "input.h"
 
@@ -458,7 +460,8 @@ static bool ask_longshot(void)
     register uint64_t x1 __asm__("x1") = 11; /* RandomEntropy */
     register uint64_t x2 __asm__("x2") = 0;
     register uint64_t x3 __asm__("x3") = i;
-    __asm__ volatile("svc #0x29" : "=r"(x0), "+r"(x1), "+r"(x2), "+r"(x3) : : "x4", "x5", "x6", "x7", "memory");
+    __asm__ volatile("svc #0x29" : "=r"(x0), "+r"(x1), "+r"(x2), "+r"(x3)
+                     : : "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
     if ((uint32_t)x0 != 0)
       return false;
     v[i] = x1;

@@ -98,7 +98,7 @@ Numbers 1 to 4 could crash the game at startup, the most likely first. Numbers 5
 | 1.1.1's `main` has flag `0x40`; two format references call it execute-only memory: [Switchbrew](https://switchbrew.org/wiki/NSO0), [nintendo-formats](https://nintendo-formats.com/libs/switch/nso0.html) | confirmed |
 | Switchbrew says newer Switch 2 games may use it, for the main module only | confirmed that it says so |
 | The game's 15.8 million code words contain no load that reads a constant from the code section, which is what a compiler does for execute-only code | confirmed |
-| The game's own `rtld` and `sdk` handle a module whose code can't be read: they then take the module header from the start of its read-only data. 1.1.1's `main` has that second header at `0x3C47000` | confirmed |
+| The game's own `rtld` and `sdk` expect that a module's code can't be read: they ask the system for its permissions and then take the module header from the start of its read-only data instead. `main` has a copy of its header there (`1, 0x5C`; 1.1.1 at `0x3C47000`, 1.0.0 at `0x3BE7000`). Nintendo wouldn't need that if the console let the read through | confirmed (the code and the copies); that the console refuses the read is still only likely |
 | Core reads `main + 4`, in the code section, at startup (`api/core/core.c:17`), before its first log line | confirmed |
 | First Person 1.x keeps its number constants in the code section. The first one is read right after the R3 check, **before** the keyboard read and with either hide setting. Both First Person test zips still have them | confirmed |
 | ns2jb-modloader keeps flag `0x40` when it patches `main` ([`lazy-nso.c`](https://github.com/SebaaMG/ns2jb-modloader/blob/50d473e/native/lazy-nso.c)), so First Person ran with it | confirmed |
@@ -125,13 +125,23 @@ named only `x1`-`x7`, or nothing.
 
 The call in the Mods menu's setup only came with Core 0.9.2, so this doesn't explain the crash of older Cores.
 
-### 3. A module header that is too short (likely a real bug, unknown whether this game trips on it)
+### 3. A module header that is too short (a real fault, but not a crash cause in this game's own code)
 
 Our `MOD0` header (`api/core/crt0.S`) ends after the module object. Newer SDK modules have six more fields
 ([Switchbrew](https://switchbrew.org/wiki/MOD)). In our modules, text strings sit where those fields should be
 (**confirmed**). kaiHEN's `attach` had the same fault: when a game asked for its list of modules, the SDK used that data as
-offsets and the game crashed ([pull request 80](https://github.com/ouncebrew/kaihen/pull/80)). `main` doesn't contain the name
-of that function (**confirmed**), but the SDK has it and may call it itself (**unknown**). Even the load-only build has this fault.
+offsets and the game crashed ([pull request 80](https://github.com/ouncebrew/kaihen/pull/80)).
+
+An earlier version of this page called this a possible crash cause for us too. It isn't one through the game's own code:
+
+| Evidence (1.1.1's `rtld` and `sdk`) | Mark |
+|---|---|
+| Both read a module's first word. If it is 0 they treat the module as the older kind, and the `sdk` then doesn't use the six new fields when it is asked for a module's name (`nn::ro::GetModuleName`) | confirmed |
+| `rtld` reads only the first seven words of such a header | confirmed |
+| The first word of our modules is 0 (`crt0.S`), in the released ones too | confirmed |
+| kaiHEN's `attach` or another tool reads the six fields without looking at that word | unknown |
+
+The complete header stays: it is small, and right for anyone who reads it.
 
 ### 4. A read-only import table (unlikely)
 
@@ -172,23 +182,30 @@ Module tests only: none of this has run in an emulator, on Longshot or on a cons
 
 1. **Core doesn't read `main`'s code to start.** The symbol packs already hold the place of `MOD0`, which is in readable memory:
    Core checks with `svcQueryMemory` that it can be read, then looks for `MOD0` there, and `imports.c` uses the same address.
-2. **Hook points stay on when the code can't be read.** `hooks.c` then fills its slot without checking the patch and says so in the
-   log. An earlier version of this page said to leave the hook point off; that would have switched off all seven mods that use
-   one (First Person 2, FPV Drone 2, Equip Anything, Flashlight & Lantern, Mouse Grab, Moon Jump, Speedometer) on every console, and Adventure Log
-   would have lost its distance count. The slot is Core's own memory, and without the patch nothing reads it. The price: on a console Core can't notice a missing `.ips`, or
-   one from another Core version. **Always install Core's module and its `.ips` from the same zip.**
-3. **Complete register lists** for every system call in Core, the SDK, FPV Drone 2.x and Mouse Grab (`api/include/kae_svc.h`).
+   From there it also reads `main`'s own build ID and compares all 20 bytes with the symbol pack, so a small update that
+   leaves both places where they were isn't taken for a version Core knows.
+2. **Hook points work when the code can't be read, but only with this Core's own `.ips`.** The patch now also writes a 16-byte marker
+   into the zero padding after `main`'s read-only data, which Core can read ([memory map](memory-map.md#marker-in-the-read-only-padding)). The marker is a hash of the
+   hook stubs, and Core's module is built with the same bytes. Without it the hook points stay off: the `.ips` is missing, was
+   skipped by the loader, or belongs to another Core, whose stubs may hand their arguments over differently (Core 0.9.3 and
+   newer with 0.9.2's `.ips` would have crashed at the first camera update). With it they are on, and the log says `NOT CHECKED`:
+   the marker doesn't show whether another mod patched the same place. Off means that seven mods don't run (First Person 2, FPV Drone 2,
+   Equip Anything, Flashlight & Lantern, Mouse Grab, Moon Jump, Speedometer) and Adventure Log doesn't count distance.
+3. **Complete register lists** for every system call in Core, the SDK, FPV Drone 2.x, Mouse Grab and Slopped Up Sloperina (`api/include/kae_svc.h`).
    Mods built as their own module need a rebuild to get theirs.
 4. **A complete `MOD0` header** in `api/core/crt0.S`: an empty read-only range, a module name and the build ID.
 5. **An import slot is only changed if it is writable;** otherwise that feature stays off. This is a safeguard: the slots should
    be writable. If they aren't, the game starts without a Mods menu instead of crashing.
 
 `tests/test_kaegae_modules.py` runs everything a second time in a strict console mode (registers cleared, `main`'s code unreadable), and
-`tests/test_kaegae_console.py` checks the built modules and can start Core on a real `main`. That catches new cases of 1 to 4. It can't
+`tests/test_kaegae_console.py` checks the built modules and can start Core on a real `main` (with the right `.ips`, an old one, another mod's and none). That catches new cases of 1 to 4. It can't
 show what a console does.
 
 ## Still open
 
+- **Whether the marker arrives on every loader.** The padding is inside `main`'s last read-only page but past the end of what its
+  file stores, like the code padding that Core's stubs already use. Seen working: nowhere yet. If a loader leaves it out, a
+  console has no hook points, and an emulator (where the code can be read) is not affected.
 - **Slopped Up Sloperina** switches itself off where `main`'s code can't be read: its own version check reads it.
 - **Only if a test shows that the slots can't be written**, which isn't expected: Core could export `nvnBootstrapLoader`
   and the controller functions under their own names. exlaunch-ounce's notes say `rtld` looks names up in load order and added
@@ -213,7 +230,7 @@ attach = 0
 | | | **Crash at the logo:** note the error code, do step 2 |
 | | | **Crash later, or when the menu opens:** drawing. Note the error code and stop |
 | **2. Fixed load-only** (only after a crash at the logo) | Start the game | **Runs:** the crash is in what Core does at startup. **Crashes:** the console doesn't accept the module itself |
-| **3. Fixed Core with its hooks, and First Person 2.x** | Press R3 in the game | Shows whether the hook points work. It needs hooks placed through kaiHEN, or a `main` the tester patches from their own dump |
+| **3. Fixed Core with its hooks, and First Person 2.x** | Press R3 in the game | Shows whether the hook points work. It needs a loader that applies Core's `.ips`, or a `main` the tester patches with it from their own dump: all of the patch, with its marker. In steps 1 and 2 the hook points are off |
 
 In the best case that is two starts of the game. The error code on the crash screen is worth more than another test.
 

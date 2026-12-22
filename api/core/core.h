@@ -100,6 +100,8 @@ typedef struct {
     uint32_t field_count;
     const kp_hookpoint_t *hookpoints;
     uint32_t hookpoint_count;
+    uint32_t hook_marker;    // module offset of the marker Core's patch writes into main's read-only data; 0 if none
+    uint8_t marker[16];      // what this Core's own patch writes there (tools/kaemod.py, hook_marker)
 } kp_build_t;
 
 extern const kp_build_t kp_builds[];
@@ -124,6 +126,7 @@ KaeMod *kp_mod_starting(void);
 
 // ---- events ----
 enum { KP_EV_FRAME, KP_EV_INPUT, KP_EV_DRAW, KP_EV_ACTOR_MOVE, KP_EV_PLAYER_MOVE, KP_EV_VIEW, KP_EV_POUCH_EQUIP, KP_EV_COUNT };
+extern bool kp_hooks_checked;            // every hook point that is on was checked in main's code (hooks.c)
 extern bool kp_event_on[KP_EV_COUNT];   // set by the service that feeds the event
 
 void kp_fire_frame(void);

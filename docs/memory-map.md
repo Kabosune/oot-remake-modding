@@ -47,6 +47,22 @@ bytes, in `0x817976a8..0x8179f6a8`).
 
 For more, `tools/find_slots.py main.bin` lists other 32 KB windows (the best few each hold 2–4 KB).
 
+## Marker in the read-only padding
+
+`0x484C080..0x484D000` (3968 bytes) on 1.1.1, `0x47E8254..0x47E9000` (3500 bytes) on 1.0.0: the rest of the last page of `main`'s
+read-only data, between the build ID note and the part that is read-only after relocation. A program can read it, but not
+write or run it, so it is only good for constants that a patch adds.
+
+| Range (module offset) | Used by |
+|---|---|
+| `0x484C100..0x484C110` (1.0.0: `0x47E8300..0x47E8310`) | KaeGae Core 0.9.4: `KAEGAEHK` and 8 bytes of a hash of its hook stubs. Core looks for it where it can't read `main`'s code ([switch2-hardware.md](switch2-hardware.md#fixes-in-cores-source-not-released-yet)) |
+| everything else | free |
+
+How it was found (both versions, own dumps, 22 December 2026): `main`'s `MOD0` header gives the end of the note and the start of the
+relocated part. All bytes between them are zero, no `adrp` pair in `.text` and no relocation points there. The NSO header
+says the stored read-only segment ends exactly at the note, so this is page rounding, as the code cave is. That an `.ips`
+reaches it is only tested with our own patcher, not yet in an emulator, on Longshot or on a console.
+
 ## Free writable memory: `.bss` tail `0x4E9A4C8..0x4EA0000` (~23 KB, zeroed at boot)
 
 The last variable the game references is the 8-byte pointer at `0x84eba4c0`. No `adrp`

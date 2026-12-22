@@ -27,7 +27,7 @@ to `subsdk8` to mods; sloperinaGZ uses `subsdk9`. A mod folder's `exefs/` can ho
   An inline `svc` lists `KAE_SVC_CHANGES` (`api/include/kae_svc.h`). Emulators forgive both mistakes, a console may not
   ([switch2-hardware.md](switch2-hardware.md)); `tests/test_kaegae_console.py` checks the second.
 - Core finds `main`'s base from `nnMain` and recognises the build by where `nnMain` and MOD0 are
-  (`[detect]` in `symbols/<build>.toml`). The base moves from run to run (seen: `0x8052f000`,
+  (`[detect]` in `symbols/<build>.toml`) and, from 0.9.4, by the build ID MOD0 points at. The base moves from run to run (seen: `0x8052f000`,
   `0x801df000`). Mods get addresses by name (`kae_sym`), or the base itself (`kae_game_base`).
 - A mod's own module imports Core's `kae_` functions by name. Not yet seen in the game: whether
   rtld links one added module to another (the test in `api/README.md`). The same mod can be
