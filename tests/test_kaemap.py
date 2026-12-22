@@ -48,7 +48,7 @@ def problems(text):
 assert problems(FLOOR) == ""
 assert "nothing solid under Link" in problems(box([1, -1, 1], [5, 0, 5]))
 assert "inside a solid box" in problems(FLOOR + box([-1, 0, -1], [1, 1, 1]))
-assert "visible blocks, over" in problems("tile = 0.05\n" + FLOOR)
+assert "visible blocks, over" in problems("tile = 0.2\n" + FLOOR)
 assert "overlap" in kaemap.check_map(layout(FLOOR + box([1, -0.5, 1], [2, 1, 2])))[1][0]
 for bad in ("nonsense = 1\n" + FLOOR, box([0, 0, 0], [0, 1, 1]), FLOOR.replace("from", "form"), "[[stairs]]\nfrom = [0,0,0]\nto = [1,1,1]"):
     try:
@@ -56,6 +56,18 @@ for bad in ("nonsense = 1\n" + FLOOR, box([0, 0, 0], [0, 1, 1]), FLOOR.replace("
     except kaemap.MapError:
         continue
     raise AssertionError(f"accepted: {bad}")
+# scene names: Zz_ sorts last, another one gets a warning but still works, and a map without one gets Zz_ and its name
+late = lambda text: any("doesn't sort after" in w for w in kaemap.check_map(kaemap.load_map(text))[1])  # noqa: E731
+(tmp / "named.toml").write_text('name = "My Map"\n' + FLOOR)
+assert kaemap.load_map(tmp / "named.toml")["scene"] == "Zz_My_Map" and not late(tmp / "named.toml")
+layout(FLOOR)
+assert late(tmp / "m.toml")
+# what the boxes count as: wood, soil for Stalchildren, or the map's own choice
+night = 'night_spawns = "stalchild"\n'
+assert [kaemap.box_material(layout(t + FLOOR)) for t in ("", night, night + 'box_material = "Material_Grass"\n')] == [
+    "Material_Wood_Thick", "Material_Soil", "Material_Grass"]
+refuses = lambda t: any("don't rise" in w for w in kaemap.check_map(layout(t + FLOOR))[1])  # noqa: E731
+assert not refuses(night) and refuses(night + 'box_material = "Material_Stone"\n') and not refuses("")
 # a mirrored box on the axis stays one box; stairs climb the way `up` says
 assert len(layout(box([-1, 0, 0], [1, 1, 1], 'mirror = "x"'))["boxes"]) == 1
 steps = layout("[[stairs]]\nfrom = [0, 0, -4]\nto = [1, 1, 0]\nsteps = 4\nup = '-z'")["boxes"]
@@ -170,7 +182,7 @@ assert [g["Hash"] for g in static["AiGroups"]] == [901] and static["PlgGdTable"]
 assert not (r / bt.DEKU_S).exists(), "the real Deku Tree must stay untouched"
 # the collision ends up where the map says: host position + box offset = Link's arrival + the map's coordinates
 import zstool  # noqa: E402
-host = next(a for a in static["Actors"] if a["Gyaml"].startswith(scene))
+host = next(a for a in static["Actors"] if "_Host_" in a["Gyaml"])
 pack = zstool.Sarc(zsmod.unzs((r / f"Pack/Actor/{host['Gyaml']}.pack.zs").read_bytes(), game.dicts)[0])
 shape = byml.loads(pack.read(next(n for n in pack.names() if "ShapeParam" in n)))
 for b, want in zip(shape["Box"], (b for b in arena["boxes"] if b["solid"]), strict=True):
@@ -180,6 +192,27 @@ for b, want in zip(shape["Box"], (b for b in arena["boxes"] if b["solid"]), stri
 again = tmp / "again"
 kaemap.build(arena, game, again)
 assert all(p.read_bytes() == (again / p.relative_to(mod)).read_bytes() for p in mod.rglob("*") if p.is_file()), "same map, same mod"
+
+# another scene name, with or without Zz_, or another material changes that and nothing else
+import mapdiff  # noqa: E402
+small = layout(FLOOR + box([5, -1, -5], [6, 3, 5]))
+old = small["scene"]
+base, last, prefixed, soil = (tmp / n for n in ("base", "last", "prefixed", "soil"))
+kaemap.build(small, game, base)
+kaemap.build(small, game, last, "Zz_" + old)
+kaemap.build({**small, "scene": "Zz_" + old}, game, prefixed)
+kaemap.build({**small, "night_spawns": "stalchild"}, game, soil)
+assert kaemap.verify(last, game) == [] and kaemap.verify(soil, game) == []
+assert byml.read(last / "romfs" / bt.GAMEBANCINFO, game.dicts)[-1]["__RowId"] == "Zz_" + old
+assert all(p.read_bytes() == (prefixed / p.relative_to(last)).read_bytes() for p in (last / "romfs").rglob("*") if p.is_file())
+for p in (p for p in base.rglob("*.zs") if "ResourceSizeTable" not in p.name):
+    a = zsmod.unzs(p.read_bytes(), game.dicts)[0]
+    rel = p.relative_to(base).as_posix()
+    b = zsmod.unzs((last / mapdiff.rename(rel, old, "Zz_" + old)).read_bytes(), game.dicts)[0]
+    assert mapdiff.compare(a, b, old, "Zz_" + old) == [], rel
+    changed = mapdiff.compare(a, zsmod.unzs((soil / rel).read_bytes(), game.dicts)[0], "", "")
+    assert all("MaterialPresets" in x and x.endswith("-> 'Material_Soil'") for x in changed), changed
+    assert len(changed) == (2 if "_Host_" in rel else 0), rel
 
 
 field = byml.loads((r / new(bt.DEKU_BANC)).read_bytes())
@@ -241,7 +274,7 @@ broken(bt.GAMEBANCINFO, lambda t: t.reverse(), "not sorted")
 broken(bt.GAMEBANCINFO, lambda t: t.__delitem__(slice(None)), "no row for")
 broken(bt.STARTPOS, lambda t: t.pop(scene), "no entry for")
 broken(bt.KOKIRI, drop(DOOR), "no door in Kokiri Forest")
-broken(f"Pack/Actor/{scene}_Host_00.pack.zs", None, "a new actor without a pack")
+broken(f"Pack/Actor/{host['Gyaml']}.pack.zs", None, "a new actor without a pack")
 broken(new(bt.DEKU_AABB), None, "missing")
 size_table = r / bt.RSTB
 good = size_table.read_bytes()

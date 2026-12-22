@@ -947,33 +947,42 @@ Test: the same map with far fewer blocks (well under 20,000), entered several ti
 
 **S34 result (20 Nov 2026): still does improper loading.** Freeing 21.0 MiB from `KaeGae_MapHost_00..13`'s `InstanceHeapSize` (`2,124,064 → 551,200`) did not fix it, **ruling out the shared host-heap hypothesis**. Next: either reduce total PreActor count (e.g. per-material greedy merging) or inspect PreActor / host creation on scene reload in `main`.
 
-**Likely cause found in `main` (22 Dec 2026, not proven in the game):** the game's list of nearby objects holds 17,550, and what doesn't
+**A limit found in `main` (22 Dec 2026):** the game's list of nearby objects holds 17,550, and what doesn't
 fit is skipped without an error. S32 fits, S28 and S33 don't. In a replay of the fill rules, S28 and S33 lose the collision host
-under the entrance. Details: `docs/custom-maps.md`, "The list of nearby
+under the entrance. S36 tested whether that is the cause: **it isn't the whole one**. Details: `docs/custom-maps.md`, "The list of nearby
 objects holds 17,550".
 
 | Test | What it changes (one change per test) | Blocks | Tells us |
 |---|---|---|---|
-| **S36. S34 with host `LoadRadius` 400 m (run this one first)** | S34 with `KaeGae_MapHost_00..13` `LoadRadius` raised from 200 m to 400 m: 14 values in `RSDB/ActorInfo`, same unpacked size | 65,858 | Block count, nearby count and memory settings stay the same, only the hosts' place in the list changes. 6 of 6 proper while S34 fails: the full list was the cause, and this is the fix |
-| S35. S33 with block `LoadRadius` 30 m | S33 with `KaeGae_MC_00..44` `LoadRadius` lowered from 180 m to 30 m in `RSDB/ActorInfo` (40 m with `UnloadRadiusOffset`; 8,451 objects then count as nearby at the entrance in the replay) | 65,858 | The total stays the same, but two things change: the nearby count drops, and the hosts come before the blocks. 8 of 8 proper: it was the list, but not which of the two mattered. Still improper: something that grows with the total (memory or loading time). No game actor type has a `LoadRadius` under 100 m, so this cell size is untried |
+| S36. S34 with host `LoadRadius` 400 m | S34 with `KaeGae_MapHost_00..13` `LoadRadius` raised from 200 m to 400 m: 14 values in `RSDB/ActorInfo`, same unpacked size | 65,858 | Block count, nearby count and memory settings stay the same, only the hosts' place in the list changes. Whether the full list is the cause |
+| S35. S33 with block `LoadRadius` 30 m | S33 with `KaeGae_MC_00..44` `LoadRadius` lowered from 180 m to 30 m in `RSDB/ActorInfo` (40 m with `UnloadRadiusOffset`; 8,451 objects then count as nearby at the entrance in the replay) | 65,858 | The total stays the same, but two things change: the nearby count drops, and the hosts come before the blocks. Never built. No game actor type has a `LoadRadius` under 100 m, so this cell size is untried |
 
-**S36 is being built and has not been run.** It can be made from a built S34, without the romfs, the `.glb` or the textures.
+**S36 result (22 Dec 2026): still improper loading, 6 of 6 loads.** S34, the control, failed 3 of 3 the same day. One load per start of the emulator. It
+was made from the built S34, 14 values changed.
 
-How to run S36: first S34 in the same session, until it fails once (up to 6 loads), as the control. Then S36, 6 loads, loading the save from
-before the door each time. If S34 fails about half the time, 6 lucky loads in a row have about a 2 % chance.
-
-| Result | Signs | Meaning |
+| Build | Good loads | Seen |
 |---|---|---|
-| Pass | 6 of 6: Link lands, HUD and control work | The full list was the cause, and this is the fix |
-| Fail | Black screen, no control, y keeps falling | The hosts' place in the list isn't the (whole) cause. Wait 60 seconds: a late landing points to timing, none to memory or something else |
-| No answer | S34 never fails either | Repeat before concluding anything |
+| S34 | 0 of 3 | Black, no control, falling: y -359 to -370 after 15 seconds, -2975 a minute later |
+| S36 | 0 of 6 | Black, no control, but resting at the right floor height: y 91.00, the same 75 seconds later |
 
-Optional, on one proper load of each: noclip from the entrance to x = -80, wait a few seconds, go to x = 64, z = 18 and switch noclip off
-above the ground. By the replay S34 should have no floor there, and S36 should.
+So a bigger `LoadRadius` for the hosts brings the floor back and **does not make the map load**. The cause is open. That other scene objects are
+dropped from the same list is a guess. S34 had only failed after a reload or two before; why it now failed on every first load is unknown.
 
-How to run S35, if it's still needed: 8 entries in one session, loading the save from before the door each time. S33 fails within about 2, so 8 proper
-loads in a row wouldn't be luck. If one is improper, wait 60 seconds and note whether Link lands: late
-collision would point to loading time, none at all to memory.
+The pause menu isn't drawn in this state and has Save above Load, so restart the emulator instead of loading a save blindly.
+
+## The arena at night and scene names (N1 to N5, 21 and 22 Dec 2026)
+
+Built with `tools/kaemap.py`, not `build_tests.py`. Results and what they mean: [map-builder.md](../../docs/map-builder.md).
+
+| Test | What it is | Result |
+|---|---|---|
+| N1 | The arena with `night_spawns` and `enemy_floor`, boxes of wood | No Stalchildren (21 Dec) |
+| N2 | N1 with the Deku Tree's walking mesh | No Stalchildren (21 Dec) |
+| N3 | The arena with `enemy_floor` and a placed Wolfos and Blue Tektite, no spawner | The Wolfos works (21 Dec); nothing recorded for the Tektite |
+| N4 | N1 without the scene's `DungeonParam` | No Stalchildren (21 Dec) |
+| N5 | N1 with boxes of soil | **Stalchildren rise, fight, can be beaten and dig in after morning** (22 Dec) |
+| `KaeGae_Arena` | The plain arena; a save made without a map | Save and door work (22 Dec) |
+| `Zz_KaeGae_Arena` | The same with only the scene renamed | Save, door and way out work, and a save made there loads with the map removed (22 Dec) |
 
 ## Dark Deku Tree (D1, D2, 22 Nov 2026)
 

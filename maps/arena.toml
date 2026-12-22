@@ -1,6 +1,6 @@
 # A small walled arena. Metres; (0, 0, 0) is the ground under Link where he arrives, -z is ahead of him, y is up.
 # Format: docs/map-builder.md
-scene = "KaeGae_Arena"
+scene = "Zz_KaeGae_Arena"       # Zz_: a new scene should sort after the game's own
 name = "Arena"
 
 [[box]]                         # the floor

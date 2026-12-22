@@ -27,6 +27,9 @@ path. Several inherit through `$parent`.
 Placed by an area actor in the scene: `StalchildAutoPlacementArea`, and `ForbidAutoPlacementAreaBox / Cylinder / Sphere`
 (areas where nothing spawns).
 
+Stalchildren also need the right ground: the spawner drops a spot whose floor material is Stone or Wood (read in the 1.1.1 `main`; in a custom
+map they came on soil and not on wood, see [map-builder.md](map-builder.md#why-the-floor-is-soil-for-stalchildren)).
+
 ## Fields
 
 Common (counts and times; the unit of the intervals is presumably frames, not checked):
