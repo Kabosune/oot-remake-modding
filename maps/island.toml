@@ -1,0 +1,61 @@
+# A small floating island with a ruined shrine: every model and texture is our own (maps/island/make.py makes them; run
+# it first). Metres; (0, 0, 0) is the ground under Link where he arrives, -z is ahead of him, y is up.
+# Format: docs/map-builder.md
+scene = "Zz_KaeGae_Island"
+name = "Island"
+
+[[mesh]]                        # what Link can touch: seen and solid
+file = "island/made/solid.obj"
+
+[[mesh]]                        # leaves, branches and the far rocks: only for looks
+file = "island/made/looks.obj"
+solid = false
+
+[[material]]
+name = "grass"
+albedo = "island/made/grass_albedo.png"
+normal = "island/made/grass_normal.png"
+roughness = "island/made/grass_rough.png"
+surface = "grass"
+
+[[material]]
+name = "rock"
+albedo = "island/made/rock_albedo.png"
+normal = "island/made/rock_normal.png"
+roughness = "island/made/rock_rough.png"
+surface = "stone"
+
+[[material]]
+name = "brick"
+albedo = "island/made/brick_albedo.png"
+normal = "island/made/brick_normal.png"
+roughness = "island/made/brick_rough.png"
+surface = "stone"
+
+[[material]]
+name = "marble"
+albedo = "island/made/marble_albedo.png"
+normal = "island/made/marble_normal.png"
+roughness = "island/made/marble_rough.png"
+surface = "stone"
+
+[[material]]
+name = "wood"
+albedo = "island/made/wood_albedo.png"
+normal = "island/made/wood_normal.png"
+roughness = "island/made/wood_rough.png"
+surface = "wood"
+
+[[material]]
+name = "leaves"
+albedo = "island/made/leaves_albedo.png"
+normal = "island/made/leaves_normal.png"
+roughness = "island/made/leaves_rough.png"
+surface = "grass"
+
+[[material]]
+name = "crystal"
+albedo = "island/made/crystal_albedo.png"
+normal = "island/made/crystal_normal.png"
+roughness = "island/made/crystal_rough.png"
+surface = "stone"

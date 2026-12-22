@@ -39,7 +39,8 @@ python3 tools/kaemap.py build   maps/arena.toml --romfs <your dump's romfs> --ou
 python3 tools/kaemap.py verify  "<dir>/KaeGae Map - Arena" --romfs <your dump's romfs>
 ```
 
-Needs Python 3.11 and `pip install zstandard numpy` (`pillow` too for `preview`). `build` makes `KaeGae Map - <name>/romfs/`;
+Needs Python 3.11 and `pip install zstandard numpy` (`pillow` too for `preview`; `pillow astc-encoder-py` for maps with
+their own models). `build` makes `KaeGae Map - <name>/romfs/`;
 that folder goes into the emulator's `load/0400486024DEC000/`. Fritchii lists a new mod switched off, so
 switch it on in the game's Add-Ons. Use one map at a time, and no other mod with its own
 resource size table.
@@ -56,8 +57,8 @@ All numbers are metres. `(0, 0, 0)` is the ground under Link where he arrives, `
 | `tile` | Visible blocks are cut into pieces of at most this size (default 4), so the stone texture isn't stretched far |
 | `lighting` | `"field"` (default): Hyrule Field's sky, sun, effects and shadows. `"mixed"`: its sky and sun, with the Deku Tree's other light settings (harsher, no shadows) |
 | `night_spawns` | `"stalchild"`: Hyrule Field's Stalchildren, which come out between 20:00 and 6:00. The boxes then count as soil unless the map says otherwise. Give it an `enemy_floor` too |
-| `box_material` | What all the boxes count as, walls too: one of the game's collision presets, such as `"Material_Soil"`, `"Material_Grass"` or `"Material_Stone"`. It doesn't change how they look. Default: `"Material_Soil"` with `night_spawns`, else `"Material_Wood_Thick"`. The builder doesn't check that the game has the preset |
-| `enemy_floor` | `{from = [x, z], to = [x, z]}`: the level ground (y 0) enemies can find their way on. Stay 0.4 m off the walls; pillars inside it aren't cut out. Without it the map has the Deku Tree's routes, which don't fit. A placed Wolfos and Stalchildren worked with it |
+| `box_material` | What all the boxes count as (models have `surface` instead), walls too: one of the game's collision presets, such as `"Material_Soil"`, `"Material_Grass"` or `"Material_Stone"`. It doesn't change how they look. Default: `"Material_Soil"` with `night_spawns`, else `"Material_Wood_Thick"`. The builder doesn't check that the game has the preset |
+| `enemy_floor` | `{from = [x, z], to = [x, z]}`: the level ground (y 0) enemies can find their way on. Stay 0.4 m off the walls; box pillars inside it aren't cut out. [On models](#enemies-on-models) the ground has to be flat there. Without it the map has the Deku Tree's routes, which don't fit. A placed Wolfos and Stalchildren worked with it |
 | `[[enemy]]` | `actor` (e.g. `"Enemy_Wolfos"`), `at` and `yaw` (degrees): one of the game's enemies. A Wolfos works; no other enemy has a recorded result |
 | `[[box]]` | `from` and `to`: two opposite corners, the lower numbers in `from` |
 | `[[stairs]]` | The same, plus `steps` and `up` (`"+x"`, `"-x"`, `"+z"`, `"-z"`: the way they climb) |
@@ -68,8 +69,7 @@ The way out is always in the same place: behind Link, about 3 to 9 m from where 
 Walking in there takes him back to Kokiri Forest. Leave level floor (y 0) there, up to z 9.5; the arena has a doorway
 and a passage.
 
-Every block is the game's 1 m stone block (`Land_SacredForest_Prop_A_06`), scaled. Chests and other textures aren't
-supported yet.
+Every box is drawn with the game's 1 m stone block (`Land_SacredForest_Prop_A_06`), scaled. Chests aren't supported yet.
 
 ### Scene names
 
@@ -82,7 +82,7 @@ same save loaded once the scene sorted last. On Fritchii we saw no problem with 
 without a map loaded with `KaeGae_Arena` and with `Zz_KaeGae_Arena`, and one made with `Zz_KaeGae_Arena` loaded without it. Longshot and a
 real Switch 2 weren't tried.
 
-Putting `Zz_` in front of an existing map's name changes only the scene's name: its placement hashes and collision hosts stay the same.
+Putting `Zz_` in front of an existing map's name changes only the scene's name: its placement hashes, collision hosts and models stay the same.
 
 ### Notes on enemies (read from the game's files, 22 Dec 2026)
 
@@ -109,12 +109,97 @@ proven:** the two builds weren't compared on the same day.
 
 Set `box_material` for something else. `check` warns if it's wood or stone.
 
+## Your own models
+
+`[[mesh]]` brings in an OBJ file (from Blender or a script; metres, Y up) and `[[material]]` says how each of its materials
+looks. Collision is made from the same triangles, so slopes, ramps and round shapes are meant to be solid just as they look.
+[`maps/island.toml`](../maps/island.toml) is an example; run `python3 maps/island/make.py` first, which makes its models and
+textures. Boxes and meshes can be mixed.
+
+| Setting | Meaning |
+|---|---|
+| `[[mesh]]` `file` | The OBJ, from the map file's folder. Its `usemtl` names pick the materials |
+| `at` | Moves it: `[x, y, z]` |
+| `visible`, `solid` | `solid = false` for leaves and far scenery; `visible = false` for a simpler collision model of its own |
+| `[[material]]` `name` | Up to 16 letters or digits, as in the OBJ |
+| `albedo` | The colour picture (stored at 512 x 512) |
+| `normal` | A normal map, green up (OpenGL style; stored at 768 x 768). Left out: flat |
+| `roughness` | A grey picture (stored at 512 x 512), or a number from 0 (mirror) to 1 (matt). Default 0.8 |
+| `surface` | What Link walks on: `dirt`, `grass`, `sand`, `snow`, `stone` (default), `metal`, `wood`, `ice` |
+
+- Textures repeat outside 0 to 1. Faces are one-sided: seen from their front (counter-clockwise) only.
+- Up to 65,535 vertices per material and map. Keep the models within about 64 m of their middle, or edges get rounded.
+- No see-through or glowing materials yet: every material uses the stone block's shader.
+
+**Status (22 Dec 2026): `maps/island.toml` works** in Fritchii v6.5 on 1.1.1. Claude ran the tests; KaboWabo hasn't recorded seeing them.
+
+**The game ran it under its old scene name, `KaeGae_Island`.** The map now uses `Zz_KaeGae_Island` ([why](#scene-names)), and that build hasn't been
+in the game yet.
+
+| Tried in the game | Result |
+|---|---|
+| Loading | Loads, 60 FPS in the first test |
+| Models | Visible, with their textures and shadows (since b3543b9; before that they were invisible) |
+| Mesh collision | Link stands on the ground, follows the path, walks up the ramp (about 28°) and stops at both arch pillars |
+| Boulder, tree, shrine | Solid. He can step onto the boulder. The tree, a column and the crystal stop him; the shrine has no walls, and its altar can be climbed |
+| The edge | Nothing stops him. He falls, the screen is black for about 2 seconds, and he is back at the entrance with one heart less |
+| The way out | Works, and so does going in again: HUD and control both times |
+| A placed Wolfos | Stands on the grass, follows Link, bites and can be beaten. It needs [`enemy_floor`](#enemies-on-models), and isn't in `maps/island.toml` |
+
+- **Not tested:** sound, saving there, slopes steeper than the ramp, Longshot, 1.0.0, a real Switch 2. One boulder and one tree were tried.
+- The game froze once on a black screen, after a warp to the Market by mistake. The cause isn't known.
+
+### Enemies on models
+
+- `check` takes the ground's height from the solid triangles, so an `[[enemy]]` can stand on a hill. It refuses one more than 1 m above the
+  ground, under it or inside a model.
+- `enemy_floor` is one level face at y 0, whatever the ground does. On models, `check` only allows it where the ground is within 0.2 m of y 0
+  everywhere and no model stands in it, and says where it isn't. An enemy outside it gets a warning: it can't find its way there.
+- **Why 0.2 m**, the strictest of three limits in the game: enemies take a higher step for a wall (`ThresholdStepHeightOffsetAsWall` 0.2 in
+  `EnemyBase`'s `CharacterControllerParam`, read from the files; what it does is taken from its name). The Stalchild spawner looks for the
+  walking mesh from 0.5 m below the spot to 1.5 m above it (`0x111dfc4` to `0x111dff0` in the 1.1.1 `main`). The path-finder's
+  `VerticalTolerance` defaults to 3.5 m (`0x3ef66a8`).
+- On the island, the largest rectangle that passed is `enemy_floor = {from = [-3.5, -8], to = [3.5, 8]}`: the path and the grass beside it,
+  from the arrival almost to the arch. It wasn't an exhaustive search.
+- **Hills need a real walking mesh.** `tools/navmesh.py` only fills in SageRoom's file, which has room for 12 faces, 51 edges and 27
+  vertices. For slopes it would have to write a larger file: faces that follow the ground, kept away from walls and drops, edges that know
+  their neighbours, the search tree over the faces, and the coarse route map (clusters). None of that is written.
+
+**Seen in the game on 22 December:** the island with these lines added, the first one above the first `[[mesh]]`. The Wolfos stood on the grass, came to
+Link, bit him (and killed him on the first visit) and was beaten on the second.
+
+```toml
+enemy_floor = {from = [-3.4, -7.9], to = [3.4, 2.5]}
+
+[[enemy]]
+actor = "Enemy_Wolfos"
+at = [2.5, 0, -6]
+```
+
+**Not checked:** whether enemies stop at the borders of `enemy_floor`, any other enemy on a model map, an enemy on a hill.
+
+**Stalchildren on the island** haven't been tried. The spawner refuses Stone (7) and Wood (14); read from the built collision file:
+
+| Ground | `surface` | Stalchildren |
+|---|---|---|
+| Grass, most of what can be walked on | `grass` (2) | Not refused for the material |
+| The path, arch, shrine, boulders and rock | `stone` (7) | Refused |
+| Ramp, deck, tree trunks | `wood` (14) | Refused |
+
+They also need the walking mesh with 0.6 m of room around the spot, so with the flat `enemy_floor` above only the grass strips beside the path
+are left. The materials stay as they are: grass already passes.
+
+How it works: each material becomes a copy of the stone block's actor with new geometry and textures
+([`tools/kaemesh.py`](../tools/kaemesh.py)). The solid triangles become a `.bphsh` ([`tools/phsh.py`](../tools/phsh.py)) on
+the same kind of collision host as the boxes, through `PhshMesh` instead of `Box` in its `ShapeParam`.
+
 ## What is checked without the game
 
 `check` (the layout): Link has solid ground and isn't inside a box; the total block count stays under
 12,000 (12,749 loaded properly 3 of 3 times in S32; 25,471 didn't always in S28) and the blocks near one spot under 6,000
 (S30 stopped drawing at about 6,400). **Larger maps aren't supported:** they fail to load, and [why](custom-maps.md#large-maps-dont-load-reliably-the-cause-is-open) is
-open. It also looks at boxes that overlap, whether Link can reach the way out and how much of the floor he can walk to.
+open. It also looks at boxes that overlap, whether Link can reach the way out, how much of the floor he can walk to,
+whether enemies stand on solid ground and whether `enemy_floor` is level ground.
 
 `verify` (the built files, also run by `build`): each known cause of a crash or stall in the
 [test log](../mods/custom-map-tests/README.md).

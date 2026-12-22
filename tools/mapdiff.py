@@ -22,8 +22,8 @@ RSTB = "ResourceSizeTable"
 
 
 def rename(text, old, new):
-    """The scene's name only: a collision host (<map>_Host_00) keeps the map file's name when --scene renames a build."""
-    return re.sub(re.escape(old) + "(?!_Host_)", new, text) if old else text
+    """The scene's name only: hosts and models (<map>_Host_00, _Mesh_00, _M_grass) keep the map file's name in a renamed build."""
+    return re.sub(re.escape(old) + "(?!_(Host|Mesh|M)_)", new, text) if old else text
 
 
 def renamed(v, old, new):

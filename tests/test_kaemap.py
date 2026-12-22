@@ -93,6 +93,44 @@ assert near(slab, [((-4.9, -0.9, -4.9), (4.9, -0.1, 4.9))]), slab
 assert near(post, [((-4.9, -0.9, -4.9), (5.3, -0.1, 4.9)), ((5.1, -0.9, -4.9), (5.9, 2.9, 4.9))]), post
 # and cut between the tiles' joints: tiles meet at x 0, fillers at -2.5 and 2.5
 assert sorted({round(lo[0], 6) for lo, _ in kaemap.fillers(layout("tile = 5\n" + FLOOR))}) == [-4.9, -2.5, 2.5]
+# own models: a sloped sheet from an OBJ is ground Link can stand on and walk up; a steep one isn't
+def sheet(rise):
+    (tmp / "s.obj").write_text(f"v -5 0 5\nv 5 0 5\nv 5 0 -5\nv -5 0 -5\nv 5 {rise} -15\nv -5 {rise} -15\nusemtl m\nf 1 2 3 4\nf 4 3 5 6\n")
+    (tmp / "m.png").write_bytes(b"")
+    m = layout('[[mesh]]\nfile = "s.obj"\n[[material]]\nname = "m"\nalbedo = "m.png"\nsurface = "grass"\n')
+    assert kaemap.check_map(m)[0] == []
+    return m, kaemap.walkable([], tris=kaemap.solid_triangles(m)[0])
+
+
+assert sheet(5)[1][0] == 200.0 and sheet(20)[1][0] == 105.0   # its first half-metre row only
+part = kaemap.models(sheet(5)[0])["m"]
+verts, index = kaemap.kaemesh.vertices(part)
+assert len(verts) == 8 and np.allclose(verts["p"][index][:, :, :3], part["p"], atol=0.01)   # a hard edge: 4 + 4 corners
+try:
+    layout('[[mesh]]\nfile = "s.obj"\n')
+except kaemap.MapError as e:
+    assert "no [[material]] for m" in str(e)
+else:
+    raise AssertionError("a mesh without its material was accepted")
+# enemies on models: the ground's height comes from the collision mesh. Level to z -5, then a slope up to y 5 at z -15
+SLOPE = '[[mesh]]\nfile = "s.obj"\n[[material]]\nname = "m"\nalbedo = "m.png"\n'
+sheet(5)
+assert problems(SLOPE + enemy([2, 0, -2])) == "" and problems(SLOPE + enemy([2, 2.5, -10])) == ""
+assert "the ground is at y 0.00" in problems(SLOPE + enemy([2, 3, -2])) and "no solid ground" in problems(SLOPE + enemy([9, 0, 0]))
+assert "under the ground, which is at y 2.50" in problems(SLOPE + enemy([2, 0, -10]))
+routes = lambda lo, hi: f"enemy_floor = {{from = {lo}, to = {hi}}}\n" + SLOPE  # noqa: E731
+assert problems(routes([-4.6, -4.9], [4.6, 4.6])) == "" and problems(routes([-5, -5.3], [5, 5])) == ""   # 15 cm up: a step
+assert "Slopes" in problems(routes([-4, -9], [4, 4])) and "there is no ground" in problems(routes([-4, -4], [6, 4]))
+away = kaemap.check_map(layout(routes([-4, -4], [4, 4]) + enemy([2, 2.5, -10])))
+assert away[0] == [] and "outside enemy_floor" in away[1][0], away
+# a model standing on level ground: not a floor for enemies there, and nothing can stand inside it
+(tmp / "post.obj").write_text("".join(f"v {x} {y} {z}\n" for x in (1, 2) for y in (-0.5, 1) for z in (-2, -1)) + "usemtl m\n" + "".join(
+    f"f {f}\n" for f in ("1 2 4 3", "5 7 8 6", "1 5 6 2", "3 4 8 7", "1 3 7 5", "2 6 8 4")))
+POST = '[[mesh]]\nfile = "post.obj"\n'
+assert "reaches up to y 1.00" in problems(routes([-4, -4], [4, 4]) + POST) and problems(routes([-4, -4], [0.9, 4]) + POST) == ""
+assert "inside a solid model" in problems(SLOPE + POST + enemy([1.5, 0, -1.5])) and problems(SLOPE + POST + enemy([1.5, 1, -1.5])) == ""
+# boxes and models together: either can be the ground
+assert problems(ground([-4, -4], [4, 4]) + POST.replace("post", "s") + SLOPE.split("\n", 2)[2] + enemy([2, 0, -2])) == ""
 # collision is split into hosts the game accepts
 many = [((x, 0, z), (x + 1, 1, z + 1)) for x in range(60) for z in range(60)]
 parts = kaemap.host_parts(many)
@@ -238,6 +276,36 @@ try:
     raise AssertionError("accepted another version's file")
 except ValueError:
     pass
+# the same on a model: a mesh host, the enemy and its floor in one map (the mesh is invisible: no stone model in the dump)
+phsh = kaemap.phsh
+kind = struct.pack(">I", 12) + b"TYPE" + bytes(4)
+head = bytearray(0xA0)
+head[0x18] = 7
+stone = phsh.generate([(0, 0, 0), (0, 0, 1), (1, 0, 0)], [(0, 1, 2)], kind, bytes(head), bytes(16), b"\xff" * 16)
+put(kaemap.PHSH.format(kaemap.kaemesh.FMDB), stone)
+hill = layout(routes([-4, -4], [4, 4]).replace('"s.obj"', '"s.obj"\nvisible = false') + "surface = 'grass'\n" + enemy([2, 0, -2]))
+assert kaemap.check_map(hill)[0] == []
+sloped = tmp / "sloped"
+kaemap.build(hill, game, sloped)
+assert kaemap.verify(sloped, game) == [], kaemap.verify(sloped, game)
+placed = byml.read(sloped / "romfs" / kaemap.bt.DEKU_S.replace(bt.DEKU, hill["scene"]), game.dicts)["Actors"]
+foe = [a for a in placed if a["Gyaml"] == "Enemy_X"]
+assert len(foe) == 1 and np.allclose(foe[0]["Translate"], np.add(bt.SPAWN, [2, 0, -2]))
+hill_host = next(a for a in placed if "_Mesh_" in a["Gyaml"])
+renamed = tmp / "renamed"
+kaemap.build({**hill, "scene": "Zz_" + hill["scene"]}, game, renamed)      # Zz_ renames the scene, not its mesh host
+assert kaemap.verify(renamed, game) == [] and (renamed / f"romfs/Pack/Actor/{hill_host['Gyaml']}.pack.zs").is_file()
+for p in (p for p in sloped.rglob("*.zs") if "ResourceSizeTable" not in p.name):
+    other = renamed / mapdiff.rename(p.relative_to(sloped).as_posix(), old, "Zz_" + old)
+    assert mapdiff.compare(*(zsmod.unzs(f.read_bytes(), game.dicts)[0] for f in (p, other)), old, "Zz_" + old) == [], p.name
+assert mapdiff.rename("A/A_Host_00 A_Mesh_00 A_M_grass", "A", "Zz_A") == "Zz_A/A_Host_00 A_Mesh_00 A_M_grass"
+shape = phsh.split(zsmod.unzs((sloped / "romfs" / kaemap.PHSH.format(hill_host["Gyaml"])).read_bytes(), game.dicts)[0])
+corners = phsh.triangles(shape)[0] / 512 + hill_host["Translate"] - np.array(bt.SPAWN)
+assert len(corners) == 4 and np.allclose((corners.min((0, 1)), corners.max((0, 1))), ((-5, 0, -15), (5, 5, 5)), atol=0.01)
+assert set(struct.unpack("<4I", shape["mat"])) == {kaemap.SURFACES["grass"], 0}
+mesh = zsmod.unzs((sloped / "romfs" / kaemap.NAVMESH.replace(bt.DEKU, hill["scene"])).read_bytes(), game.dicts)[0]
+corners = np.frombuffer(mesh, "<f4", 16, at).reshape(4, 4)[:, :3] - np.float32(bt.SPAWN)
+assert np.allclose(corners, [(4, 0, -4), (4, 0, 4), (-4, 0, 4), (-4, 0, -4)], atol=1e-4), corners
 mixed = tmp / "mixed"
 kaemap.build({**arena, "lighting": "mixed"}, game, mixed)
 assert kaemap.verify(mixed, game) == []

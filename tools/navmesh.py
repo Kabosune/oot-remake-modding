@@ -4,7 +4,7 @@
 The game's smallest room mesh, SageRoom's, is cut down in place to a single four-sided face. Its size, types and
 offsets stay as they are; only the values below and the item counts change, so no Havok writer is needed. It's read
 from the user's own dump. The offsets are for game version 1.1.1 and are checked first. In the game (21 and
-22 Dec 2026, the arena) a Wolfos and Stalchildren walk on it and reach Link.
+22 Dec 2026) a Wolfos and Stalchildren walk on it and reach Link in the arena, and a Wolfos on the island.
 
 Layout, read from the game's files (22 Dec 2026): a 0x30-byte Phive header, then a Havok tagfile. Its ITEM section is
 a list of (type and flags, offset in DATA, count), 12 bytes each.
