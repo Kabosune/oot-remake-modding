@@ -1,9 +1,26 @@
 # Game versions 1.0.0 and 1.1.1
 
-The game shipped as 1.0.0 (main build `33FA6C2C23848282A77E8B88A0A93F4887C55920`) and got one
-update, 1.1.1 (`E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348`), the day before launch: Zelda Notes
-support and fixes. KaeGae supports both. This page says what differs, how the 1.0.0 symbol pack
-was made (17 November 2026), and how to add to it.
+The game shipped as 1.0.0 (main build `33FA6C2C23848282A77E8B88A0A93F4887C55920`) and got
+its first update, 1.1.1 (`E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348`), the day before launch: Zelda
+Notes support and fixes. KaeGae supports these two. This page says what differs, how the 1.0.0
+symbol pack was made (17 November 2026), and how to add to it.
+
+## 1.1.2 and 1.1.3 exist and aren't supported yet
+
+KaeGae has no symbol pack for either, so **stay on 1.1.1 to use the mods**. We haven't had either
+version's files here: everything in this table is reported by others, not checked by us (as of
+21 December 2026).
+
+| | 1.1.2 | 1.1.3 |
+|---|---|---|
+| Released | 25 November 2026 ([ZSR](https://www.zsr.gg/oot2026/general/game-versions)); [Nintendo UK](https://www.nintendo.com/en-gb/Support/Purchases-Subscriptions/Games/How-to-Update-The-Legend-of-Zelda-Ocarina-of-Time-3235369.html) says the 26th | 1 December 2026 (both). The newest one Nintendo lists |
+| Version | not known | v262144 ([nxnative](https://github.com/seedds/nxnative/blob/main/dm/games/0400486024DEC000/README.md)) |
+| main build ID | not known | starts `B28817987AEBB30DD74F48B5868D0847` ([nxnative](https://github.com/seedds/nxnative/blob/main/dm/games/0400486024DEC000/game.tsv); [MasterSword](https://github.com/STS78721/OOT-MASTERSWORD/blob/main/builder/crates/game-files/src/checks.rs) has the same first 8 digits) |
+| Glitches removed (ZSR) | Jumpslash Cancel, Actor Jump, Bomb Pose, Infinite Hover Boots | Chest Minigame Storage |
+
+nxnative also reports that 1.1.3 rebuilt `main` only (`subsdk0` and `sdk` are 1.1.1's), that it found
+all 25 functions it uses once each, and that 20 of the 8,384 `Pack/` files in both versions changed.
+So `tools/port_pack.py` can probably make most of a 1.1.3 pack, but nobody has tried it here.
 
 ## What carries over and what doesn't
 

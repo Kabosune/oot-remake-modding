@@ -5,13 +5,13 @@ Nintendo Switch 2 (the 2026 remake), plus mods built with them.
 
 Everything here was made on game version 1.1.1. **Mods built on KaeGae Core also run on 1.0.0**
 (from Core 0.8.4: Core carries the addresses for both, the mods stay the same). The standalone
-patches (the 1.x downloads) and the romfs mods are 1.1.1 only for now; see
-[game versions](docs/game-versions.md).
+patches (the 1.x downloads) and the romfs mods are 1.1.1 only for now. **1.1.2 and 1.1.3 exist and aren't
+supported yet: stay on 1.1.1 to use the mods.** See [game versions](docs/game-versions.md).
 
 | | 1.1.1 | 1.0.0 |
 |---|---|---|
 | Title ID | `0400486024DEC000` | `0400486024DEC000` |
-| Version | v131072 (the update) | v65536 (the base game, no update) |
+| Version | v131072 (the first update) | v65536 (the base game, no update) |
 | main build ID | `E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348` | `33FA6C2C23848282A77E8B88A0A93F4887C55920` |
 
 Other builds will need their addresses found again (`tools/port_pack.py` does most of it). The build scripts check every patched
@@ -82,7 +82,7 @@ say what's wrong with it.
 ## Docs
 
 - [Getting started](docs/getting-started.md): from your dump to a flat `main` image you can read and patch.
-- [Game versions](docs/game-versions.md): 1.0.0 and 1.1.1, what differs, how KaeGae Core runs the same mods on both.
+- [Game versions](docs/game-versions.md): 1.0.0 and 1.1.1, what differs, how KaeGae Core runs the same mods on both. 1.1.2 and 1.1.3 exist and aren't supported yet.
 - [The engine](docs/engine.md): what the Tears of the Kingdom engine (ModuleSystem) means for modding this game.
 - [romfs](docs/romfs.md): what's in the game's 26 GB of data, its compression, how to look inside, and the resource size table.
 - [Scenes, scene changes and spawn points](docs/warps.md): how doors / exits name their destination, and all 465 spawn points with coordinates.
@@ -144,7 +144,7 @@ themselves to it.
 
 - KaboWabo/Kabosune (me :3)
 - AI assistance (Claude Opus 5.5, Claude Fable 5.2, Claude Sonnet 5.5)
-- [NotRexed/Hookshot](https://github.com/NotRexed/Hookshot): the gameplay camera, view and player
+- [ItsNotRexed/Hookshot](https://github.com/ItsNotRexed/Hookshot): the gameplay camera, view and player
   findings that the first-person mod is built on, and the NUP / ZBIC tools used to get `main` out
   of a dump.
 - [craftycorvid/oot-mod](https://github.com/craftycorvid/oot-mod): the IPS32 conventions for this
