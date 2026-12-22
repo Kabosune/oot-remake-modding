@@ -99,6 +99,7 @@ say what's wrong with it.
 - [Memory map](docs/memory-map.md): which code cave and free memory each mod uses, so mods don't collide.
 - [Writing a patch](docs/writing-a-patch.md): how `tools/nxpatch.py` works and the rules for hooks.
 - [Modules](docs/modules.md): mods as their own `subsdk` module (KaeGae Core), hooking from a module, drawing, mouse and motion input.
+- [Running on a real Switch 2](docs/switch2-hardware.md): the likely reason the mods crash on a console, what to fix in Core first, and a short test plan.
 - [Ragdoll, faces and voices](docs/ragdoll-and-animation.md): starting and ending Link's ragdoll, moving its bodies, playing AS commands.
 - [What sloperinaGZ found](docs/sloperina-findings.md): a summary of the practice menu's findings (save fields, pausing, physics controller, actors) in this repo's addresses, and what they open up for the mods here.
 - [Community projects](docs/community.md): emulators, recomps, other mods and tools.
