@@ -68,6 +68,7 @@ class Process:
         self.log = []
         self.unresolved = []
         self.ticks = 0
+        self.longshot = False    # answer as Longshot does (GetInfo)
 
     # ---- memory ----
     def read(self, address, size):
@@ -193,10 +194,15 @@ class Process:
         elif svc == 0x1E:    # GetSystemTick: 2 ms a call, so nothing Core caches is seen twice
             self.ticks += 38400
             uc.reg_write(UC_ARM64_REG_X0, self.ticks)
-        elif svc == 0x29:    # GetInfo(_, type, handle, subtype): random numbers in strict mode, else nothing to tell
-            known = self.lose_registers and uc.reg_read(UC_ARM64_REG_X1) == 11
-            uc.reg_write(UC_ARM64_REG_X0, 0 if known else 0xE401)
-            uc.reg_write(UC_ARM64_REG_X1, 0x243F6A8885A308D3 if known else 0)
+        elif svc == 0x29:    # GetInfo: only RandomEntropy: Longshot's fixed pair, random numbers in strict mode
+            kind, which = uc.reg_read(UC_ARM64_REG_X1), uc.reg_read(UC_ARM64_REG_X3)
+            value = None
+            if self.longshot and kind == 11 and which < 2:
+                value = 0x5A3C9E1F0B7D2468 ^ (0x9E3779B97F4A7C15 * which)
+            elif self.lose_registers and kind == 11:
+                value = 0x243F6A8885A308D3
+            uc.reg_write(UC_ARM64_REG_X0, 0xE401 if value is None else 0)
+            uc.reg_write(UC_ARM64_REG_X1, value or 0)
         else:
             raise AssertionError(f"svc {svc:#x} isn't handled")
         if self.lose_registers:

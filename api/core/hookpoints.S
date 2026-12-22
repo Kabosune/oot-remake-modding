@@ -11,15 +11,17 @@
 //   slot 1  camera view       (0.8) f_804e48c0+0x830, after it has written a view's matrix (and
 //                              clear of Longshot's camera.view hook site at +0x7a8). x19 = camera,
 //                              x20 = view. Mid-function, so every register is live: the stub keeps
-//                              x16, x17, x29 and x30 and the module's entry (core/view_entry.S)
-//                              keeps the rest.
+//                              x16 and x30 and the module's entry (core/view_entry.S) the rest. The
+//                              stub hands camera and view over on the stack, not in x19 and x20: a
+//                              recompiler that trusts the calling convention (Longshot from v4.2.0)
+//                              doesn't promise a callee x19-x28.
 //
 // Each stub has the tag just before it, so the module can tell its own stub from someone else's.
 
     .section .text.hook, "ax"
     .p2align 2
 
-    .ascii  "KPHOOK01"               // the module checks this tag before it writes the slot
+    .ascii  "KPHOOK02"               // the module checks this tag before it writes the slot
 
     .global kp_hook_move
 kp_hook_move:
@@ -51,17 +53,16 @@ kp_hook_move:
 9:  str     d10, [sp, #-0x80]!       // the replaced instruction
     b       MOVE_SECOND_RET
 
-    .ascii  "KPHOOK01"
+    .ascii  "KPHOOK02"
     .global kp_hook_view
 kp_hook_view:
-    stp     x16, x17, [sp, #-0x20]!
-    stp     x29, x30, [sp, #0x10]
+    stp     x16, x30, [sp, #-0x20]!
+    stp     x19, x20, [sp, #0x10]    // camera, view: kp_view_entry reads them here
     adrp    x16, KP_HOOK_SLOTS
     ldr     x16, [x16, :lo12:KP_HOOK_SLOTS + 8]
     cbz     x16, 9f
-    blr     x16                      // (x19 = camera, x20 = view)
-9:  ldp     x29, x30, [sp, #0x10]
-    ldp     x16, x17, [sp], #0x20
+    blr     x16                      // ([sp, #0x10] = camera, [sp, #0x18] = view)
+9:  ldp     x16, x30, [sp], #0x20
     ldrb    w8, [x22, #0x54]         // the replaced instruction
     b       KP_HOOK_VIEW_RET
 
@@ -69,7 +70,7 @@ kp_hook_view:
     //                            signed). x0 = PouchMgr, x1 = name, w2 = mode, w3 = flag. The
     //                            module gets them and lr in x4 (still signed: core/pouch.c strips
     //                            it) and returns nonzero to skip the game's equip.
-    .ascii  "KPHOOK01"
+    .ascii  "KPHOOK02"
     .global kp_hook_equip
 kp_hook_equip:
     adrp    x16, KP_HOOK_SLOTS
