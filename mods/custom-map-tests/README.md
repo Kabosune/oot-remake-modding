@@ -975,9 +975,13 @@ So a bigger `LoadRadius` for the hosts brings the floor back and **does not make
 | S40 | S34 cut to 17,003 placed objects | 3 of 3 | No blocks missing ahead of Link; sky shows through the gaps between single blocks |
 | S41 | S34 cut to 21,002 placed objects | 1 of 3 | Good load: blocks missing in a straight cut. The others: black, y 89.74, z 14.71 |
 | S42 | The same world as 12 merged models (`[blocks]` in the map builder), 10 m higher | 3 of 3 | The whole map, 60 FPS, collision and the way out work. **Washed out from about 10:20 to 15:30**, blurry up close |
+| S43 | S42 with `lighting = "field"` | 1 of 1 | Real shadows, most of the glare gone, still pale around noon |
+| S44 | S42 with `brightness = 0.5` | not run | S45, S43 and S46 left no doubt |
+| S45 | S42 with both | 1 of 1 | Right colours from 9:28 to 15:30. Dusk and night darker than in S43 and S42. Blurry up close |
+| S46 | S45 with `sharp = true` | 1 of 1, and a second entry | As S45, and crisp. 60 FPS, clear weather and rain fine, the way out works. **Dusk and night are dark in the shade** |
 
-**S43 to S46 are built and not run.** S43 is S42 with `lighting = "field"`, S44 is S42 with `brightness = 0.5`, S45 has both, and S46 is S45 with `sharp = true`.
-Why: `docs/map-builder.md`, "The midday light".
+S46's settings are the map builder's defaults for `[blocks]` now. To build S42 again, set `lighting = "mixed"`, `brightness = 1` and `sharp = false`.
+More: `docs/map-builder.md`, "The light".
 
 The pause menu isn't drawn in this state and has Save above Load, so restart the emulator instead of loading a save blindly.
 

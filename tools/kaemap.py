@@ -59,6 +59,7 @@ SURFACES = {"dirt": 1, "grass": 2, "sand": 3, "snow": 5, "stone": 7, "metal": 10
 PHSH = "Phive/Shape/Dcc/{}__Physical.Nin_Ounce_NVN2.bphsh.zs"
 MODEL_VIEW = 400.0      # metres a model is drawn from (the stone block's own: 80)
 MODEL_REACH = 64.0      # metres from the models' middle where a vertex is still exact to 3 cm
+BLOCK_LIGHT = 0.5       # Minecraft's pictures are brighter than the game's own textures: pale at noon at full light (S43), right at half (S45, S46)
 BLOCK_CHUNK = 48        # metres: a model's corners stay exact, and a hilly 48 x 48 piece fits the vertex limit
 MESH_STEP = 0.5         # climb per 0.5 m cell that counts as walkable on a model: 45 degrees
 NAVMESH = f"Phive/NavMesh/{bt.DEKU}.Nin_Ounce_NVN2.bphnm.zs"
@@ -150,8 +151,8 @@ def _blocks(m, folder):
     at, chunk = e.get("at", [0, 0, 0]) if isinstance(e, dict) else None, e.get("chunk", BLOCK_CHUNK) if isinstance(e, dict) else None
     if not isinstance(e, dict) or set(e) - KEYS["blocks"] or not isinstance(e.get("file"), str) or not isinstance(at, list) \
             or len(at) != 3 or not all(isinstance(v, (int, float)) for v in at) or type(chunk) is not int or not 8 <= chunk <= 64 \
-            or type(e.get("sharp", False)) is not bool or type(e.get("brightness", 1.0)) not in (int, float) \
-            or not 0.1 <= e.get("brightness", 1.0) <= 1:
+            or type(e.get("sharp", True)) is not bool or type(e.get("brightness", BLOCK_LIGHT)) not in (int, float) \
+            or not 0.1 <= e.get("brightness", BLOCK_LIGHT) <= 1:
         raise MapError("blocks: needs file = <blocks.npz>, and may have at = [x, y, z], chunk = 8 to 64, "
                        "brightness = 0.1 to 1 and sharp = true or false")
     if not (folder / e["file"]).is_file():
@@ -160,8 +161,8 @@ def _blocks(m, folder):
         world = kaeblocks.read(folder / e["file"])
     except ValueError as x:
         raise MapError(f"blocks: {x}") from None
-    return {"world": world, "at": [float(v) for v in at], "chunk": chunk, "brightness": float(e.get("brightness", 1.0)),
-            "sharp": e.get("sharp", False)}
+    return {"world": world, "at": [float(v) for v in at], "chunk": chunk, "brightness": float(e.get("brightness", BLOCK_LIGHT)),
+            "sharp": e.get("sharp", True)}
 
 
 def block_models(m):
@@ -538,6 +539,8 @@ def check_map(m):
         got = [len(a["p"]) for a in block_models(m)]
         facts.append(f"block world: {sum(got)} triangles in {len(got)} models (the largest {max(got)}), "
                      f"{len(m['blocks']['world']['tiles'])} pictures in one texture")
+        if m["lighting"] == "mixed":
+            warnings.append('lighting = "mixed" washes a block world out around midday (S42): leave it out, or use "field"')
     if walk:
         facts.append(f"Link can walk to {walk[0]:.0f} of {walk[1]:.0f} m2 of floor (the rest, such as wall tops, "
                      "needs climbing or jumping)")

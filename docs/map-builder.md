@@ -40,7 +40,7 @@ python3 tools/kaemap.py verify  "<dir>/KaeGae Map - Arena" --romfs <your dump's 
 ```
 
 Needs Python 3.11 and `pip install zstandard numpy` (`pillow` too for `preview`; `pillow astc-encoder-py` for maps with
-their own models). `build` makes `KaeGae Map - <name>/romfs/`;
+their own models or a block world). `build` makes `KaeGae Map - <name>/romfs/`;
 that folder goes into the emulator's `load/0400486024DEC000/`. Fritchii lists a new mod switched off, so
 switch it on in the game's Add-Ons. Use one map at a time, and no other mod with its own
 resource size table.
@@ -199,20 +199,24 @@ the same kind of collision host as the boxes, through `PhshMesh` instead of `Box
 `[blocks]` turns a Minecraft-style world into a few large models with box collision. Placing one object per block fills the game's list of
 nearby objects, and [large maps then fail to load](custom-maps.md#large-maps-the-full-list-of-nearby-objects-stops-them).
 
-**Status (22 Dec 2026): it works, but the midday light isn't right yet.** The test world (S42) ran in Fritchii v6.5 on 1.1.1. Claude ran the tests; KaboWabo hasn't
-recorded seeing them.
+**Status (22 Dec 2026): it works**, with dark nights as the known weak point. The test world ran in Fritchii v6.5 on 1.1.1 in two versions: S42, with `"mixed"` lighting and
+the block pictures as they are, and S46, with the settings that are now the defaults. Claude ran the tests; KaboWabo hasn't recorded seeing them.
 
 | Tried in the game | Result |
 |---|---|
-| Loading | 3 of 3 fresh starts, and a second entry |
+| Loading | S42: 3 of 3 fresh starts and a second entry. S46: one fresh start and a second entry |
 | The map | All there in every direction looked at, no seams or missing pieces, pictures the right way up |
-| Collision | Right at 8 of 8 heights; blocks stop Link where they're drawn |
-| The way out | Works, although the ground there is a slope |
-| Frame rate | 60 FPS at the start, over the village and 60 m to the west |
-| Light | Right at night, dusk and early morning. **Washed out from about 10:20 to 15:30** ([below](#the-midday-light-not-solved-yet)) |
-| Pictures close up | Clean but blurry |
+| Collision | S42: right at 8 of 8 heights; blocks stop Link where they're drawn. S46 has the same collision; only a few metres were walked |
+| The way out | Works in both, although the ground there is a slope |
+| Frame rate | 60 FPS at the start and over the village; S42 also 60 m to the west |
+| Light by day | S46: right colours at 9:28, 12:11 and 15:30, real shadows. Snow, and sand in the morning, are close to white in full sun |
+| **Dusk and night** | **Dark.** In S46 the shade is close to black in places (18:49, 1:12), darker than in S42. Still playable |
+| Pictures close up | S46: crisp, no wrong colours at the edges. No flicker in stills about half a second apart, so very fast flicker could have been missed |
+| Weather | S46 at noon: clear and rain are fine |
 
-**Not checked:** sound, bright weather and rain, the far east and south from close by, Longshot, 1.0.0, a real Switch 2.
+Also seen: a fine ripple on some slanted block faces, weaker with smooth pictures. The cause isn't known.
+
+**Not checked:** sound, snow, thunder and cloudy weather, long walks far from the start, Longshot, 1.0.0, a real Switch 2.
 
 ```
 python3 tools/kaeblocks.py import <world.glb> <folder> --name "My World"
@@ -228,31 +232,38 @@ Check the licence of a world and its textures before sharing a map made from it.
 | `[blocks]` `file` | The `blocks.npz`, from the map file's folder. One block is 1 m |
 | `at` | Where the grid's low corner goes. Link arrives at `(0, 0, 0)`, so a block's top has to be there |
 | `chunk` | The size of one model in metres, 8 to 64 (default 48) |
-| `brightness` | How much of their light the block pictures keep, 0.1 to 1 (default 1). **Not seen in the game yet** |
-| `sharp` | `true` keeps the pictures' pixels hard-edged up close (default `false`, smooth). **Not seen in the game yet** |
+| `brightness` | How much of their light the block pictures keep, 0.1 to 1 (default 0.5; 1 leaves them as they are). Only 0.5 and 1 have been in the game |
+| `sharp` | `true` (default) keeps the pictures' pixels hard-edged up close, `false` smooths them |
 
-Boxes, models and enemies can be added as in any map. `box_material` counts for all blocks. `preview` doesn't draw block worlds.
+**Leave `lighting` out, or set it to `"field"`** (the default). `check` warns if a block world uses `"mixed"`: it's washed out around midday ([why](#the-light)).
+
+Boxes, models and enemies can be added as in any map (not tried in the game together with a block world). `box_material` counts for all blocks. `preview` doesn't draw block worlds.
 
 **What is lost:** stairs, slabs and other partial blocks become full cubes. Plants, water, lava, glass, fences, ladders, doors, torches and snow
-layers are left out, and so is anything not lined up with the grid. Holes in leaves are filled with a dark leaf colour.
+layers are left out (recognised by their Mineways material names), and so is anything not lined up with the grid. Holes in leaves are filled with a dark leaf colour.
 
-### The midday light: not solved yet
+### The light
 
-**Seen:** S42 with `lighting = "mixed"` is washed out around midday; even Link looks pale. The island with `"field"` isn't, at 12:31.
+**Seen in the game** (22 December, the same world, clear weather, one load per build except S42):
 
-**Two likely causes, which add up** (concluded from files and screenshots):
+| Build | Lighting | `brightness` | `sharp` | By day | Dusk and night |
+|---|---|---|---|---|---|
+| S42 | `"mixed"` | 1 | no | Washed out from about 10:20 to 15:30, even Link looks pale; almost no shadows | The lightest of the four |
+| S43 | `"field"` | 1 | no | Real shadows, but still pale: at 12:11 dirt is cream and stone almost white | Darker than S42 |
+| S45 | `"field"` | 0.5 | no | Right: brown dirt, green grass, grey stone, Link normal. Blurry up close | Darker than S43 |
+| S46 | `"field"` | 0.5 | yes | As S45, and crisp | As S45: the shade is close to black in places |
 
-- **The lighting.** `"mixed"` puts Hyrule Field's sun into the Deku Tree's rendering settings, without shadows. The arena is harsher with it too, at the same hour.
-  S42's and the island's scene settings differ only in the five values that `"field"` sets.
-- **The block pictures are brighter than the game's own textures.** Average light kept, from 0 to 1: Minecraft grass 0.25, stone 0.21, snow 0.98. Samples of the game's
-  textures: grass 0.07, dirt 0.10, stone 0.15, one snow texture 0.64. The island's marble, at 0.25, is nearly white at 12:31 with `"field"`.
+S44 (`"mixed"` with `brightness` 0.5) was built and not run.
 
-**Ruled out in the files:** the colour format (sRGB, as in the original), the normal and roughness textures, and the material, which is the same copy as the island's.
+**Concluded from that:**
 
-`lighting = "field"` with `brightness = 0.5` is the most likely fix. The game test decides.
+- `"mixed"` is the main cause of the glare: S43 changes nothing else and takes most of it away. It puts Hyrule Field's sun into the Deku Tree's rendering settings.
+- The block pictures are the smaller cause: halving their light (S45) does the rest. They are brighter than the game's own textures. Average light, from 0 to 1:
+  Minecraft grass 0.25, stone 0.21, snow 0.98; samples of the game's: grass 0.07, dirt 0.10, stone 0.15, one snow texture 0.64.
+- Both changes also make the nights darker. A `brightness` a little above 0.5 may help there and would make midday paler. That's a guess.
 
-**Blurry pictures:** the block pictures have 16 x 16 pixels, and the game smooths any texture it enlarges. `sharp` turns that off for the colour picture: one byte
-per model, with a filter value the game itself uses elsewhere. Seen from afar nothing changes.
+**Sharp pictures:** the block pictures have 16 x 16 pixels, and the game smooths any texture it enlarges. `sharp` turns that off for the colour picture: one byte
+per model. The game's own models use such a setting too, though not this exact combination in the ones looked at.
 
 ### How it works
 
@@ -271,13 +282,13 @@ halfway along each other's edges, where thin gaps can show. With whole blocks, e
 | Vertices per model | 52,176 at most | 65,535, because the builder writes 16-bit triangle lists. The game has single meshes with 627,147 |
 | Triangles | 191,870 in all | No limit known. One of the game's room models has over 2 million vertices |
 | Boxes per host | 950 at most | 1,022 work and 1,031 don't (B28, B29) |
-| Hosts and their memory | 16 x 2.1 MB | 16 x 2.1 MB loaded 3 of 3 times (S42). More isn't tried |
+| Hosts and their memory | 16 x 2.1 MB | 16 x 2.1 MB loaded 3 of 3 times (S42). More hosts with a block world aren't tried |
 | Textures | 1 set of 3 | Up to 256 pictures. The more there are, the smaller each gets: 48 pixels up to 81 pictures, 32 up to 144, else 16 |
 | `LoadRadius` | 500 for models, 200 for hosts | The island's models use 500 and work in the game |
 | Corner accuracy | Exact | Half-metre steps are exact up to 1,024 m from a model's middle |
 
 Memory use wasn't measured. The test world is the Minecraft map of tests
-S22 to S41, 171 x 70 x 127 blocks: 65,812 visible blocks, which took 65,812 objects before.
+S22 to S46, 171 x 70 x 127 blocks: 65,812 visible blocks, which took 65,812 objects before.
 
 ## What is checked without the game
 

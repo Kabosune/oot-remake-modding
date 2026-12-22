@@ -39,6 +39,7 @@ CORNERS = np.array([(0, 0), (1, 0), (1, 1), (0, 1)]) - 0.5                      
 TEXTURE = 512
 EDGE = 4                # at least this many pixels of its own colour around each picture, so mips don't mix neighbours at once
 MAX_TILES = 256
+THIN = ("Glass", "Door", "Trapdoor", "Pressure_Plate", "Button", "Rail", "Iron_Bars", "Vines")   # left out besides build_tests.SKIP
 
 
 def read(path):
@@ -202,12 +203,17 @@ def filled(solid):
     return ~out[1:-1, 1:-1, 1:-1]
 
 
-def world_from_glb(path, scale):
+def left_out(material):
+    """Is this Mineways material one that doesn't become a block?"""
     from build_tests import SKIP
+    return material != "Grass_Block" and any(material == k or material.endswith("_" + k) for k in SKIP + THIN)
+
+
+def world_from_glb(path, scale):
     parts, pictures = read_glb(path)
     names, rows, maps = [], [], []
     for name, v, uv, tri, src in parts:
-        if name != "Grass_Block" and any(name == k or name.endswith("_" + k) for k in SKIP):
+        if left_out(name):
             continue
         p = v[tri] * scale
         n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
@@ -296,6 +302,8 @@ def main():
         grid = world["grid"] > 0
         if a.start:
             x, z = a.start
+            if not (0 <= x < grid.shape[0] and 0 <= z < grid.shape[2] and grid[x, :, z].any()):
+                sys.exit(f"--start: no block column {x}, {z}; the world is {grid.shape[0]} x {grid.shape[2]}")
             top = int(np.flatnonzero(grid[x, :, z]).max()) + 1
         else:
             from build_tests import spawn_column
@@ -304,7 +312,7 @@ def main():
         out.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(out / "blocks.npz", **world)
         scene = "Zz_" + re.sub(r"[^A-Za-z0-9]+", "_", a.name)
-        (out / "map.toml").write_text(f'scene = "{scene}"\nname = "{a.name}"\n\n[blocks]\nfile = "blocks.npz"\n'
+        (out / "map.toml").write_text(f'scene = "{scene}"\nname = {json.dumps(a.name, ensure_ascii=False)}\n\n[blocks]\nfile = "blocks.npz"\n'
                                       f"at = [{-(x + 0.5)}, {-top}, {-(z + 0.5)}]      # Link arrives on block column {x}, {z}\n", encoding="utf-8")
         print(f"{borrowed} visible sides had no picture of their own and got their material's most common one")
     world = read(Path(a.folder) / "blocks.npz" if a.cmd == "import" else a.npz)

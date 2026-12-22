@@ -16,7 +16,7 @@ time. Game version 1.1.1. Check the branches for newer commits before relying on
 | Arena | Loads (also after save reloads), collision, no gaps between blocks, the way out with `"mixed"` and with `"field"` lighting, saves made with and without the map | Longshot, 1.0.0, a real Switch 2 |
 | Enemies | A placed Wolfos fights and can be beaten, in the arena and on the island. Stalchildren rise in the arena on a soil floor, fight, can be beaten and dig in after morning | Other enemies |
 | Island | Loads, models and textures visible, Link stands on the mesh collision, walks up the ramp, stops at both arch pillars, boulder, tree and shrine are solid, the way out and going in again work. Falling off costs a heart and leads back to the entrance. Under its new scene name (`Zz_KaeGae_Island`): arriving, models, the path, one pillar, the ramp, the way out and a second entry, at about 60 FPS | Sound, saving there, Longshot, 1.0.0, a real Switch 2, slopes steeper than the ramp (about 28°), whether enemies stop at the borders of `enemy_floor` |
-| Large maps | As merged models (`[blocks]`, S42): 65,812 blocks in 12 models load 3 of 3 times with the whole map, collision and the way out work, 60 FPS. **Washed out from about 10:20 to 15:30**; possible fixes are built, not tested. As single blocks: up to 17,003 objects load, more don't | Sound, bright weather and rain, Longshot, 1.0.0, a real Switch 2 |
+| Large maps | As merged models (`[blocks]`): 65,812 blocks in 12 models load with the whole map, collision and the way out work, 60 FPS (S42, 3 of 3 loads). With the light and sharpness that are now the defaults (S46, one load and a second entry): right colours by day, crisp blocks, rain fine. **Dusk and night are dark**, close to black in places. As single blocks: up to 17,003 objects load, more don't reliably | Sound, snow and thunder, long walks far from the start, more than one fresh load of S46, Longshot, 1.0.0, a real Switch 2 |
 | Own door, minimap, area name | Nothing | All of it: [map-entrances.md](../map-entrances.md) |
 | Maps from Blender | Nothing | All of it: [blender-import.md](../blender-import.md), a plan KaboWabo hasn't decided on |
 
@@ -86,13 +86,13 @@ open(f, "wb").write(byml.dumps(v, version=int.from_bytes(old[2:4], "little")))
 
 Run `kaemap.py verify` on the mod afterwards. This is the fallback for the minimap test in [map-entrances.md](../map-entrances.md#first-test).
 
-### Large maps: the midday light is open
+### Large maps: they work, the nights are dark
 
 The cause of the failed loads is known: [the full list of nearby objects](../custom-maps.md#large-maps-the-full-list-of-nearby-objects-stops-them). Large block worlds go through
 [`[blocks]`](../map-builder.md#block-worlds), and `check` refuses maps that would fill the list.
 
-Open: the light around midday. Four test builds change the lighting, the brightness of the block pictures, both, and both with sharp pictures. Their settings are in
-[map-builder.md](../map-builder.md#the-midday-light-not-solved-yet). Make a setting the default only after it has been seen in the game.
+The midday glare of S42 is gone in S46, whose settings are the defaults for `[blocks]` now: [what was seen](../map-builder.md#the-light). Still open: dusk and night are
+too dark in the shade. Trying `brightness` 0.6 to 0.7 would be the next test; nobody has built it.
 
 The test world is "High quality minecraft world" by SOLDMARS on Sketchfab (CC-BY-4.0). It isn't in the repo; ask KaboWabo for theirs.
 

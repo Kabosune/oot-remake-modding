@@ -191,7 +191,14 @@ for change in ({"grid": grid * 2}, {"grid": grid * 0}, {"kinds": kinds[:, :5]}, 
         assert "blocks: " in str(e)
         continue
     raise AssertionError(f"accepted a bad blocks.npz: {change}")
-assert (blocks["blocks"]["brightness"], blocks["blocks"]["sharp"]) == (1.0, False)
+# without settings a block world gets what looked right in the game (S46); "mixed" lighting gets a warning, only there
+assert (blocks["blocks"]["brightness"], blocks["blocks"]["sharp"], blocks["lighting"]) == (0.5, True, "field")
+plain = world("brightness = 1\nsharp = false\n")["blocks"]
+assert (plain["brightness"], plain["sharp"]) == (1.0, False)
+washed = lambda m: any("washes a block world out" in w for w in kaemap.check_map(m)[1])  # noqa: E731
+assert [washed(m) for m in (blocks, {**blocks, "lighting": "mixed"}, {**layout(FLOOR), "lighting": "mixed"})] == [False, True, False]
+assert [k for k in ("Grass_Block", "Stone", "Glass", "Red_Stained_Glass", "Spruce_Door", "Water", "Oak_Fence") if kaeblocks.left_out(k)] \
+    == ["Glass", "Red_Stained_Glass", "Spruce_Door", "Water", "Oak_Fence"]
 assert kaeblocks.dimmed(np.array([0, 255, 188, 137], np.uint8), 0.5).tolist() == [0, 188, 137, 99]      # half the light each time
 assert (kaeblocks.dimmed(np.arange(256, dtype=np.uint8), 1.0) == np.arange(256)).all()
 for text in ("chunk = 100\n", "size = 2\n", "brightness = 0\n", "brightness = true\n", "sharp = 1\n"):
@@ -394,7 +401,7 @@ else:
     calls, real = [], kaemap.model_actor
     files_of_host = zsmod.unzs((r / f"Pack/Actor/{host['Gyaml']}.pack.zs").read_bytes(), game.dicts)[0]
     kaemap.model_actor, kaemap._verify_host, keep = stand_in, lambda *a: [], kaemap._verify_host
-    wide = world(grid=np.tile(grid, (4, 1, 4)), text="chunk = 8\nsharp = true\nbrightness = 0.5\n")
+    wide = world(grid=np.tile(grid, (4, 1, 4)), text="chunk = 8\n")
     kaemap.build(wide, game, tmp / "wide")
     assert kaemap.verify(tmp / "wide", game) == [], kaemap.verify(tmp / "wide", game)
     kaemap.model_actor, kaemap._verify_host = real, keep
