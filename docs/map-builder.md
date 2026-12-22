@@ -133,8 +133,9 @@ textures. Boxes and meshes can be mixed.
 
 **Status (22 Dec 2026): `maps/island.toml` works** in Fritchii v6.5 on 1.1.1. Claude ran the tests; KaboWabo hasn't recorded seeing them.
 
-**The game ran it under its old scene name, `KaeGae_Island`.** The map now uses `Zz_KaeGae_Island` ([why](#scene-names)), and that build hasn't been
-in the game yet.
+**Under its new scene name, `Zz_KaeGae_Island` ([why](#scene-names)), it works too** (22 December): arriving with HUD and control, the models and
+textures, the path, one arch pillar, the ramp, leaving to Kokiri Forest and going in a second time, at about 60 FPS on the island. The boulder, the
+tree, the shrine, the edge and the Wolfos were tested under the old name, `KaeGae_Island`, and not again.
 
 | Tried in the game | Result |
 |---|---|
