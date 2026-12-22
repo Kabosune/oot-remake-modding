@@ -99,6 +99,8 @@ command → SkeletalAnimation → frame plug → FrameController with a literal 
 
 ## Editing by hand
 
+To make a command play another clip, only the clip name has to change: see [assets-models.md](assets-models.md#what-we-proved-with-a-script).
+
 Nothing writes this format yet. To change a literal value (a rate, an animation name's offset),
 change it in place. To add an element, every later section moves, so every absolute pointer after
 the insert has to be shifted: header words, command and element tag pointers, element param
