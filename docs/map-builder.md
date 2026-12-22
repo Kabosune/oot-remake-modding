@@ -193,11 +193,63 @@ How it works: each material becomes a copy of the stone block's actor with new g
 ([`tools/kaemesh.py`](../tools/kaemesh.py)). The solid triangles become a `.bphsh` ([`tools/phsh.py`](../tools/phsh.py)) on
 the same kind of collision host as the boxes, through `PhshMesh` instead of `Box` in its `ShapeParam`.
 
+## Block worlds
+
+**Not in the game yet (22 Dec 2026).** Everything here is read from files or checked by tests.
+
+`[blocks]` turns a Minecraft-style world into a few large models with box collision. Placing one object per block fills the game's list of
+nearby objects, and [large maps then fail to load](custom-maps.md#large-maps-dont-load-reliably-the-cause-is-open).
+
+```
+python3 tools/kaeblocks.py import <world.glb> <folder> --name "My World"
+python3 tools/kaemap.py build <folder>/map.toml --romfs <your dump's romfs> --out <dir>
+```
+
+`import` reads a `.glb` exported with Mineways and writes `blocks.npz` and a `map.toml`. `--start X Z` picks the block column Link arrives on,
+and `--scale` is the number of blocks per unit in the file. [`tools/kaeblocks.py`](../tools/kaeblocks.py) describes `blocks.npz`, so other tools can write one.
+Check the licence of a world and its textures before sharing a map made from it.
+
+| Setting | Meaning |
+|---|---|
+| `[blocks]` `file` | The `blocks.npz`, from the map file's folder. One block is 1 m |
+| `at` | Where the grid's low corner goes. Link arrives at `(0, 0, 0)`, so a block's top has to be there |
+| `chunk` | The size of one model in metres, 8 to 64 (default 48) |
+
+Boxes, models and enemies can be added as in any map. `box_material` counts for all blocks. `preview` doesn't draw block worlds.
+
+**What is lost:** stairs, slabs and other partial blocks become full cubes. Plants, water, lava, glass, fences, ladders, doors, torches and snow
+layers are left out, and so is anything not lined up with the grid. Holes in leaves are filled with a dark leaf colour.
+
+### How it works
+
+1. Only faces next to air are kept. The world's underside counts as closed, and `import` fills hollows that can't be reached from outside.
+2. All block pictures go into one 512 x 512 texture, each with a border of its own colours.
+3. The faces become one model per chunk. A chunk over the vertex limit is split again.
+4. The solid blocks are joined into boxes, on the same collision hosts as `[[box]]`.
+
+**The visible faces aren't joined into larger ones.** A picture inside a shared texture can't repeat. One texture per picture would allow it, but
+on the test world (below) that means about 34,000 faces instead of 96,000 at the price of about 490 models instead of 12. Joined faces also meet
+halfway along each other's edges, where thin gaps can show. With whole blocks, every corner lies on the same grid.
+
+| Limit | Test world | Where the limit comes from |
+|---|---|---|
+| Nearby objects | 88 | The list holds 17,550 (read in the code). The game's own scenes reach about 4,200 (read from its files) |
+| Vertices per model | 52,176 at most | 65,535, because the builder writes 16-bit triangle lists. The game has single meshes with 627,147 |
+| Triangles | 191,870 in all | No limit known. One of the game's room models has over 2 million vertices |
+| Boxes per host | 950 at most | 1,022 work and 1,031 don't (B28, B29) |
+| Hosts and their memory | 16 x 2.1 MB | 14 x 2.1 MB loaded 3 of 3 times (S32). That 16 fit is a guess |
+| Textures | 1 set of 3 | Up to 256 pictures. The more there are, the smaller each gets: 48 pixels up to 81 pictures, 32 up to 144, else 16 |
+| `LoadRadius` | 500 for models, 200 for hosts | The island's models use 500 and work in the game |
+| Corner accuracy | Exact | Half-metre steps are exact up to 1,024 m from a model's middle |
+
+The frame rate, how the shared texture looks from far away, and the memory use are open until the game test. The test world is the Minecraft map of tests
+S22 to S41, 171 x 70 x 127 blocks: 65,812 visible blocks, which took 65,812 objects before.
+
 ## What is checked without the game
 
 `check` (the layout): Link has solid ground and isn't inside a box; the total block count stays under
 12,000 (12,749 loaded properly 3 of 3 times in S32; 25,471 didn't always in S28) and the blocks near one spot under 6,000
-(S30 stopped drawing at about 6,400). **Larger maps aren't supported:** they fail to load, and [why](custom-maps.md#large-maps-dont-load-reliably-the-cause-is-open) is
+(S30 stopped drawing at about 6,400). **Larger maps of single blocks aren't supported** ([`[blocks]`](#block-worlds) is meant for them): they fail to load, and [why](custom-maps.md#large-maps-dont-load-reliably-the-cause-is-open) is
 open. It also looks at boxes that overlap, whether Link can reach the way out, how much of the floor he can walk to,
 whether enemies stand on solid ground and whether `enemy_floor` is level ground.
 

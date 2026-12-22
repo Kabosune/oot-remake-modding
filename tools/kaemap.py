@@ -11,7 +11,8 @@ The map becomes a scene of its own behind Kokiri Forest's Deku Tree door, made t
 that a map loads: only the game can. Format and limits: docs/map-builder.md.
 
 Boxes use the game's stone block. `[[mesh]]` brings in your own models (OBJ) with your own textures and collision that
-follows the model (tools/kaemesh.py, tools/phsh.py).
+follows the model (tools/kaemesh.py, tools/phsh.py). `[blocks]` brings in a Minecraft-style block world as a few large
+models with box collision (tools/kaeblocks.py).
 
 Needs Python 3.11 and: pip install zstandard numpy (with your own models also: pillow astc-encoder-py)
 """
@@ -29,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "mods" / "custom-map-tests")]
 import build_tests as bt  # noqa: E402  (the parts of the map tests that are known to work in the game)
 import byml  # noqa: E402
+import kaeblocks  # noqa: E402
 import kaemesh  # noqa: E402
 import navmesh  # noqa: E402
 import phsh  # noqa: E402
@@ -53,6 +55,7 @@ SURFACES = {"dirt": 1, "grass": 2, "sand": 3, "snow": 5, "stone": 7, "metal": 10
 PHSH = "Phive/Shape/Dcc/{}__Physical.Nin_Ounce_NVN2.bphsh.zs"
 MODEL_VIEW = 400.0      # metres a model is drawn from (the stone block's own: 80)
 MODEL_REACH = 64.0      # metres from the models' middle where a vertex is still exact to 3 cm
+BLOCK_CHUNK = 48        # metres: a model's corners stay exact, and a hilly 48 x 48 piece fits the vertex limit
 MESH_STEP = 0.5         # climb per 0.5 m cell that counts as walkable on a model: 45 degrees
 NAVMESH = f"Phive/NavMesh/{bt.DEKU}.Nin_Ounce_NVN2.bphnm.zs"
 SPAWNERS = {"stalchild": ["Work/Scene/Component/AutoPlacementMgrParam/Enemy_Stalchild.game__scene__AutoPlacementMgrParam.gyml"]}
@@ -63,6 +66,7 @@ KEYS = {"enemy": {"actor", "at", "yaw"},
         "box": {"from", "to", "mirror", "visible", "solid"},
         "stairs": {"from", "to", "mirror", "visible", "solid", "steps", "up"},
         "mesh": {"file", "at", "visible", "solid"},
+        "blocks": {"file", "at", "chunk"},
         "material": {"name", "albedo", "normal", "roughness", "surface"}}
 
 
@@ -134,6 +138,30 @@ def _meshes(m, folder, materials):
     return out
 
 
+def _blocks(m, folder):
+    """The `[blocks]` table -> {"world", "at", "chunk"}, or None without one."""
+    e = m.get("blocks")
+    if e is None:
+        return None
+    at, chunk = e.get("at", [0, 0, 0]) if isinstance(e, dict) else None, e.get("chunk", BLOCK_CHUNK) if isinstance(e, dict) else None
+    if not isinstance(e, dict) or set(e) - KEYS["blocks"] or not isinstance(e.get("file"), str) or not isinstance(at, list) \
+            or len(at) != 3 or not all(isinstance(v, (int, float)) for v in at) or type(chunk) is not int or not 8 <= chunk <= 64:
+        raise MapError("blocks: needs file = <blocks.npz>, and may have at = [x, y, z] and chunk = 8 to 64")
+    if not (folder / e["file"]).is_file():
+        raise MapError(f"blocks: no file {folder / e['file']}")
+    try:
+        world = kaeblocks.read(folder / e["file"])
+    except ValueError as x:
+        raise MapError(f"blocks: {x}") from None
+    return {"world": world, "at": [float(v) for v in at], "chunk": chunk}
+
+
+def block_models(m):
+    """The block world's models, in metres from Link's arrival: [{"p", "n", "u"}]."""
+    b = m.get("blocks")
+    return [{**a, "p": a["p"] + b["at"]} for a in kaeblocks.chunks(b["world"], b["chunk"], kaemesh.MAX_VERTICES // 4)] if b else []
+
+
 def models(m):
     """The visible meshes as one part per material: {material: {"p", "n", "u"}}."""
     out = {}
@@ -178,7 +206,7 @@ def load_map(path):
     Link's arrival."""
     m = tomllib.loads(Path(path).read_text(encoding="utf-8"))
     unknown = set(m) - {"scene", "name", "tile", "lighting", "night_spawns", "enemy", "enemy_floor", "box", "stairs",
-                        "box_material", "mesh", "material"}
+                        "box_material", "mesh", "material", "blocks"}
     if unknown:
         raise MapError(f"unknown setting: {', '.join(sorted(unknown))}")
     scene = scene_name(m.get("scene") or "Zz_" + re.sub(r"[^A-Za-z0-9]+", "_", m.get("name", "")))
@@ -214,6 +242,10 @@ def load_map(path):
                     boxes.append({"lo": a2, "hi": b2, "visible": e.get("visible", True), "solid": e.get("solid", True)})
     materials = _materials(m, Path(path).parent)
     meshes = _meshes(m, Path(path).parent, materials)
+    blocks = _blocks(m, Path(path).parent)
+    if blocks:                                             # its collision: invisible boxes like any others
+        boxes += [{"lo": np.add(a, blocks["at"]).tolist(), "hi": np.add(b, blocks["at"]).tolist(), "visible": False, "solid": True}
+                  for a, b in kaeblocks.solids(blocks["world"]["grid"], blocks["chunk"])]
     if not any(b["solid"] for b in boxes + meshes):
         raise MapError("the map has nothing solid")
     if m.get("night_spawns") not in (None, *SPAWNERS):
@@ -228,7 +260,7 @@ def load_map(path):
             raise MapError("enemy_floor needs from = [x, z] and to = [x, z], the lower numbers in from") from None
     return {"box_material": m.get("box_material"), "night_spawns": m.get("night_spawns"), "enemies": _enemies(m), "enemy_floor": ground,
             "scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "field"), "boxes": boxes,
-            "materials": materials, "meshes": meshes}
+            "materials": materials, "meshes": meshes, "blocks": blocks}
 
 
 def tiles(m):
@@ -482,6 +514,10 @@ def check_map(m):
     if m["meshes"]:
         facts.append(f"models: {sum(len(a['p']) for a in shown.values())} triangles in {len(shown)} materials; "
                      f"{len(tris)} collision triangles on {len(mesh_parts(tris)) if len(tris) else 0} host(s)")
+    if m.get("blocks"):
+        got = [len(a["p"]) for a in block_models(m)]
+        facts.append(f"block world: {sum(got)} triangles in {len(got)} models (the largest {max(got)}), "
+                     f"{len(m['blocks']['world']['tiles'])} pictures in one texture")
     if walk:
         facts.append(f"Link can walk to {walk[0]:.0f} of {walk[1]:.0f} m2 of floor (the rest, such as wall tops, "
                      "needs climbing or jumping)")
@@ -543,13 +579,13 @@ def mesh_host(game, name, tris, surface):
             PHSH.format(name): (raw, did)}, entries
 
 
-def model_actor(game, m, tag, material, part):
-    """A copy of the stone block's actor, `<tag>_M_<material>`, that shows `part` with the map's own textures.
+def model_actor(game, name, look, part, shared=None):
+    """A copy of the stone block's actor, `name`, that shows `part` with the textures in `look` (pictures or their files),
+    or with those already made for the actor `shared`.
     -> (name, files, size table entries, {new file: the game file it was made from}, the change to its ActorInfo row)."""
     from PIL import Image
-    name = f"{tag}_M_{material}"
     project = kaemesh.fixed_name(name, len(kaemesh.PROJECT))
-    textures = {k: kaemesh.fixed_name(name, len(v), f"_{k}") for k, v in kaemesh.TEXTURES.items()}
+    textures = {k: kaemesh.fixed_name(shared or name, len(v), f"_{k}") for k, v in kaemesh.TEXTURES.items()}
     sarc = zstool.Sarc(game.raw(bt.CUBE_PACK))
     src = {str(n): sarc.read(n) for n in sarc.names()}
     ren = {n: n.replace(bt.CUBE, name) for n in src}
@@ -568,15 +604,15 @@ def model_actor(game, m, tag, material, part):
     edit("Component/Physics/", lambda v: v.update(ControllerSetPath=work(find("Phive/ControllerSetParam/"))))
     edit("Phive/ControllerSetParam/", lambda v: v["ShapeNamePathAry"][0].update(FilePath=work(find("Phive/ShapeParam/"))))
     entries = {ren[n]: bt.rstb_entry(game, n) + max(len(out[ren[n]]) - len(b), 0) + 1024 for n, b in src.items()}
-    look = m["materials"][material]
-    pictures = {"Alb": Image.open(look["albedo"]), "Nrm": look["normal"] and Image.open(look["normal"]),
+    pictures = {} if shared else {
+        "Alb": look["albedo"] if isinstance(look["albedo"], Image.Image) else Image.open(look["albedo"]), "Nrm": look["normal"] and Image.open(look["normal"]),
                 "Rgh": look["roughness"] if isinstance(look["roughness"], float) else Image.open(look["roughness"])}
     pack, model = f"Pack/Actor/{name}.pack.zs", f"Model/{project}.{kaemesh.FMDB}.bfres.zs"
     did = lambda rel: byml.frame_dict_id(game.r / rel)                  # noqa: E731
     files = {pack: (zsmod.sarc_pack(out, like=game.raw(bt.CUBE_PACK)), did(bt.CUBE_PACK)),
              model: (kaemesh.bfres(game.raw(bt.CUBE_MODEL), part, project, textures), did(bt.CUBE_MODEL))}
     like = {pack: bt.CUBE_PACK, model: bt.CUBE_MODEL}
-    for k, tex in textures.items():
+    for k, tex in textures.items() if not shared else ():
         old, new = f"Tex/{kaemesh.TEXTURES[k]}.bntx.zs", f"Tex/{tex}.bntx.zs"
         files[new], like[new] = (kaemesh.bntx(game.raw(old), k, tex, pictures[k]), did(old)), old
     lo, hi = part["p"].min((0, 1)), part["p"].max((0, 1))
@@ -586,7 +622,7 @@ def model_actor(game, m, tag, material, part):
         r["DisplayRadius"], r["LoadRadius"] = type(r["DisplayRadius"])(MODEL_VIEW), type(r["LoadRadius"])(MODEL_VIEW + 100)
         r["ModelAabbMin"], r["ModelAabbMax"] = bt.f3(*lo), bt.f3(*hi)
 
-    return name, files, entries, like, row
+    return files, entries, like, row
 
 
 def build(m, game, out, scene=None):
@@ -632,19 +668,30 @@ def build(m, game, out, scene=None):
     blocks = tiles(m) + fillers(m)
     dy["Actors"] += [bt.cube_actor(lo, hi, bt.SPAWN) for lo, hi in blocks]
     shown = models(m)
+
+    def add_model(name, look, part, at, shared=None):
+        f, e, like, row = model_actor(game, name, look, {**part, "p": part["p"] - at}, shared)
+        files.update(f)
+        entries.update(e)
+        look_like.update(like)
+        extra[next(rel for rel in f if rel.startswith("Model/"))] = 128 * 1024   # the game's need up to 40 KB on top
+        for table, change in ((bt.ACTORINFO, row), (bt.GAMEACTORINFO, None)):
+            files[table] = (bt.rows_with(files[table][0], bt.CUBE, [name], change), None)
+        dy["Actors"].append(bt.placed(name, np.add(bt.SPAWN, at), extra={"Bakeable": True, "Rotate": [0.0, 0.0, 0.0]}))
+        made.append(name)
+
     if shown:
         points = np.concatenate([a["p"].reshape(-1, 3) for a in shown.values()])
         at = np.round((points.min(0) + points.max(0)) / 2)         # one origin for all: shared edges stay shared
         for material, part in shown.items():
-            name, f, e, like, row = model_actor(game, m, tag, material, {**part, "p": part["p"] - at})
-            files.update(f)
-            entries.update(e)
-            look_like.update(like)
-            extra[next(rel for rel in f if rel.startswith("Model/"))] = 128 * 1024   # the game's need up to 40 KB on top
-            for table, change in ((bt.ACTORINFO, row), (bt.GAMEACTORINFO, None)):
-                files[table] = (bt.rows_with(files[table][0], bt.CUBE, [name], change), None)
-            dy["Actors"].append(bt.placed(name, np.add(bt.SPAWN, at), extra={"Bakeable": True, "Rotate": [0.0, 0.0, 0.0]}))
-            made.append(name)
+            add_model(f"{tag}_M_{material}", m["materials"][material], part, at)
+    chunks = block_models(m)
+    if chunks:
+        from PIL import Image
+        look = {"albedo": Image.fromarray(kaeblocks.atlas(m["blocks"]["world"]["tiles"])), "normal": None, "roughness": 0.9}
+        for i, part in enumerate(chunks):                          # each on a block corner of its own: corners stay exact
+            at = np.round((part["p"].min((0, 1)) + part["p"].max((0, 1))) / 2 - m["blocks"]["at"]) + m["blocks"]["at"]
+            add_model(f"{tag}_Blocks_{i:02d}", look, part, at, f"{tag}_Blocks_00" if i else None)
     banc = game.byml(bt.DEKU_BANC)
     for k, v in bt.S6_BANC.items():
         if v is None:
@@ -674,7 +721,7 @@ def build(m, game, out, scene=None):
         files[NAVMESH.replace(bt.DEKU, scene)] = (navmesh.flat(game.raw(navmesh.SAGE_ROOM), lo, hi, bt.SPAWN[1]),
                                                   byml.frame_dict_id(game.r / navmesh.SAGE_ROOM))
     triangles = f" and {len(tris)} triangles" if m["meshes"] else ""
-    made = f", {len(made)} models" if m["meshes"] else ""
+    made = f", {len(made)} models" if made else ""
     bt.write_mod(out, files, game, [f"{m['name']}: {len(solid)} collision boxes{triangles} on {len(names)} hosts, "
                                     f"{len(blocks)} blocks{made}", note],
                  extra=extra, entries=entries, like=like | look_like)
