@@ -10,9 +10,19 @@ draws for it, so it sits next to other KaeGae mods instead of taking the game's 
 **Licence: GPL-3.0-or-later** ([LICENSE](LICENSE)), because sloperinaGZ is. This folder is the only
 part of the repository under the GPL; KaeGae Core and the other mods stay MIT.
 
-**Status, 22 December 2026: version 0.4.1. Works in the real game** (Fritchii, game 1.1.1, on KaeGae Core 0.9.4): the menu opens, moves, selects and goes
-back, a warp to Hyrule Field works, and a changed setting is still there after a restart. Most of its menus, game 1.0.0 and a real Switch 2 weren't tried
-with this version.
+**Status, 22 December 2026: version 0.4.2.** Passes the module tests on game 1.0.0 and 1.1.1, also with the game's code unreadable.
+Works in the game in Fritchii (22 December 2026, game 1.1.1, on KaeGae Core 0.9.4): it starts, the menu opens on the title screen and in play, a warp to Hyrule Field
+works, and a changed setting is kept after a restart. Most of its other menus weren't tried with this version. **Not tried yet: a real Switch 2, Longshot, and game 1.0.0 in the
+game.** Fritchii lets the game's code be read, so that run doesn't show whether the problem below is fixed on a console.
+
+**0.4.2: the version check no longer reads the game's code.** Up to 0.4.1 the mod read a word of `main`'s code to tell the game version. That code is marked
+execute-only, so a real Switch 2 probably refuses the read, and the mod then switched itself off ("unsupported Ocarina of Time build" in the log).
+It now asks KaeGae Core which version runs, and still switches itself off on any but 1.0.0 and 1.1.1. From Core 0.9.4 that answer comes from `main`'s whole build ID;
+older Cores only look at two addresses. On a console it needs **Core 0.9.4 or newer**: older Cores do the same kind of read themselves. Background: [switch2-hardware.md](../../docs/switch2-hardware.md).
+
+0.4.1 works in the real game (22 December 2026, Fritchii, game 1.1.1, on KaeGae Core 0.9.4): the menu opens, moves, selects and goes
+back, a warp to Hyrule Field works, and a changed setting is still there after a restart. Most of its menus and game 1.0.0 weren't tried
+with that version.
 
 0.4.0 worked too (12 November, Fritchii v5.8.4, game 1.1.1, on KaeGae Core 0.7), with its shortcuts rebindable on Core's page, keyboard keys and the button
 prompts under its menu. 0.3.0, the first port, worked the same way on Core 0.6 (11 November). Its PC
@@ -68,7 +78,7 @@ the air walls and enemies' health shown in the world, the dive tests, translatio
 
 ## Install
 
-Needs KaeGae Core 0.7 or later (0.3.0 needed 0.5.2), installed once from its own download. Install both:
+Needs KaeGae Core 0.9 or later (0.9.4 or later on a real Switch 2; Cores 0.7 and 0.8 switch it off as built for a newer Core), installed once from its own download. Install both:
 
 ```
 python3 tools/kaegae.py install releases/kaegae-core.zip releases/slopped-up-sloperina.zip
@@ -90,7 +100,7 @@ The GPL asks that changes are marked. `src/` is sloperinaGZ's `src/ootgz/` at re
 - **New:** `kaedraw.c` / `kaedraw.h` (drawing the published panels and rectangles with Core),
   `platform_extra.c` (`sqrtf`, and `gameimage_lost` for the left-out pictures), `build_info.h`
   (versions, made by their Makefile there).
-- **Changed:** `ootgz.c` (start and frame from Core's events; no patch checks), `input.c` / `input.h`
+- **Changed:** `ootgz.c` (start and frame from Core's events; no patch checks; the game version from Core), `input.c` / `input.h`
   (the game's copy of the controller edited in Core's input event instead of through main's GOT;
   gz's shortcuts as bindings on Core's page, with keys, and the keyboard in the menu),
   `position.c` / `levitate.c` / `watches.c` (the shortcuts read as those bindings),
@@ -101,8 +111,8 @@ The GPL asks that changes are marked. `src/` is sloperinaGZ's `src/ootgz/` at re
 ## How it's built
 
 `python3 tools/kaemod.py mods/slopped-up-sloperina --no-core` (clang, as every KaeGae mod). sloperinaGZ's
-game offsets for both versions stay its own table (`src/z64hd_builds.h`), found from `nnMain` as it
-always did, rather than Core's symbol pack. The module test in `tests/test_kaegae_modules.py` runs
+game offsets for both versions stay its own table (`src/z64hd_builds.h`), rather than Core's symbol
+pack. Which of the two is used follows from the build ID Core found (`kae_game_build`). The module test in `tests/test_kaegae_modules.py` runs
 it against the fake game.
 
 ## Credits
@@ -112,3 +122,4 @@ it against the fake game.
   and [thanks](THANKS-sloperinaGZ.md)). All of the practice menu is their work.
 - KaboWabo/Kabosune (me :3): the port's idea, direction, in-game testing
 - AI assistance (Claude Opus 5.5): the port to KaeGae Core
+- AI assistance (Claude Opus 5.6): the version check in 0.4.2

@@ -11,6 +11,23 @@ one (0.8.1, 0.8.2, ...). 1.0 comes when the basics won't need a redesign (the mo
 event and settings shapes, how mods are loaded, real hardware, the 1.0.0 symbol pack), not when
 every feature is in: after 1.0, new Cores never break older mods.
 
+## Slopped Up Sloperina 0.4.2: stays on where the game's code can't be read (22 December 2026; works in Fritchii on 1.1.1, not tried on a real Switch 2; `releases/slopped-up-sloperina.zip`)
+
+Core is unchanged (0.9.4), and nothing else in the mod changed.
+
+- **Its version check asks Core** (`kae_game_build`) instead of reading `main + 4`, which is in `main`'s execute-only code. Where that read is refused, as a
+  real Switch 2 probably does, 0.4.1 and older said "unsupported Ocarina of Time build" and switched themselves off. It didn't crash: the mod asks
+  the system before each read. It still refuses every version but 1.0.0 and 1.1.1.
+  With Core 0.9.4 that goes by `main`'s whole build ID; older Cores only look at two addresses.
+- **It needs Core 0.9** (0.9.4 on a real Switch 2), not 0.7 as its pages said. 0.4.1 already did: Cores 0.7 and 0.8 switch it off as built for a newer Core.
+- Its other reads of `main` were gone through: all are in read-only data or data, the code is only called. The memory viewer and the watches can be pointed at
+  code by the player; they ask first and show `??` or `-`.
+- Tests: strict console mode (`main`'s code unreadable) now runs all of Sloperina's tests, where it used to expect the mod to be off. New, in both modes: it stays off with
+  a build Core doesn't know, and with one Core knows but Sloperina doesn't.
+- In the game (Fritchii, 1.1.1, Core 0.9.4, 22 December 2026): it starts, its menu opens on the title screen and in play, a warp to Hyrule Field works, and a changed
+  setting is kept after a restart. Fritchii lets the game's code be read, so this doesn't show that the console problem is fixed. Not tried with 0.4.2: a real Switch 2,
+  Longshot, and 1.0.0 in the game.
+
 ## Core 0.9.4: the likely startup crashes on a real Switch 2 (22 December 2026; works in the game on 1.1.1, 22 December; `releases/kaegae-core.zip`)
 
 Contains 0.9.3. Mods built for 0.5 to 0.9 run as before. The reasons and the evidence: [switch2-hardware.md](../docs/switch2-hardware.md).

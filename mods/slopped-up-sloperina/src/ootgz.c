@@ -390,23 +390,26 @@ static void on_input(KaeInput *seen_by_game, const KaeInput *real, void *user)
   input_filter(seen_by_game);
 }
 
-/* nnMain is exported by main: which build is running, from main's own header */
-static const struct z64hd_build *detect_build(uintptr_t nnmain)
+/* Which build is running: Core says (kae_game_build: the build ID, "" for a build it doesn't know; from
+ * Core 0.9.4 it has compared main's whole build ID, before that two addresses). Not read from main here, as
+ * sloperinaGZ does: the word at main + 4 is in main's code, which is marked execute-only, and a console may
+ * refuse to read it (docs/switch2-hardware.md). */
+static const struct z64hd_build *find_build(const char *id)
 {
   for (size_t i = 0; i < sizeof(z64hd_builds) / sizeof(*z64hd_builds); i++) {
-    const struct z64hd_build *build = &z64hd_builds[i];
-    uintptr_t base = nnmain - build->nnmain;
-    uint32_t mod0, magic;
-    if (sys_read32(base + 4, &mod0) && mod0 == build->mod0 &&
-        sys_read32(base + mod0, &magic) && magic == 0x30444F4D) /* MOD0 */
-      return build;
+    const char *known = z64hd_builds[i].build_id;
+    size_t n = 0;
+    while (known[n] && known[n] == id[n])
+      n++;
+    if (!known[n] && !id[n])
+      return &z64hd_builds[i];
   }
   return 0;
 }
 
 static int start(void)
 {
-  z64hd_game = detect_build((uintptr_t)&nnMain);
+  z64hd_game = find_build(kae_game_build());
   if (!z64hd_game) {
     KAE_LOG("slopped up sloperina: unsupported Ocarina of Time build (1.0.0 and 1.1.1 are known)");
     return -1;

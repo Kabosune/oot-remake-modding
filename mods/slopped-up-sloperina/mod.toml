@@ -5,7 +5,7 @@ manifest = 1
 
 id       = "kabosune.slopped-up-sloperina"
 name     = "Slopped Up Sloperina"
-version  = "0.4.1"
+version  = "0.4.2"
 authors  = ["KaboWabo/Kabosune", "PracticeROM and sloperinaGZ's contributors"]
 license  = "GPL-3.0-or-later"
 homepage = "https://github.com/Kabosune/oot-remake-modding"
@@ -15,12 +15,12 @@ ship     = ["LICENSE", "SOURCE.txt"]   # in the zip: GPL-3.0 and where the sourc
 title = "0400486024DEC000"
 
 [core]
-api     = "0.7"
+api     = "0.9"
 sources = ["src/*.c"]
 events  = ["frame", "input", "draw"]
 cflags  = ["-std=gnu11", "-Wno-unused-parameter"]
 # A research build, as sloperinaGZ itself: its game offsets are its own table (src/z64hd_builds.h)
-# for game versions 1.0.0 and 1.1.1, found from nnMain, not Core's symbol pack.
+# for game versions 1.0.0 and 1.1.1, not Core's symbol pack. Core says which version runs.
 
 [core.imports]                # system functions the mod imports itself, and which module exports them
 nnMain = "main"
