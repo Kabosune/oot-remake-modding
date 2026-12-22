@@ -11,7 +11,7 @@ one (0.8.1, 0.8.2, ...). 1.0 comes when the basics won't need a redesign (the mo
 event and settings shapes, how mods are loaded, real hardware, the 1.0.0 symbol pack), not when
 every feature is in: after 1.0, new Cores never break older mods.
 
-## Slopped Up Sloperina 0.4.2: stays on where the game's code can't be read (22 December 2026; module tests only, not run in the game; `releases/slopped-up-sloperina.zip`)
+## Slopped Up Sloperina 0.4.2: stays on where the game's code can't be read (22 December 2026; works in Fritchii on 1.1.1, not tried on a real Switch 2; `releases/slopped-up-sloperina.zip`)
 
 Core is unchanged (0.9.4), and nothing else in the mod changed.
 
@@ -24,6 +24,9 @@ Core is unchanged (0.9.4), and nothing else in the mod changed.
   code by the player; they ask first and show `??` or `-`.
 - Tests: strict console mode (`main`'s code unreadable) now runs all of Sloperina's tests, where it used to expect the mod to be off. New, in both modes: it stays off with
   a build Core doesn't know, and with one Core knows but Sloperina doesn't.
+- In the game (Fritchii, 1.1.1, Core 0.9.4, 22 December 2026): it starts, its menu opens on the title screen and in play, a warp to Hyrule Field works, and a changed
+  setting is kept after a restart. Fritchii lets the game's code be read, so this doesn't show that the console problem is fixed. Not tried with 0.4.2: a real Switch 2,
+  Longshot, and 1.0.0 in the game.
 
 ## Core 0.9.4: the likely startup crashes on a real Switch 2 (22 December 2026; works in the game on 1.1.1, 22 December; `releases/kaegae-core.zip`)
 

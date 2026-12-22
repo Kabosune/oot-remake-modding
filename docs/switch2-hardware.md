@@ -211,8 +211,9 @@ show what a console does.
   file stores, like the code padding that Core's stubs already use. It arrives in Fritchii (1.1.1, 22 December 2026: Core's log says
   `marker of this Core's .ips at main+0x484c100: found`). Not known for a console's loaders. If a loader leaves it out, a
   console has no hook points, and an emulator (where the code can be read) is not affected.
-- **Slopped Up Sloperina 0.4.2 in the game.** Up to 0.4.1 it switched itself off where `main`'s code can't be read, because its version check read it. 0.4.2 takes the version from
-  Core instead. Module tests only: not run in an emulator or on a console.
+- **Whether Slopped Up Sloperina 0.4.2 stays on on a console.** Up to 0.4.1 it switched itself off where `main`'s code can't be read, because its version check read it. 0.4.2 takes the version from
+  Core instead. It passes the module tests with the code unreadable, and works in Fritchii (1.1.1, Core 0.9.4, 22 December 2026). Fritchii lets the code be read, so that
+  doesn't show the problem is fixed. A tester with a real Switch 2 has to check that it stays on and its menu opens, once Core itself starts there.
 - **Only if a test shows that the slots can't be written**, which isn't expected: Core could export `nvnBootstrapLoader`
   and the controller functions under their own names. exlaunch-ounce's notes say `rtld` looks names up in load order and added
   modules come before `sdk`, so `main` should then be linked to Core directly. Not tried.
@@ -229,6 +230,7 @@ For kaiHEN, on game 1.1.1. One step at a time, and only the steps the results as
 | **1. Core 0.9.4, no `.ips`** | [`kaegae-core-0.9.4-kaihen.zip`](../releases/hardware-test/kaegae-core-0.9.4-kaihen.zip): the same module as in the released `kaegae-core.zip` | first |
 | **2. Load only** | [`kaegae-core-0.9.4-kaihen-load-only.zip`](../releases/hardware-test/kaegae-core-0.9.4-kaihen-load-only.zip): the same Core, but its start returns at once | only if step 1 crashes at the logo |
 | **3. Hook points and First Person** | [`kaegae-core.zip`](../releases/kaegae-core.zip) and [`first-person.zip`](../releases/first-person.zip), and a `main` the tester patches | only if the menu opens in step 1 |
+| **4. Slopped Up Sloperina** (optional) | step 1's zip, and `exefs/subsdk2` from [`slopped-up-sloperina.zip`](../releases/slopped-up-sloperina.zip) next to its `subsdk1` | only if the menu opens in step 1. R + right stick down should open its own menu |
 
 ### Before step 1, and again before each other step
 
