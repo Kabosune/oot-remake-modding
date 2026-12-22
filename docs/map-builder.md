@@ -54,6 +54,7 @@ All numbers are metres. `(0, 0, 0)` is the ground under Link where he arrives, `
 |---|---|
 | `scene` | The scene's internal name (letters, digits, `_`). It should sort last in the game's scene list, e.g. `Zz_KaeGae_Arena`: see [Scene names](#scene-names). Left out, it's `Zz_` and the map's `name` |
 | `name` | The mod folder's name |
+| `[night_light]` | Lighter shade from dusk to dawn: [Dark nights](#dark-nights). Left out, the nights are Hyrule Field's |
 | `tile` | Visible blocks are cut into pieces of at most this size (default 4), so the stone texture isn't stretched far |
 | `lighting` | `"field"` (default): Hyrule Field's sky, sun, effects and shadows. `"mixed"`: its sky and sun, with the Deku Tree's other light settings (harsher, no shadows) |
 | `night_spawns` | `"stalchild"`: Hyrule Field's Stalchildren, which come out between 20:00 and 6:00. The boxes then count as soil unless the map says otherwise. Give it an `enemy_floor` too |
@@ -288,6 +289,49 @@ S44 (`"mixed"` with `brightness` 0.5) was built and not run.
 
 **Sharp pictures:** the block pictures have 16 x 16 pixels, and the game smooths any texture it enlarges. `sharp` turns that off for the colour picture: one byte
 per model. The game's own models use such a setting too, though not this exact combination in the ones looked at.
+
+### Dark nights
+
+`[night_light]` gives a map its own light from dusk to dawn. It works for any map, and is meant for block worlds. **Not in the game yet:** built as S50 to S53,
+checked in the files only.
+
+```toml
+[night_light]
+ambient = 8
+```
+
+| Setting | Meaning |
+|---|---|
+| `ambient` | 1 to 32 (default 1): how many times stronger the light from all around gets. Mostly lifts the shade; moonlit ground changes little |
+| `exposure` | 0 to 3 stops (default 0): brightens everything from dusk to dawn, also the sky, the moonlit ground and glowing things. 1 doubles it, 1.5 is 2.8 times |
+| `shade_exposure` | 0 to 4 stops (default 0): the same, but only as far as shadow fills the view. In the open the picture should stay as it is |
+
+`check` and `build` refuse unknown settings, numbers outside these limits and a `[night_light]` that changes nothing. They can be combined (not tried).
+
+**Why the shade is black** (read from the 1.1.1 files and `main`; what is seen in the game fits it):
+
+- What is on screen is the light times 2^-exposure. `HemiLightIntensity`, the light from all around, goes through the same exposure (`0x3babc0` to `0x3bac74`,
+  file offsets).
+
+  | Hyrule Field, clear sky | `ExposureValue` | Sun or moon | All around | On screen: sun or moon | On screen: all around |
+  |---|---:|---:|---:|---:|---:|
+  | Noon (from 9:00) | 14 | 110,000 | 100 | 6.7 | 0.006 |
+  | Sunset (17:00) | 10.2 | 2,000 | 20 | 1.7 | 0.017 |
+  | After sunset (19:00) | 8.5 | 0 | 5 | 0 | 0.014 |
+  | Night (19:40) and midnight (23:00) | 6 | 64 | 1 | 1.0 | 0.016 |
+
+- So the light from all around is about 1.6% of the moonlight. In the pictures of S46 at 1:12, shaded dirt and stone have 4 to 4.5% of the brightness of the same blocks in the moonlight.
+  By day the bright sky helps out. Right after sunset there is no sun and no moon at all.
+- **The real Hyrule Field has baked light on top.** Its palettes multiply the baked sky light by 3 at night and 10 after sunset (`SkyLightAdhocScale`, 1 at noon), and lower the
+  exposure by up to 2 stops where the baked light is dark (`ExposureBakeLightCorrect`). Our maps switch baked light off, because the baked files are the Deku Tree's.
+  That this is what keeps its nights readable is concluded from the values, not measured.
+- `brightness = 0.5` then halves what is left.
+
+**How it works:** the map gets its own `WorldParam`, time tables and dusk-to-dawn palettes ([`tools/nightlight.py`](../tools/nightlight.py)). The rows from 6:00 to 16:59 still
+point at the game's palettes, so the day can't change; around 17:00 and 6:00 the game blends between the two. Rain and clouds get the same change.
+
+**Other places stay as they are.** The game looks for palettes only in `Pack/EnvPalette.pack`, so the map's copies have to go in there, next to the game's 274 files. `verify` checks that
+those are all there and byte for byte the same. The pack is a shared file, though: a mod that changes it too, such as Dark Deku Tree, can't be used at the same time.
 
 ### How it works
 

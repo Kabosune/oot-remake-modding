@@ -308,6 +308,20 @@ flag = {f"Actor/{bt.FLAG}.engine__actor__ActorParam.bgyml": {"Components": {"Phy
         bt.FLAG_SHAPE: {"AutoCalc": {"Min": bt.f3(0, 0, 0), "Max": bt.f3(1, 4, 1)}, "Polytope": [{"Vertices": [1, 2, 3, 4]}]}}
 put(bt.FLAG_PACK, zsmod.sarc_pack({k: byml.dumps(v) for k, v in flag.items()}), 4)
 put(bt.TBOX_PACK, zsmod.sarc_pack({bt.TBOX_SHAPE: byml.dumps({"Box": [{"MaterialPresets": ["x"]}]})}), 4)
+# the light: four palettes, a clock that uses them, and Hyrule Field's settings
+nightlight = kaemap.nightlight
+palette, hours = (lambda n: nightlight.work(nightlight.PALETTE.format(n))), (lambda n: nightlight.work(nightlight.TABLE.format(n)))
+inside = {nightlight.PALETTE.format(n): v for n, v in {
+    "Top": {"HemiLightIntensity": 3.0, "ExposureShadowCorrect": -0.5, "BloomIntensity": 0.25}, "Noon": {"$parent": palette("Top"), "ExposureValue": 14.0},
+    "Night": {"$parent": palette("Top"), "HemiLightIntensity": 1.0, "ExposureValue": 6.0}, "Late": {"$parent": palette("Night"), "Name": "late"}}.items()}
+clock = [{"Hour": h, "Min": 0, "BlendTime": 20.0, "EnvPalette": palette(n)} for h, n in ((5, "Late"), (6, "Noon"), (16, "Noon"), (17, "Night"), (23, "Late"))]
+inside |= {nightlight.TABLE.format(n): {"TimeTableArray": clock} for n in nightlight.TABLES.values()}
+inside[nightlight.TABLE.format(nightlight.FIRST)] = {"$parent": hours("MainField_Bluesky"), "IsForceMainLight": True}
+inside = {k: byml.dumps(v) for k, v in inside.items()}
+sizes.update({k: len(v) + 6000 for k, v in inside.items()})      # each file in a pack has an entry too
+put(nightlight.PACK, zsmod.sarc_pack(inside), 4)
+put(nightlight.WORLD.format(nightlight.FIELD), {"SunriseHoure": 4, "ConditionEnvTimePalette": [
+    {"GameDataCondition": "First", "BasePalette_Bluesky": hours(nightlight.FIRST), "BasePalette_Cloudy": hours("MainField_Cloudy")}]})
 rows = sorted((zlib.crc32(p.encode()), s) for p, s in sizes.items())
 table = romfs / bt.RSTB
 table.parent.mkdir(parents=True, exist_ok=True)
@@ -342,6 +356,53 @@ again = tmp / "again"
 kaemap.build(arena, game, again)
 assert all(p.read_bytes() == (again / p.relative_to(mod)).read_bytes() for p in mod.rglob("*") if p.is_file()), "same map, same mod"
 
+# [night_light]: copies of the palettes from dusk to dawn, with other values; everything the game has stays as it is
+for text, want in (("ambient = 8", (8, 0, 0)), ("exposure = 1.5\nshade_exposure = 2", (1, 1.5, 2))):
+    assert tuple(layout(FLOOR + "[night_light]\n" + text)["night_light"].values()) == want
+assert layout(FLOOR)["night_light"] is None
+for bad in ("[night_light]", "[night_light]\nambient = 1", "[night_light]\nambient = 0.5", "[night_light]\nambient = 33", "[night_light]\nambient = true",
+            "[night_light]\nambient = nan", '[night_light]\nexposure = "1"', "[night_light]\nexposure = -1", "[night_light]\nshade_exposure = 5",
+            "[night_light]\nbrightness = 2", "[[night_light]]\nambient = 2"):
+    try:
+        layout(FLOOR + bad)
+    except kaemap.MapError as e:
+        assert "night_light" in str(e), e
+        continue
+    raise AssertionError(f"accepted: {bad}")
+lit, dark = tmp / "lit", layout(FLOOR + "[night_light]\nambient = 8\nexposure = 1.5\nshade_exposure = 2")
+kaemap.build(dark, game, lit)
+unlit, lr = tmp / "unlit", lit / "romfs"
+kaemap.build(layout(FLOOR), game, unlit)
+assert kaemap.verify(lit, game) == [] == kaemap.verify(unlit, game), kaemap.verify(lit, game)
+own = {nightlight.PACK, nightlight.WORLD.format(dark["scene"])}
+kept = {p.relative_to(unlit).as_posix(): p.read_bytes() for p in (unlit / "romfs").rglob("*") if p.is_file()}
+changed = {p.relative_to(lit).as_posix() for p in lr.rglob("*") if p.is_file() and kept.get(p.relative_to(lit).as_posix()) != p.read_bytes()}
+assert changed == {f"romfs/{x}" for x in own | {bt.RSTB, bt.DEKU_BANC.replace(bt.DEKU, dark["scene"])}}, changed
+packed = zstool.Sarc(zsmod.unzs((lr / nightlight.PACK).read_bytes(), game.dicts)[0])
+assert all(packed.read(n) == b for n, b in inside.items()), "the game's own palettes"
+assert len(list(packed.names())) == len(inside) + 2 + 3        # Night and Late, and the three time tables
+world_ = byml.loads((lr / nightlight.WORLD.format(dark["scene"])).read_bytes())
+first = byml.loads(packed.read(world_["ConditionEnvTimePalette"][0]["BasePalette_Bluesky"][5:].replace(".gyml", ".bgyml")))
+assert first["$parent"] == world_["BasePalette_Bluesky"] and first["IsForceMainLight"] and world_["SunriseHoure"] == 4
+for t in nightlight.TABLES:
+    got = byml.loads(packed.read(world_[t][5:].replace(".gyml", ".bgyml")))["TimeTableArray"]
+    assert [nightlight.named(x["EnvPalette"]).removeprefix(dark["scene"]) for x in got] == ["_Late", "Noon", "Noon", "_Night", "_Late"], got
+    assert [{**x, "EnvPalette": 0} for x in got] == [{**x, "EnvPalette": 0} for x in clock]
+for n in ("Night", "Late"):                                   # Late has its values from its parent, the game's Night
+    got = byml.loads(packed.read(nightlight.PALETTE.format(f"{dark['scene']}_{n}")))
+    assert (got["HemiLightIntensity"], got["ExposureValue"], got["ExposureShadowCorrect"]) == (8.0, 4.5, -2.5) and "BloomIntensity" not in got
+found = lambda: nightlight.problems(lr, game, world_name, lambda n: 1 << 20)  # noqa: E731
+world_name = byml.loads((lr / bt.DEKU_BANC.replace(bt.DEKU, dark["scene"])).read_bytes())["WorldMgrName"]
+whole, good = {str(n): packed.read(n) for n in packed.names()}, (lr / nightlight.PACK).read_bytes()
+for change, expect in (({nightlight.PALETTE.format("Noon"): byml.dumps({"ExposureValue": 1.0})}, "is changed"),
+                       ({nightlight.PALETTE.format("Top"): None}, "is missing"),
+                       ({nightlight.PALETTE.format(dark["scene"] + "_Late"): None}, "which the map's light leads to")):
+    (lr / nightlight.PACK).write_bytes(zsmod.zs(zsmod.sarc_pack({k: v for k, v in (whole | change).items() if v}), 4, game.dicts))
+    assert any(expect in x for x in found()), (expect, found())
+(lr / nightlight.PACK).write_bytes(good)
+assert "size table entry" in nightlight.problems(lr, game, world_name, lambda n: 0)[0]
+assert "every place" in nightlight.problems(lr, type("G", (), {"r": lr})(), world_name, lambda n: 0)[0]
+
 # another scene name, with or without Zz_, or another material changes that and nothing else
 import mapdiff  # noqa: E402
 small = layout(FLOOR + box([5, -1, -5], [6, 3, 5]))
@@ -371,6 +432,13 @@ haunted = tmp / "haunted"
 foe = {"actor": "Enemy_X", "at": [2.0, 0.0, -5.0], "yaw": 180.0}
 kaemap.build({**arena, "night_spawns": "stalchild", "enemies": [foe], "enemy_floor": [[-12, -27], [12, 3]]}, game, haunted)
 assert kaemap.verify(haunted, game) == [], kaemap.verify(haunted, game)
+both, night_ = tmp / "both", {"ambient": 8.0, "exposure": 0.0, "shade_exposure": 0.0}       # with [night_light] too: only the light's files differ
+kaemap.build({**arena, "night_spawns": "stalchild", "enemies": [foe], "enemy_floor": [[-12, -27], [12, 3]], "night_light": night_}, game, both)
+assert kaemap.verify(both, game) == [], kaemap.verify(both, game)
+one, two = ({p.relative_to(d / "romfs").as_posix(): p.read_bytes() for p in (d / "romfs").rglob("*") if p.is_file()} for d in (haunted, both))
+assert {k for k in one | two if one.get(k) != two.get(k)} == {nightlight.PACK, nightlight.WORLD.format(scene), bt.RSTB, new(bt.DEKU_BANC)}
+was, now = (byml.loads(x[new(bt.DEKU_BANC)]) for x in (one, two))
+assert {k for k in was | now if was.get(k) != now.get(k)} == {"WorldMgrName"} and now["EnemyAutoPlacementParams"]
 spawner = byml.loads((haunted / "romfs" / new(bt.DEKU_BANC)).read_bytes())["EnemyAutoPlacementParams"]
 assert spawner == kaemap.SPAWNERS["stalchild"]
 placed = [a for a in byml.read(haunted / "romfs" / new(bt.DEKU_S), game.dicts)["Actors"] if a["Gyaml"] == "Enemy_X"]

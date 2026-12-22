@@ -33,6 +33,7 @@ import byml  # noqa: E402
 import kaeblocks  # noqa: E402
 import kaemesh  # noqa: E402
 import navmesh  # noqa: E402
+import nightlight  # noqa: E402
 import phsh  # noqa: E402
 import zsmod  # noqa: E402
 import zstool  # noqa: E402
@@ -217,7 +218,7 @@ def load_map(path):
     Link's arrival."""
     m = tomllib.loads(Path(path).read_text(encoding="utf-8"))
     unknown = set(m) - {"scene", "name", "tile", "lighting", "night_spawns", "enemy", "enemy_floor", "box", "stairs",
-                        "box_material", "mesh", "material", "blocks"}
+                        "box_material", "mesh", "material", "blocks", "night_light"}
     if unknown:
         raise MapError(f"unknown setting: {', '.join(sorted(unknown))}")
     scene = scene_name(m.get("scene") or "Zz_" + re.sub(r"[^A-Za-z0-9]+", "_", m.get("name", "")))
@@ -228,6 +229,10 @@ def load_map(path):
         raise MapError("tile must be above 0")
     if m.get("lighting", "field") not in ("mixed", "field"):
         raise MapError('lighting is "mixed" or "field"')
+    try:
+        night_light = nightlight.settings(m.get("night_light"))
+    except ValueError as e:
+        raise MapError(str(e)) from None
     boxes = []
     for kind in ("box", "stairs"):
         for n, e in enumerate(m.get(kind, []), 1):
@@ -270,7 +275,7 @@ def load_map(path):
         except (KeyError, TypeError, ValueError):
             raise MapError("enemy_floor needs from = [x, z] and to = [x, z], the lower numbers in from") from None
     return {"box_material": m.get("box_material"), "night_spawns": m.get("night_spawns"), "enemies": _enemies(m), "enemy_floor": ground,
-            "scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "field"), "boxes": boxes,
+            "scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "field"), "night_light": night_light, "boxes": boxes,
             "materials": materials, "meshes": meshes, "blocks": blocks}
 
 
@@ -790,6 +795,10 @@ def build(m, game, out, scene=None):
     if m["night_spawns"]:
         banc["EnemyAutoPlacementParams"] = list(SPAWNERS[m["night_spawns"]])
         entries[bt.DEKU_BANC.replace(bt.DEKU, scene)] = bt.rstb_entry(game, bt.DEKU_BANC) + 8192   # with the "field" lines
+    lighter, own_world = ({}, {}), {}
+    if m.get("night_light"):
+        *lighter, own_world, banc["WorldMgrName"] = nightlight.files(game, scene, m["night_light"], bt.Rstb(game.r / bt.RSTB).get)
+        entries.update(lighter[1])
     box = game.byml(bt.DEKU_AABB)
     corners = [c for b in m["boxes"] for c in (b["lo"], b["hi"])] + [
         c for e in m["meshes"] for a in e["parts"].values() for c in (a["p"].min((0, 1)), a["p"].max((0, 1)))]
@@ -799,6 +808,7 @@ def build(m, game, out, scene=None):
     files.update({bt.DEKU_S: (st, 3), bt.DEKU_D: (dy, 3), bt.DEKU_BANC: (banc, 0), bt.DEKU_AABB: (box, 0),
                   bt.DEKU_COMPOUND: (game.raw(bt.EMPTY_COMPOUND), 1), bt.DEKU_VSTATS: (game.raw(bt.SMALL_VSTATS), 1)})
     note, like = bt.new_scene(game, files, scene)
+    files.update(lighter[0])
     if m["enemy_floor"]:
         lo, hi = [np.add(v, (bt.SPAWN[0], bt.SPAWN[2])) for v in m["enemy_floor"]]
         level, wrong = enemy_height(m)
@@ -810,7 +820,7 @@ def build(m, game, out, scene=None):
     made = f", {len(made)} models" if made else ""
     bt.write_mod(out, files, game, [f"{m['name']}: {len(solid)} collision boxes{triangles} on {len(names)} hosts, "
                                     f"{len(blocks)} blocks{made}", note],
-                 extra=extra, entries=entries, like=like | look_like)
+                 extra=extra, entries=entries, like=like | look_like | own_world)
 
 
 # ---------------------------------------------------------------- reading a built mod back
@@ -841,6 +851,7 @@ def verify(mod, game):
     missing = [rel for rel in needed if not (r / rel).is_file()]
     if missing:
         return bad + [f"{rel}: missing" for rel in missing]
+    bad += nightlight.problems(r, game, byml.loads(settings[0].read_bytes()).get("WorldMgrName", ""), rstb.get)
     if main != f"Work/Banc/Scene/{scene}/{scene}.bcett.json":
         bad.append(f"the scene settings' Banc.Main is {main}")
     actors = []

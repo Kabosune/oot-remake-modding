@@ -92,7 +92,11 @@ The cause of the failed loads is known: [the full list of nearby objects](../cus
 [`[blocks]`](../map-builder.md#block-worlds), and `check` refuses maps that would fill the list.
 
 The midday glare of S42 is gone in S46, whose settings are the defaults for `[blocks]` now: [what was seen](../map-builder.md#the-light). Still open: dusk and night are
-too dark in the shade. Trying `brightness` 0.6 to 0.7 would be the next test; nobody has built it.
+too dark in the shade. The cause is known, and `[night_light]` in the map file lights only the hours from dusk to dawn: [Dark nights](../map-builder.md#dark-nights).
+Its test builds S50 to S54 are made and **haven't been in the game**.
+
+Enemies on a flat spot of the same world are S47 and S48 ([how](../map-builder.md#enemies-on-a-block-world)); S55 is S48 with S50's night light. The
+[test log](../../mods/custom-map-tests/README.md) has what came of each.
 
 The test world is "High quality minecraft world" by SOLDMARS on Sketchfab (CC-BY-4.0). It isn't in the repo; ask KaboWabo for theirs.
 
