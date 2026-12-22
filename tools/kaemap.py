@@ -1,0 +1,582 @@
+#!/usr/bin/env python3
+"""Build a custom map from a small text file, and check it without starting the game.
+
+    python3 tools/kaemap.py check   maps/arena.toml                                   the layout only, no game files
+    python3 tools/kaemap.py preview maps/arena.toml arena.png                         a picture of it (needs pillow)
+    python3 tools/kaemap.py build   maps/arena.toml --romfs <your dump> --out <dir>   the mod, then `verify`
+    python3 tools/kaemap.py verify  <mod dir> --romfs <your dump>                     read a built mod back
+
+The map becomes a scene of its own behind Kokiri Forest's Deku Tree door, made the way test S22 was (docs/custom-maps.md,
+"Making a new scene"). `verify` looks for the mistakes that crashed or stalled the game in those tests. It can't show
+that a map loads: only the game can. Format and limits: docs/map-builder.md.
+
+Needs Python 3.11 and: pip install zstandard numpy
+"""
+import argparse
+import re
+import sys
+import tomllib
+from collections import deque
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "mods" / "custom-map-tests")]
+import build_tests as bt  # noqa: E402  (the parts of the map tests that are known to work in the game)
+import byml  # noqa: E402
+import navmesh  # noqa: E402
+import zsmod  # noqa: E402
+import zstool  # noqa: E402
+
+HOST_BOXES = 950        # boxes per collision host: 1,022 parts work, 1,031 don't (B28, B29)
+HOST_SPAN = 80.0        # metres a host's part may span; the hosts' CalcRadius is 100
+NEAR_BLOCKS = 6000      # blocks drawn at once: cut off at about 6,400 within the block's 80 m (S30)
+NEAR = 80.0
+MAX_BLOCKS = 12000      # 12,749 blocks reloaded fine three times (S32), 25,471 didn't (S28)
+STEP = 0.3              # a step Link walks up (0.25 m stairs: B23)
+HEADROOM = 1.8
+INSET = 0.1             # how far the gap-closing blocks inside a box stay behind its faces
+ENTRANCE = {"DestinationAnchor", "MapIconEntranceAnchor", "FieldAndDungeonEntranceEventRequestActor"}   # S19, S22
+EXIT = "FieldAndDungeonEntranceEventRequestActor"
+FIELD_BANC = "Banc/GameBancParam/HyruleField_Child.game__banc__GameBancParam.bgyml"
+FIELD_LIGHT = ("RenderingMode", "EnvSetName", "EnvEffectType", "CloudEnvType", "SceneShadowSetting")
+WAY_OUT = [(0.0, 3.5), (0.0, 9.0)]   # x, z: from inside the exit's trigger area to where the game walks Link as he leaves
+NAVMESH = f"Phive/NavMesh/{bt.DEKU}.Nin_Ounce_NVN2.bphnm.zs"
+SPAWNERS = {"stalchild": ["Work/Scene/Component/AutoPlacementMgrParam/Enemy_Stalchild.game__scene__AutoPlacementMgrParam.gyml"]}
+WOOD, SOIL = "Material_Wood_Thick", "Material_Soil"   # what the boxes count as: Stalchildren don't rise through Wood or Stone
+LAST_SCENE = "ZoraRiver_Child"      # the last row of the game's scene list (GameBancInfo, 1.1.1)
+KEYS = {"enemy": {"actor", "at", "yaw"},
+        "box": {"from", "to", "mirror", "visible", "solid"},
+        "stairs": {"from", "to", "mirror", "visible", "solid", "steps", "up"}}
+
+
+class MapError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- the map file
+
+def _mirrored(lo, hi, how):
+    out = [(lo, hi)]
+    for axis in how:
+        i = "xyz".index(axis)
+        for a, b in list(out):
+            a2, b2 = list(a), list(b)
+            a2[i], b2[i] = -b[i], -a[i]
+            if (a2, b2) not in out:
+                out.append((a2, b2))
+    return out
+
+
+def _stairs(lo, hi, steps, up):
+    axis, sign = "xyz".index(up[1]), 1 if up[0] == "+" else -1
+    depth, rise = (hi[axis] - lo[axis]) / steps, (hi[1] - lo[1]) / steps
+    for k in range(steps):
+        a, b = list(lo), list(hi)
+        if sign > 0:
+            a[axis], b[axis] = lo[axis] + k * depth, lo[axis] + (k + 1) * depth
+        else:
+            a[axis], b[axis] = hi[axis] - (k + 1) * depth, hi[axis] - k * depth
+        b[1] = lo[1] + (k + 1) * rise
+        yield a, b
+
+
+def _enemies(m):
+    out = []
+    for n, e in enumerate(m.get("enemy", []), 1):
+        at, yaw = e.get("at"), e.get("yaw", 0)
+        if set(e) - KEYS["enemy"] or not re.fullmatch(r"Enemy_\w+", str(e.get("actor"))) or not isinstance(at, list) \
+                or len(at) != 3 or not all(isinstance(v, (int, float)) for v in at + [yaw]):
+            raise MapError(f'enemy {n}: needs actor = "Enemy_..." and at = [x, y, z], and may have yaw = <degrees>')
+        out.append({"actor": e["actor"], "at": [float(v) for v in at], "yaw": float(yaw)})
+    return out
+
+
+def scene_name(name):
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{2,39}", name) or bt.DEKU in name:
+        raise MapError("scene: 3 to 40 letters, digits or _, starting with a letter, and not the Deku Tree's name")
+    return name
+
+
+def box_material(m):
+    """The collision preset of the map's boxes: its own choice, or soil where Stalchildren should rise (N5), else wood."""
+    return m.get("box_material") or (SOIL if m["night_spawns"] else WOOD)
+
+
+def load_map(path):
+    """-> {"scene", "name", "tile", "boxes": [{"lo", "hi", "visible", "solid"}]}, all in metres from Link's arrival."""
+    m = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+    unknown = set(m) - {"scene", "name", "tile", "lighting", "night_spawns", "enemy", "enemy_floor", "box", "stairs",
+                        "box_material"}
+    if unknown:
+        raise MapError(f"unknown setting: {', '.join(sorted(unknown))}")
+    scene = scene_name(m.get("scene") or "Zz_" + re.sub(r"[^A-Za-z0-9]+", "_", m.get("name", "")))
+    if not re.fullmatch(r"\w+", m.get("box_material", WOOD)):
+        raise MapError(f'box_material is one of the game\'s collision presets, such as "{SOIL}"')
+    tile = float(m.get("tile", 4.0))
+    if tile <= 0:
+        raise MapError("tile must be above 0")
+    if m.get("lighting", "field") not in ("mixed", "field"):
+        raise MapError('lighting is "mixed" or "field"')
+    boxes = []
+    for kind in ("box", "stairs"):
+        for n, e in enumerate(m.get(kind, []), 1):
+            where = f"{kind} {n}"
+            if set(e) - KEYS[kind]:
+                raise MapError(f"{where}: unknown setting: {', '.join(sorted(set(e) - KEYS[kind]))}")
+            try:
+                lo, hi = [float(v) for v in e["from"]], [float(v) for v in e["to"]]
+            except (KeyError, TypeError, ValueError):
+                raise MapError(f"{where}: needs from = [x, y, z] and to = [x, y, z]") from None
+            if len(lo) != 3 or len(hi) != 3 or not all(np.isfinite(lo + hi)) or any(a >= b for a, b in zip(lo, hi)):
+                raise MapError(f"{where}: every number in `from` must be below the one in `to`")
+            mirror = e.get("mirror", "")
+            if mirror not in ("", "x", "z", "xz"):
+                raise MapError(f'{where}: mirror is "x", "z" or "xz"')
+            parts = [(lo, hi)]
+            if kind == "stairs":
+                if e.get("up") not in ("+x", "-x", "+z", "-z") or not isinstance(e.get("steps"), int) or e["steps"] < 1:
+                    raise MapError(f'{where}: needs steps = <1 or more> and up = "+x", "-x", "+z" or "-z"')
+                parts = list(_stairs(lo, hi, e["steps"], e["up"]))
+            for a, b in parts:
+                for a2, b2 in _mirrored(a, b, mirror):
+                    boxes.append({"lo": a2, "hi": b2, "visible": e.get("visible", True), "solid": e.get("solid", True)})
+    if not any(b["solid"] for b in boxes):
+        raise MapError("the map has no solid boxes")
+    if m.get("night_spawns") not in (None, *SPAWNERS):
+        raise MapError(f"night_spawns is one of: {', '.join(SPAWNERS)}")
+    ground = m.get("enemy_floor")
+    if ground is not None:
+        try:
+            ground = [[float(v) for v in ground[k]] for k in ("from", "to")]
+            if [len(v) for v in ground] != [2, 2] or any(a >= b for a, b in zip(*ground)):
+                raise ValueError
+        except (KeyError, TypeError, ValueError):
+            raise MapError("enemy_floor needs from = [x, z] and to = [x, z], the lower numbers in from") from None
+    return {"box_material": m.get("box_material"), "night_spawns": m.get("night_spawns"), "enemies": _enemies(m), "enemy_floor": ground,
+            "scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "field"), "boxes": boxes}
+
+
+def tiles(m):
+    """The visible blocks: each box cut into pieces of at most `tile` metres, so the stone isn't stretched far."""
+    out = []
+    for b in (b for b in m["boxes"] if b["visible"]):
+        lo, hi = np.array(b["lo"]), np.array(b["hi"])
+        n = np.maximum(np.ceil((hi - lo) / m["tile"] - 1e-9), 1).astype(int)
+        size = (hi - lo) / n
+        for i in np.ndindex(*n):
+            out.append((tuple(lo + size * i), tuple(lo + size * (np.array(i) + 1))))
+    return out
+
+
+def fillers(m):
+    """Blocks inside the visible boxes that close the thin gaps between their tiles (the stone's edges are recessed, and
+    sky showed through: 21 Dec). They're cut halfway between the tiles' joints, stay INSET behind the box's faces, and
+    reach into whatever block is next door, so a joint never has one behind it."""
+    vis = [(np.array(b["lo"]), np.array(b["hi"])) for b in m["boxes"] if b["visible"]]
+
+    def covered(lo, hi, axis, at):
+        """Is the face lo..hi, moved to `at` along `axis`, all inside visible boxes? (checked at 3 x 3 points)"""
+        side = [i for i in range(3) if i != axis]
+        for u in (0.01, 0.5, 0.99):
+            for v in (0.01, 0.5, 0.99):
+                p = np.empty(3)
+                p[axis] = at
+                p[side] = lo[side] + (hi - lo)[side] * (u, v)
+                if not any((l2 <= p).all() and (p <= h2).all() for l2, h2 in vis):
+                    return False
+        return True
+
+    out = []
+    for lo, hi in vis:
+        if (hi - lo).min() < 4 * INSET:
+            continue
+        cuts = []
+        for i in range(3):
+            n = max(int(np.ceil((hi[i] - lo[i]) / m["tile"] - 1e-9)), 1)
+            size = (hi[i] - lo[i]) / n
+            cuts.append([lo[i]] + ([lo[i] + size * (k + 0.5) for k in range(n)] if n > 1 else []) + [hi[i]])
+        for idx in np.ndindex(*(len(c) - 1 for c in cuts)):
+            a = np.array([cuts[i][k] for i, k in enumerate(idx)])
+            b = np.array([cuts[i][k + 1] for i, k in enumerate(idx)])
+            a2, b2 = a.copy(), b.copy()
+            for i in range(3):
+                if a[i] == lo[i]:
+                    a2[i] += next((-r for r in (0.3, 0.1) if covered(a, b, i, a[i] - r) and covered(a, b, i, a[i] - r / 2)), INSET)
+                if b[i] == hi[i]:
+                    b2[i] -= next((-r for r in (0.3, 0.1) if covered(a, b, i, b[i] + r) and covered(a, b, i, b[i] + r / 2)), INSET)
+            out.append((tuple(a2), tuple(b2)))
+    return out
+
+
+def host_parts(boxes):
+    """Split [(lo, hi)] into groups one collision host can carry."""
+    lo, hi = np.min([b[0] for b in boxes], 0), np.max([b[1] for b in boxes], 0)
+    if len(boxes) <= HOST_BOXES and max(hi[0] - lo[0], hi[2] - lo[2]) <= HOST_SPAN or len(boxes) == 1:
+        return [boxes]
+    axis = 0 if hi[0] - lo[0] >= hi[2] - lo[2] else 2
+    order = sorted(boxes, key=lambda b: b[0][axis] + b[1][axis])
+    half = len(order) // 2
+    return host_parts(order[:half]) + host_parts(order[half:])
+
+
+# ---------------------------------------------------------------- checks on the layout
+
+def walkable(boxes, cell=0.5):
+    """(floor area Link can walk to from the spawn, all floor area with headroom, whether he reaches the way out), in m2.
+    Steps up to STEP; he may drop."""
+    lo, hi = np.min([b[0] for b in boxes], 0), np.max([b[1] for b in boxes], 0)
+    nx, nz = int(np.ceil((hi[0] - lo[0]) / cell)), int(np.ceil((hi[2] - lo[2]) / cell))
+    if nx * nz > 1_000_000:
+        return None
+    columns = {}
+    for a, b in boxes:
+        x0, x1 = (int(np.ceil((v - lo[0]) / cell - 0.5)) for v in (a[0], b[0]))
+        z0, z1 = (int(np.ceil((v - lo[2]) / cell - 0.5)) for v in (a[2], b[2]))
+        for x in range(x0, x1):
+            for z in range(z0, z1):
+                columns.setdefault((x, z), []).append((a[1], b[1]))
+    floors = {c: sorted({t for _, t in s if not any(lo2 < t + HEADROOM and hi2 > t + 1e-6 for lo2, hi2 in s)})
+              for c, s in columns.items()}
+    start = (int(-lo[0] // cell), int(-lo[2] // cell))
+    below = [t for t in floors.get(start, []) if t <= 0.01]
+    seen = {(start, max(below))} if below else set()
+    todo = deque(seen)
+    while todo:
+        (x, z), y = todo.popleft()
+        for c in ((x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1)):
+            can = [t for t in floors.get(c, []) if t <= y + STEP + 1e-6]
+            if can and (c, max(can)) not in seen:
+                seen.add((c, max(can)))
+                todo.append((c, max(can)))
+    out = all(any(((int((x - lo[0]) // cell), int((z - lo[2]) // cell)), t) in seen
+                  for t in floors.get((int((x - lo[0]) // cell), int((z - lo[2]) // cell)), []) if abs(t) < 0.5)
+              for x, z in WAY_OUT)
+    return len(seen) * cell ** 2, sum(len(f) for f in floors.values()) * cell ** 2, out
+
+
+def check_map(m):
+    """-> (errors, warnings, facts), all lists of text."""
+    errors, warnings = [], []
+    solid = [(b["lo"], b["hi"]) for b in m["boxes"] if b["solid"]]
+    blocks = tiles(m) + fillers(m)
+    parts = host_parts(solid)
+    under = [hi for lo, hi in solid if lo[0] < 0 < hi[0] and lo[2] < 0 < hi[2]]
+    if not any(-1.0 <= hi[1] <= 0.01 for hi in under):
+        errors.append("nothing solid under Link where he arrives: a box must have its top at y -1 to 0 under (0, 0, 0)")
+    if any(lo[0] < 0.4 and hi[0] > -0.4 and lo[2] < 0.4 and hi[2] > -0.4 and lo[1] < HEADROOM and hi[1] > 0.01
+           for lo, hi in solid):
+        errors.append("Link would arrive inside a solid box")
+    for e in m["enemies"]:
+        x, y, z = e["at"]
+        over = [hi[1] for lo, hi in solid if lo[0] < x < hi[0] and lo[2] < z < hi[2] and hi[1] <= y + 0.01]
+        if not over or y - max(over) > 1:
+            errors.append(f"{e['actor']} at {e['at']}: no solid ground within 1 m under it")
+        if any(lo[0] < x < hi[0] and lo[1] < y + 0.5 < hi[1] and lo[2] < z < hi[2] for lo, hi in solid):
+            errors.append(f"{e['actor']} at {e['at']}: inside a solid box")
+    if m["enemy_floor"]:
+        (x0, z0), (x1, z1) = m["enemy_floor"]
+        spots = [(x, z) for x in np.linspace(x0, x1, 40) for z in np.linspace(z0, z1, 40)]
+        if not all(any(lo[0] <= x <= hi[0] and lo[2] <= z <= hi[2] and lo[1] < 0 and hi[1] >= -0.01 for lo, hi in solid) for x, z in spots):
+            errors.append("enemy_floor reaches past the ground at y 0")
+    elif m["night_spawns"] or m["enemies"]:
+        warnings.append("no enemy_floor: enemies would use the Deku Tree's walking routes, which don't fit this map")
+    if len(blocks) > MAX_BLOCKS:
+        errors.append(f"{len(blocks)} visible blocks, over {MAX_BLOCKS}: larger maps don't load reliably "
+                      "(raise `tile`)")
+    if blocks:
+        mid = np.array([np.add(a, b) / 2 for a, b in blocks])
+        near = max(int((np.linalg.norm(mid - p, axis=1) < NEAR).sum()) for p in mid[::max(len(mid) // 200, 1)])
+        if near > NEAR_BLOCKS:
+            errors.append(f"{near} visible blocks within {NEAR:.0f} m of one spot, over {NEAR_BLOCKS}: some won't be drawn")
+    los, his = np.array([b["lo"] for b in m["boxes"]]), np.array([b["hi"] for b in m["boxes"]])
+    overlap = sum(int(((np.minimum(his[i], his[i + 1:]) - np.maximum(los[i], los[i + 1:])) > 1e-6).all(axis=1).sum())
+                  for i in range(len(los) - 1))
+    if overlap:
+        warnings.append(f"{overlap} pairs of boxes overlap: their faces may flicker")
+    for part in parts:
+        if (np.max([b[1] for b in part], 0) - np.min([b[0] for b in part], 0))[[0, 2]].max() > 2 * HOST_SPAN:
+            warnings.append(f"a box is over {2 * HOST_SPAN:.0f} m long: its far end may lose its collision")
+    if m["night_spawns"] and re.match(r"Material_(Wood|Stone)(_|$)", box_material(m)):
+        warnings.append(f"the boxes are {box_material(m)}: Stalchildren don't rise through wood or stone")
+    walk = walkable(solid)
+    facts = [f"{len(solid)} collision boxes on {len(parts)} host(s), {len(blocks)} visible blocks"]
+    if walk:
+        facts.append(f"Link can walk to {walk[0]:.0f} of {walk[1]:.0f} m2 of floor (the rest, such as wall tops, "
+                     "needs climbing or jumping)")
+        if not walk[2]:
+            warnings.append("no way out: Link needs level floor behind him, from (0, 0, 0) to z 9 (docs/map-builder.md)")
+    if m["scene"] <= LAST_SCENE:
+        warnings.append(f"scene {m['scene']} doesn't sort after the game's own: Zz_{m['scene']} would (docs/map-builder.md)")
+    return errors, warnings, facts
+
+
+# ---------------------------------------------------------------- building
+
+def mentions(value, number):
+    """Does a BYML value have `number` (an actor's Hash) anywhere in it?"""
+    if isinstance(value, dict):
+        return any(mentions(v, number) for v in value.values())
+    if isinstance(value, list):
+        return any(mentions(v, number) for v in value)
+    return not isinstance(value, (bool, str, bytes, float)) and value == number
+
+
+def exit_trigger(static):
+    """What makes the Deku Tree's exit door work, from its Static placement: (its trigger `Area` actors, {group list:
+    the entries that join door and area}). The door has no trigger of its own."""
+    doors = [a["Hash"] for a in static["Actors"] if a["Gyaml"] == EXIT]
+    joined = [g for g in static["AiGroups"] if any(mentions(g, d) for d in doors)]
+    areas = [a for a in static["Actors"] if a["Gyaml"] == "Area" and mentions(joined, a["Hash"])]
+    kept = doors + [a["Hash"] for a in areas]
+    return areas, {k: [g for g in static[k] if all(mentions(g, h) for h in kept)]
+                   for k in ("AiGroups", "FarDeleteGroups", "SimultaneousGroups")}
+
+
+def build(m, game, out, scene=None):
+    """The map as a mod in `out` (romfs/...): S22's scene, with this map's boxes instead of the Minecraft ones.
+    `scene` renames only the scene. The placement hashes and the hosts' names come from the map file's name without a
+    leading Zz_, so neither of the two changes them."""
+    tag = m["scene"].removeprefix("Zz_")
+    scene = scene or m["scene"]
+    bt.rng.seed(tag)                                       # same map name, same placement hashes
+    st, dy = bt.emptied_deku(game)
+    for table, rel in ((st, bt.DEKU_S), (dy, bt.DEKU_D)):
+        table["Actors"] += [a for a in game.byml(rel)["Actors"] if a["Gyaml"] in ENTRANCE]
+    areas, groups = exit_trigger(game.byml(bt.DEKU_S))
+    st["Actors"] += areas
+    st.update(groups)
+    files, entries, extra, names = {}, {}, {}, []
+    solid = [(b["lo"], b["hi"]) for b in m["boxes"] if b["solid"]]
+    for i, part in enumerate(host_parts(solid)):
+        name = f"{tag}_Host_{i:02d}"
+        lo, hi = np.min([b[0] for b in part], 0), np.max([b[1] for b in part], 0)
+        at = np.array([(lo[0] + hi[0]) / 2, lo[1] - 6.0, (lo[2] + hi[2]) / 2])   # its flag pole hidden below (B60)
+        st["Actors"].append(bt.placed(name, np.add(bt.SPAWN, at)))
+        pack, e = bt.flag_copy(game, name, [(tuple(np.subtract(a, at)), tuple(np.subtract(b, at))) for a, b in part],
+                               presets=(box_material(m),))
+        files[f"Pack/Actor/{name}.pack.zs"] = (pack, 4)
+        extra[f"Pack/Actor/{name}.pack.zs"] = 512 * 1024
+        entries.update(e)
+        names.append(name)
+    for e in m["enemies"]:
+        st["Actors"].append(bt.placed(e["actor"], np.add(bt.SPAWN, e["at"]), extra={"Rotate": [0.0, float(np.radians(e["yaw"])), 0.0]}))
+    files.update(bt.host_rows(game, names, bt.FLAG_HEAP + 2 * 1024 * 1024))
+    blocks = tiles(m) + fillers(m)
+    dy["Actors"] += [bt.cube_actor(lo, hi, bt.SPAWN) for lo, hi in blocks]
+    banc = game.byml(bt.DEKU_BANC)
+    for k, v in bt.S6_BANC.items():
+        if v is None:
+            banc.pop(k, None)
+        else:
+            banc[k] = v
+    if m["lighting"] == "field":
+        field = game.byml(FIELD_BANC)
+        for k in FIELD_LIGHT:
+            if k in field:
+                banc[k] = field[k]
+        entries[bt.DEKU_BANC.replace(bt.DEKU, scene)] = bt.rstb_entry(game, bt.DEKU_BANC) + 4096   # the added lines
+    if m["night_spawns"]:
+        banc["EnemyAutoPlacementParams"] = list(SPAWNERS[m["night_spawns"]])
+        entries[bt.DEKU_BANC.replace(bt.DEKU, scene)] = bt.rstb_entry(game, bt.DEKU_BANC) + 8192   # with the "field" lines
+    box = game.byml(bt.DEKU_AABB)
+    lo = np.add(bt.SPAWN, np.min([b["lo"] for b in m["boxes"]], 0)) - 20
+    hi = np.add(bt.SPAWN, np.max([b["hi"] for b in m["boxes"]], 0)) + 20
+    for i, k in enumerate("XYZ"):
+        box["Min"][k], box["Max"][k] = float(lo[i]), float(hi[i])
+    files.update({bt.DEKU_S: (st, 3), bt.DEKU_D: (dy, 3), bt.DEKU_BANC: (banc, 0), bt.DEKU_AABB: (box, 0),
+                  bt.DEKU_COMPOUND: (game.raw(bt.EMPTY_COMPOUND), 1), bt.DEKU_VSTATS: (game.raw(bt.SMALL_VSTATS), 1)})
+    note, like = bt.new_scene(game, files, scene)
+    if m["enemy_floor"]:
+        lo, hi = [np.add(v, (bt.SPAWN[0], bt.SPAWN[2])) for v in m["enemy_floor"]]
+        files[NAVMESH.replace(bt.DEKU, scene)] = (navmesh.flat(game.raw(navmesh.SAGE_ROOM), lo, hi, bt.SPAWN[1]),
+                                                  byml.frame_dict_id(game.r / navmesh.SAGE_ROOM))
+    bt.write_mod(out, files, game, [f"{m['name']}: {len(solid)} collision boxes on {len(names)} hosts, {len(blocks)} blocks", note],
+                 extra=extra, entries=entries, like=like)
+
+
+# ---------------------------------------------------------------- reading a built mod back
+
+def verify(mod, game):
+    """-> list of problems in a built map mod: the causes of the crashes and stalls in the map tests' log."""
+    r, bad = Path(mod) / "romfs", []
+    settings = list((r / "Banc/GameBancParam").glob("*.game__banc__GameBancParam.bgyml"))
+    if len(settings) != 1:
+        return [f"{len(settings)} scene settings files in {r / 'Banc/GameBancParam'}, expected 1"]
+    scene = settings[0].name.split(".")[0]
+    read = lambda rel: byml.read(r / rel, game.dicts)      # noqa: E731
+    new = lambda rel: rel.replace(bt.DEKU, scene)           # noqa: E731
+
+    rstb, vanilla = bt.Rstb(r / bt.RSTB), bt.Rstb(game.r / bt.RSTB)
+    for p in sorted(p for p in r.rglob("*") if p.is_file()):
+        rel = p.relative_to(r).as_posix()
+        if rel == bt.RSTB:
+            continue
+        size, entry = len(zsmod.unzs(p.read_bytes(), game.dicts)[0]), rstb.get(rel)
+        want = max(size, vanilla.get(rel), vanilla.get(rel.replace(scene, bt.DEKU)))
+        if entry < want:
+            bad.append(f"{rel}: size table entry {entry}, needs at least {want} (crash, S1 / S2)")
+
+    main = byml.loads(settings[0].read_bytes())["Banc"]["Main"]
+    needed = [new(x) for x in [bt.DEKU_S, bt.DEKU_D, bt.DEKU_AABB, bt.DEKU_COMPOUND, bt.DEKU_VSTATS] + bt.DEKU_SCENE_FILES]
+    needed += [bt.GAMEBANCINFO, bt.KOKIRI, bt.ACTORINFO, bt.GAMEACTORINFO]
+    missing = [rel for rel in needed if not (r / rel).is_file()]
+    if missing:
+        return bad + [f"{rel}: missing" for rel in missing]
+    if main != f"Work/Banc/Scene/{scene}/{scene}.bcett.json":
+        bad.append(f"the scene settings' Banc.Main is {main}")
+    actors = []
+    for rel in (new(bt.DEKU_S), new(bt.DEKU_D)):
+        table = read(rel)
+        actors += table["Actors"]
+        if table["FilePath"] != main:
+            bad.append(f"{rel}: FilePath isn't the scene's Banc.Main (never finishes loading, S3)")
+    here = {a["Gyaml"] for a in actors}
+    for g in sorted((ENTRANCE | {"StartPos"}) - here):
+        bad.append(f"no {g} placed (no control and no UI after the door, S13)")
+    areas, groups = exit_trigger(read(new(bt.DEKU_S)))
+    if not areas or not groups["AiGroups"]:
+        bad.append("the exit door has no trigger area joined to it: no way out")
+    hashes = [a["Hash"] for a in actors]
+    if len(set(hashes)) != len(hashes):
+        bad.append("two placed actors share a Hash")
+
+    tables = {rel: [row["__RowId"] for row in read(rel)] for rel in (bt.GAMEBANCINFO, bt.ACTORINFO, bt.GAMEACTORINFO)}
+    for rel, ids in tables.items():
+        if ids != sorted(ids) or len(set(ids)) != len(ids):
+            bad.append(f"{rel}: rows not sorted by __RowId, or one twice")
+    if scene not in tables[bt.GAMEBANCINFO]:
+        bad.append(f"{bt.GAMEBANCINFO}: no row for {scene}")
+    for rel in bt.BANC_KEYED:
+        if bt.DEKU in game.byml(rel) and not ((r / rel).is_file() and scene in read(rel)):
+            bad.append(f"{rel}: no entry for {scene}")
+    doors = [a["Dynamic"] for a in read(bt.KOKIRI)["Actors"] if a["Gyaml"] == "FieldAndDungeonEntranceEventRequestActor"]
+    if not any(d.get("NextBancParamNameChild") == d.get("NextBancParamNameAdult") == scene for d in doors):
+        bad.append(f"no door in Kokiri Forest leads to {scene}")
+
+    vanilla_ids = {row["__RowId"] for row in game.byml(bt.ACTORINFO)}
+    hosts = 0
+    for name in sorted(here - ENTRANCE - {"StartPos", "Area"}):
+        if any(name not in tables[t] for t in (bt.ACTORINFO, bt.GAMEACTORINFO)):
+            bad.append(f"{name}: placed, but has no ActorInfo / GameActorInfo row")
+        pack = r / f"Pack/Actor/{name}.pack.zs"
+        if not pack.is_file():
+            if name not in vanilla_ids:
+                bad.append(f"{name}: a new actor without a pack")
+            continue
+        hosts += 1
+        bad += _verify_host(name, zstool.Sarc(zsmod.unzs(pack.read_bytes(), game.dicts)[0]), rstb)
+    if not hosts:
+        bad.append("no collision hosts placed: Link would fall through the map")
+    return bad
+
+
+def _verify_host(name, sarc, rstb):
+    """The host's chain ActorParam -> PhysicsParam -> ControllerSetParam -> ShapeParam, and room for the shape."""
+    inside = lambda ref: ref.removeprefix("?").removeprefix("Work/").replace(".gyml", ".bgyml")   # noqa: E731
+    try:
+        actor = byml.loads(sarc.read(f"Actor/{name}.engine__actor__ActorParam.bgyml"))
+        physics = byml.loads(sarc.read(inside(actor["Components"]["PhysicsRef"])))
+        control = byml.loads(sarc.read(inside(physics["ControllerSetPath"])))
+        shape = inside(next(s for s in control["ShapeNamePathAry"] if s["Name"] == "Physical")["FilePath"])
+        raw = sarc.read(shape)
+    except (KeyError, StopIteration) as e:
+        return [f"{name}: its pack points at something that isn't in it ({e!r})"]
+    bad = []
+    parsed = byml.loads(raw)
+    n = sum(len(parsed.get(k) or []) for k in bt.PRIMITIVES)
+    if n > 1022:
+        bad.append(f"{name}: {n} collision parts, over 1,022: the game drops the actor (B29)")
+    if rstb.get(shape) < bt.shape_entry(raw):
+        bad.append(f"{name}: shape size table entry {rstb.get(shape)}, needs {bt.shape_entry(raw)} (crash, B5)")
+    return bad
+
+
+# ---------------------------------------------------------------- a picture
+
+def preview(m, path, width=1400):
+    """The map from behind and above Link's arrival; the red post is Link (1.2 m)."""
+    from PIL import Image
+    faces = []
+    link = {"lo": [-0.3, 0, -0.3], "hi": [0.3, 1.2, 0.3], "visible": True, "solid": True}
+    for box, base in [(b, (176, 170, 154)) for b in m["boxes"] if b["visible"]] + [(link, (214, 64, 48))]:
+        for lo, hi in tiles({"boxes": [box], "tile": min(m["tile"], 2.0)}):
+            (x0, y0, z0), (x1, y1, z1) = lo, hi
+            if y1 > box["hi"][1] - 1e-6:
+                faces.append(([(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)], base, 1.0))
+            if z1 > box["hi"][2] - 1e-6:
+                faces.append(([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], base, 0.72))
+            if x1 > box["hi"][0] - 1e-6:
+                faces.append(([(x1, y0, z0), (x1, y0, z1), (x1, y1, z1), (x1, y1, z0)], base, 0.55))
+    a, b = np.radians(28), np.radians(48)
+    turn = np.array([[np.cos(a), 0, -np.sin(a)], [0, 1, 0], [np.sin(a), 0, np.cos(a)]])
+    tilt = np.array([[1, 0, 0], [0, np.cos(b), -np.sin(b)], [0, np.sin(b), np.cos(b)]])
+    drawn = [((tilt @ turn @ np.array(f).T).T, c, s) for f, c, s in faces]
+    pts = np.concatenate([f[:, :2] for f, _, _ in drawn])
+    scale = (width - 80) / np.ptp(pts[:, 0])
+    size = (width, int(np.ptp(pts[:, 1]) * scale) + 80)
+    img = np.full((size[1], size[0], 3), (30, 36, 46), np.uint8)
+    nearest = np.full((size[1], size[0]), -np.inf)
+    for f, c, s in drawn:
+        px = np.column_stack([40 + (f[:, 0] - pts[:, 0].min()) * scale, 40 + (pts[:, 1].max() - f[:, 1]) * scale, f[:, 2]])
+        o, u, v = px[0], px[1] - px[0], px[3] - px[0]
+        det = u[0] * v[1] - u[1] * v[0]
+        x0, y0 = np.floor(px[:, :2].min(0)).astype(int)
+        x1, y1 = np.ceil(px[:, :2].max(0)).astype(int) + 1
+        ys, xs = np.mgrid[y0:y1, x0:x1]
+        i = ((xs - o[0]) * v[1] - (ys - o[1]) * v[0]) / det        # where in the face each pixel is, 0 to 1 both ways
+        j = ((ys - o[1]) * u[0] - (xs - o[0]) * u[1]) / det
+        depth = o[2] + i * u[2] + j * v[2]
+        show = (i >= 0) & (i <= 1) & (j >= 0) & (j <= 1) & (depth > nearest[y0:y1, x0:x1])
+        edge = np.minimum(np.minimum(i, 1 - i) * np.hypot(*u[:2]), np.minimum(j, 1 - j) * np.hypot(*v[:2])) < 1
+        nearest[y0:y1, x0:x1][show] = depth[show]
+        img[y0:y1, x0:x1][show] = (np.array(c) * s * np.where(edge, 0.82, 1.0)[..., None]).astype(np.uint8)[show]
+    Image.fromarray(img).save(path)
+
+
+# ---------------------------------------------------------------- CLI
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for cmd, args in (("check", ["map"]), ("preview", ["map", "png"]), ("build", ["map"]), ("verify", ["mod"])):
+        p = sub.add_parser(cmd)
+        for x in args:
+            p.add_argument(x)
+        if cmd in ("build", "verify"):
+            p.add_argument("--romfs", required=True, help="the romfs folder of your own dump")
+        if cmd == "build":
+            p.add_argument("--out", required=True, help="a folder for the mod; the map gets its own folder in it")
+        if cmd in ("check", "build"):
+            p.add_argument("--scene", help="another scene name; nothing else in the build changes")
+            p.add_argument("--material", help="another collision preset for the boxes, instead of the map's box_material")
+    a = ap.parse_args()
+    if a.cmd == "verify":
+        bad = verify(a.mod, bt.Game(a.romfs))
+    else:
+        try:
+            m = load_map(a.map)
+            scene = scene_name(getattr(a, "scene", None) or m["scene"])
+            m["box_material"] = getattr(a, "material", None) or m["box_material"]
+        except (MapError, tomllib.TOMLDecodeError) as e:
+            sys.exit(f"{a.map}: {e}")
+        bad, warnings, facts = check_map({**m, "scene": scene})
+        print("\n".join(facts + [f"warning: {w}" for w in warnings]))
+        if a.cmd == "preview":
+            preview(m, a.png)
+        if a.cmd == "build" and not bad:
+            game, out = bt.Game(a.romfs), Path(a.out) / f"KaeGae Map - {m['name']}"
+            if out.exists():
+                sys.exit(f"{out} is already there: move or delete it first")
+            build(m, game, out, scene)
+            bad = verify(out, game)
+            print(f"built {out}")
+    for b in bad:
+        print(f"PROBLEM: {b}")
+    print(f"{len(bad)} problem(s)" if bad else "ok")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()
