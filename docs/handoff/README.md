@@ -7,8 +7,9 @@ before relying on this page.
 
 1. `git fetch origin`. The map work isn't on `main` yet; it is on the branches below.
 2. Branch from the one that has what you need. In Orca, "Branch from" in the new worktree window takes a remote branch.
-3. Read [map-builder.md](https://github.com/Kabosune/oot-remake-modding/blob/claude/project-thread-ylf9dj/docs/map-builder.md)
-   on that branch, and [custom-maps.md](../custom-maps.md) for how scenes work.
+3. Read `docs/map-builder.md` on that branch: [PR 7's](https://github.com/Kabosune/oot-remake-modding/blob/claude/project-thread-b97soi/docs/map-builder.md)
+   has the enemy settings, [the island's](https://github.com/Kabosune/oot-remake-modding/blob/claude/project-thread-ylf9dj/docs/map-builder.md)
+   has own models. Neither has both until the branches are merged. [custom-maps.md](../custom-maps.md) says how scenes work.
 
 | Branch | Pull request | What it has |
 |---|---|---|
@@ -17,8 +18,12 @@ before relying on this page.
 | `claude/project-thread-7q9l62` | [8](https://github.com/Kabosune/oot-remake-modding/pull/8) | Why large maps fail to load, and test S35 |
 
 **Merging:** PR 7 and PR 8 merge cleanly with each other. The island branch conflicts with PR 7 in `tools/kaemap.py` and
-`docs/map-builder.md`, because both added settings to the builder. Merge PR 7 first, then merge `main` into the island branch
-and keep both sets of settings.
+`docs/map-builder.md`, because both added settings to the builder. PR 7 goes in before the island; then merge `main` into the
+island branch and keep both sets of settings. Whether PR 7 waits for game test 2 is KaboWabo's choice: enemies are off unless a map
+asks for them, and are marked untested. Use a merge commit for PR 7 rather than a squash, since the island branch shares its commits.
+
+**Needs code after that merge:** `check` only accepts enemies that stand on a `[[box]]`, and `enemy_floor` only looks at boxes. Both
+would be refused on the island, whose ground is a mesh.
 
 ## What is known to work
 
@@ -31,22 +36,43 @@ and keep both sets of settings.
 | Own door, minimap, area name | Nothing | All of it: [map-entrances.md](../map-entrances.md) |
 | Maps from Blender | Nothing | All of it: [blender-import.md](../blender-import.md), a plan KaboWabo hasn't decided on |
 
-The island test also froze once on a black screen, after a warp to the Market by mistake. The cause isn't known.
+The arena and island results are written up in `docs/map-builder.md` on their branches, not in the test log with S1 to S35. Claude
+ran them; KaboWabo hasn't recorded seeing them. The island test also froze once on a black screen, after a warp to the Market by mistake. The cause isn't known.
 
 ## Game tests to run next, in this order
 
 Only one map can be installed at a time: the arena and the island change the same Kokiri Forest door, and each ships its own
 size table. Ask KaboWabo before starting the emulator.
 
-An agent on KaboWabo's PC can run these itself, with scripted controller input and screenshots. The how-to is in the local notes,
-`project-notes/game-control.md` in the main checkout (see [AGENTS.md](../../AGENTS.md#local-notes)). It needs the screen while it runs.
+An agent can run these itself, with scripted controller input and screenshots: see [game-control.md](game-control.md). On KaboWabo's
+PC the scripts already exist; the exact steps are in the local notes ([AGENTS.md](../../AGENTS.md#local-notes)).
+
+**To build a map** you need Python 3.11 or newer, `pip install zstandard numpy pillow astc-encoder-py`, and the romfs folder extracted
+from your own 1.1.1 dump:
+
+```
+python3 tools/kaemap.py check maps/<map>.toml
+python3 tools/kaemap.py build maps/<map>.toml --romfs <romfs> --out <dir>
+```
+
+`build` also runs `verify` and leaves `<dir>/KaeGae Map - <name>`. Copy that folder into the emulator's `load/0400486024DEC000/` and
+switch it on in the game's Add-Ons. Keep `<dir>` outside the repo: built maps contain game data.
 
 ### 1. The island's models
 
-Build `maps/island.toml` from the island branch (run `python3 maps/island/make.py` first), install it, go in by the Deku Tree door.
+On the island branch, at b3543b9 or newer:
+
+```
+python3 maps/island/make.py
+python3 tools/kaemap.py build maps/island.toml --romfs <romfs> --out <dir>
+```
+
+Install it and go in by the Deku Tree door.
 
 - **Pass:** the grass island, path, arch, shrine and crystal are visible.
-- Then walk the path, the ramp (x -3.4, z -13 to x -11.6, z -16.4) and into the arch pillar (x -2.3, z -9.5).
+- Then walk the path, and up the ramp (from x -3.4, z -13 to x -11.6, z -16.4).
+- Walk into the arch's pillars, at z -9.5: the whole one spans x -1.4 to -0.05, the broken one x 3.2 to 4.55. The path between them is
+  centred on x 1.6. Link should stop at both. All positions are map coordinates.
 - **Still invisible:** test `looks.obj` alone over a box floor.
 
 ### 2. Stalchildren in the arena
@@ -61,20 +87,51 @@ enemy_floor = {from = [-12.6, -27.6], to = [12.6, 3.6]}
 Set the clock to 21:00 with World Tools, go in, and walk around for two minutes.
 
 - **Pass:** Stalchildren rise, chase, fight and go back. Then leave, and reload the save once.
-- **Nothing rises:** try a build without `DungeonParam`, then one with placed enemies (`[[enemy]]`: a Wolfos and a Tektite).
+- **Nothing rises:** try the same build without `DungeonParam` (below), in case being "a dungeon" holds the spawner back (a guess).
+  Then try placed enemies: an `[[enemy]]` with `actor = "Enemy_Wolfos"`, `at = [0, 0, -20]`, and one with
+  `actor = "Enemy_Tektite_Blue"`, `at = [5, 0, -14]`.
 - A build without `enemy_floor` shows whether the walking mesh matters.
-- If it works, add the two lines to `maps/arena.toml` and update the docs. PR 7 can then merge.
+- In the same visit, check the way out: `"field"` lighting is the default now, and leaving was only tried with `"mixed"`.
+- If it works, add the two lines to `maps/arena.toml` and update the docs.
+
+The builder has no setting for `DungeonParam`. Take the line out of the built mod instead, from the repo root (the file only gets
+smaller, so its size table entry still fits):
+
+```python
+import sys
+sys.path.insert(0, "tools")
+import byml
+f = "<dir>/KaeGae Map - Arena/romfs/Banc/GameBancParam/KaeGae_Arena.game__banc__GameBancParam.bgyml"
+old = open(f, "rb").read()
+v = byml.loads(old)
+v.pop("DungeonParam")
+open(f, "wb").write(byml.dumps(v, version=int.from_bytes(old[2:4], "little")))
+```
+
+Run `kaemap.py verify` on the mod afterwards. This is also the fallback for the minimap test in [map-entrances.md](../map-entrances.md#first-test).
 
 ### 3. Large maps: S35
 
 The game's list of nearby objects holds 17,550 and skips the rest without an error. That comes from reading the code; it is
-**not confirmed**. S35 is the full map with the blocks' `LoadRadius` lowered to 30 m. Building it needs a romfs folder, the
-Minecraft map's `.glb` and the output of `make_looks.py` (see "Building" in the
-[test log](../../mods/custom-map-tests/README.md)). From the repo root on PR 8's branch, untested:
+**not confirmed**. S35 is the full map with the blocks' `LoadRadius` lowered to 30 m. **It has never been built.** It needs:
+
+- **A full romfs folder.** The file lists in the [test log](../../mods/custom-map-tests/README.md) and at the top of `build_tests.py`
+  are too short for S35. It also reads `RSDB/GameBancInfo`, the per-scene tables in `Banc/BancBasedResource` and
+  `AoC1/Banc/BancBasedResource`, everything in `Bake/Probe/Scene/InsideTheDekuTree`, and the Deku Tree files in `DEKU_SCENE_FILES`.
+- **The Minecraft map as `.glb`:** "High quality minecraft world" by SOLDMARS on Sketchfab (CC-BY-4.0). It isn't in the repo, and has to
+  be the same export as before or the block counts won't match. Ask KaboWabo for theirs.
+- **The textures from `make_looks.py`,** which needs ARM's `astcenc` and two unpacked stone files; see "Building" in the test log.
+- `pip install zstandard trimesh scipy numpy pillow`.
+- **On Windows, PR 7's fix to `build_tests.py`.** Without it the light probe files get wrong size table entries. Build from a branch
+  that has both PR 7 and PR 8, or build on Linux.
+
+Then, from the repo root (untested):
 
 ```
 python -c "import sys; sys.path.insert(0,'mods/custom-map-tests'); import build_tests as b; from pathlib import Path; b.main_looks(b.Game('ROMFS'), Path('OUT'), 'MAP.glb', 'ASSETS', only=['S35'])"
 ```
+
+For S33 as well, use `only=['S33', 'S35']`.
 
 Go in 8 times in one session, loading the save from before the door each time. If possible, run S33 the same way to compare.
 
