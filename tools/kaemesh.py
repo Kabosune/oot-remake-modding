@@ -140,6 +140,7 @@ def bfres(stone, part, project, textures):
     b += index.ljust(v_at, b"\0") + vtx.tobytes().ljust(size - v_at, b"\0") + stone[0x7000:0x7120] + stone[0x7120:0x72A8]
     p32 = lambda o, *v: struct.pack_into(f"<{len(v)}I", b, o, *v)   # noqa: E731
     p32(0x18, rlt)
+    p32(rlt + 4, rlt)                           # the table's own position: without it the model is never shown
     p32(0x1C, len(b))
     p32(0x16C, size)
     for o in (0xA8, FVTX + 0x18, 0x488):
