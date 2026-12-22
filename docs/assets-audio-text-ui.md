@@ -23,7 +23,7 @@ We had no sound, font, layout or sound-link file to open, only the file list. So
 | Swap a song or a sound | yes | TKVSC, or the Longshot mod API | author, in game |
 | Add a song with a new name | yes, experimental | ootrando/ootrr's music packs | author |
 | Swap spoken lines | yes | TKVSC | author: released mods |
-| Change button icons and menu pictures | yes | TKVSC, any BNTX tool | author: many released mods |
+| Change button icons and menu pictures | yes | TKVSC (see [textures](assets-textures.md)) | author: many released mods |
 | Move, add or hide parts of a menu | yes, new | snaildev99's layout tool | author, in game |
 | Swap a movie | yes | any AV1 or VP9 encoder | author, in game |
 | Change or add a conversation | yes | Longshot patches, Ocarina Forge, evfl | author, in game on Longshot |
@@ -183,7 +183,8 @@ once at start (author: Forge). Longer text doesn't make a talk box wait longer (
 - **Checked:** `RSDB/UIScreen` lists the game's 62 screens with their layout, class and sort order. For example `PlayerStatus_00` (hearts),
   `DoCommand_00` (the action button), `MenuOverlay_00`, `Talk_00`, `Location_00`, `MapMenu_00`, `Ocarina_00`, `Title_00`, `GameOver_00`.
 - **Checked:** Navi's hints are 246 small files in the `NaviBallonMess` pack, with their text labels, conditions, priority and delay.
-- Item icons are one picture per file in `UI/Tex/Icon`, the easiest thing on this page to replace.
+- Item icons are one picture per file in `UI/Tex/Icon`, so they are easy to replace. Tools made for the first Switch read these pictures
+  wrongly: see [textures](assets-textures.md).
 
 **Mods that replace `Common.bntx` or `Common.blarc` clash with each other**, because each brings the whole file. Merge them with
 [OwlMerger](https://github.com/BladesawStudios/OwlMerger) (AGPL-3.0) or [OoT Remake Mod Merger](https://gamebanana.com/tools/24858).
