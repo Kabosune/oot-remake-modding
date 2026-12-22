@@ -12,6 +12,8 @@ enum { FS_READ = 1, FS_WRITE = 2, FS_ALLOW_APPEND = 4, FS_WRITE_FLUSH = 1 };
 
 nn_result_t fs_mount_sd(const char *name) __asm__("_ZN2nn2fs11MountSdCardEPKc");
 nn_result_t fs_mount_sd_debug(const char *name) __asm__("_ZN2nn2fs19MountSdCardForDebugEPKc");
+/* Weak: only used on Longshot (settings.c). */
+nn_result_t fs_mount_cache(const char *name, int index) __asm__("_ZN2nn2fs17MountCacheStorageEPKci") __attribute__((weak));
 nn_result_t fs_create_dir(const char *path) __asm__("_ZN2nn2fs15CreateDirectoryEPKc");
 nn_result_t fs_create_file(const char *path, int64_t size) __asm__("_ZN2nn2fs10CreateFileEPKcl");
 nn_result_t fs_delete_file(const char *path) __asm__("_ZN2nn2fs10DeleteFileEPKc");

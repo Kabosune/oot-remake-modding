@@ -5,7 +5,7 @@ manifest = 1
 
 id       = "kabosune.slopped-up-sloperina"
 name     = "Slopped Up Sloperina"
-version  = "0.4.0"
+version  = "0.4.1"
 authors  = ["KaboWabo/Kabosune", "PracticeROM and sloperinaGZ's contributors"]
 license  = "GPL-3.0-or-later"
 homepage = "https://github.com/Kabosune/oot-remake-modding"
@@ -38,6 +38,7 @@ _ZN2nn2fs10CreateFileEPKcl = "sdk"
 _ZN2nn2fs10DeleteFileEPKc = "sdk"
 _ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE = "sdk"
 _ZN2nn2fs11MountSdCardEPKc = "sdk"
+_ZN2nn2fs17MountCacheStorageEPKci = "sdk (weak)"   # Longshot has no SD card (src/settings.c)
 _ZN2nn2fs15CreateDirectoryEPKc = "sdk"
 _ZN2nn2fs19MountSdCardForDebugEPKc = "sdk"
 _ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci = "sdk"
@@ -47,6 +48,7 @@ _ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE = "sdk"
 _ZN2nn3hid6detail13GetNpadStatesEPiPNS0_16NpadFullKeyStateEiRKj = "sdk"
 _ZN2nn3hid6detail13GetNpadStatesEPiPNS0_16NpadJoyDualStateEiRKj = "sdk"
 _ZN2nn3hid6detail13GetNpadStatesEPiPNS0_17NpadHandheldStateEiRKj = "sdk"
+_ZN2nn3hid13GetNpadStatesEPNS0_16NpadFullKeyStateEiRKj = "sdk (weak)"   # what Longshot has instead (src/input.c)
 # the keyboard in gz's menu (src/input.c): set up before it's read, and only while Core's is on
 _ZN2nn3hid18InitializeKeyboardEv = "sdk"
 _ZN2nn3hid16GetKeyboardStateEPNS0_13KeyboardStateE = "sdk"

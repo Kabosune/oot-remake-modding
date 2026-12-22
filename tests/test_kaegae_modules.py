@@ -131,9 +131,11 @@ def write_fake_pouch(p, pack):
 
 
 def hide_callee_saved(g):
-    """Longshot (from v4.2.0) trusts the calling convention at a call through a pointer: the callee
-    finds old values in x19-x28, and the caller has its own back afterwards. The same here for every
-    function Core put in a hook slot, so a hook that reads its arguments from those registers fails."""
+    """The worst the calling convention allows at a call through a pointer: the callee finds old
+    values in x19-x28, and the caller has its own back afterwards. The same here for every function
+    Core put in a hook slot, so a hook that reads its arguments from those registers fails. Longshot
+    (from v4.2.0) trusts the convention like this, but its own Camera.View call still gets through
+    with the right values: Core 0.9.2, which fails here, runs there."""
     saved, regs = {}, [UC_ARM64_REG_X19 + i for i in range(10)]
 
     def back(uc, address, size, _):
@@ -173,10 +175,11 @@ class Game:
     """A process with the fake game in it and the built modules loaded, linked and started."""
 
     def __init__(self, fakes, files, order="core-first", lazy=True, patched=True, sdk="sdk", with_core=True,
-                 other_hook=False, pack=None):
+                 other_hook=False, pack=None, longshot=False):
         pack = pack or PACK
         main_elf, sdks = fakes
         p = self.p = emu.Process()
+        p.longshot = longshot
         self.main = p.load("main", MAIN_BASE, emu.elf_segments(main_elf), size=pack["detect"]["size"])
         write_fake_pouch(p, pack)
         if patched:
@@ -814,6 +817,23 @@ def suite():
         assert "Save position = 0x2080\nSave position (key) = F5\n" in saved and "Watches: show / hide = 0x4080\n" in saved, saved
         print("Slopped Up Sloperina's shortcuts on Core's page: ok (saved with their buttons and keys; F1 opens its menu, "
               "Backspace closes it)")
+
+        # On Longshot, mounting the SD card stops the game: Core and Sloperina use its cache storage there,
+        # and the SD card (as before) everywhere else.
+        for longshot in (True, False):
+            g = Game(fakes, kaemod.build([slopped], False, tmp / "slopped"), longshot=longshot)
+            g.game("game_boot")
+            for _ in range(3):
+                slopped_frame(0)
+            sd, cache = g.sdk_int("sdk_sd_card_mounts") + g.sdk_int("sdk_mounts"), g.sdk_int("sdk_cache_mounts")
+            assert (sd == 0 and cache == 2 and g.sdk_int("sdk_cache_index") == 15) if longshot else (sd > 0 and cache == 0), (longshot, sd, cache)
+            if longshot:   # no stick direction bits there: R + the right stick's axis opens the menu
+                g.set_controller(R, ry=-30000)
+                g.frame()
+                g.set_controller(0)
+                g.frame()
+                assert [r for r in g.rects() if r[4] == BACKGROUND and r[0] == 1280 * 35 // 1000], "R + right stick down didn't open the menu"
+        print("Slopped Up Sloperina on Longshot: ok (its files go in the cache storage, the SD card is never mounted; R + right stick down opens its menu)")
         # The showcase mods: Moon Jump, Speedometer and Drunk Mode, three modules next to Core, on the
         # same Link as above.
         showcase = [kaemod.Mod(REPO / "mods" / name) for name in ("moon-jump", "speedometer", "drunk-mode")]

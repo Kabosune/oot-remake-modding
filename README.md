@@ -24,7 +24,7 @@ Mods are distributed as IPS32 patches that contain only new code. You need your 
 
 **Install [KaeGae Core](api/README.md) first** ([download `kaegae-core.zip`](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/kaegae-core.zip)),
 in its own folder, before any of the mods below. All of them run on it and
-do nothing without it. KaeGae has its own mod menu and button mapping system: open it with **`-` + `+`** on Switch 2 / Fritchii, or **`L + +`** (`L + Plus`) on Longshot v4.0.0 (Longshot uses `-` + `+` for its own menu). On a real Switch 2, KaeGae
+do nothing without it. KaeGae has its own mod menu and button mapping system: open it with **`-` + `+`** on Switch 2 / Fritchii, or **`L + +`** (`L + Plus`) on Longshot (Longshot uses `-` + `+` for its own menu). On a real Switch 2, KaeGae
 Core may not run yet properly ([issue #2](https://github.com/Kabosune/oot-remake-modding/issues/2))
 
 | Mod | Download | What it does | Needs KaeGae Core | Status |
@@ -61,9 +61,14 @@ with a check for conflicts first (it also tells you when a mod needs Core and Co
 switched off): `python3 tools/kaegae.py install releases/kaegae-core.zip releases/mouse-grab.zip`
 ([api/MANIFEST.md](api/MANIFEST.md)).
 
-### Installing on Longshot v4.0.0 (native PC recomp)
+### Installing on Longshot (native PC recomp)
 
-KaeGae Core 0.9.2 and all KaeGae mods in `releases/` work on **Longshot v4.0.0** (game version 1.1.1, build `e0f3ccfa`):
+KaeGae Core and the KaeGae mods in `releases/` run on **Longshot** (v4.0.0 and v4.2.0, game version 1.1.1, build `e0f3ccfa`), except two:
+
+- **Slopped Up Sloperina 0.4.0 crashes at startup** there (it asks for an SD card, which Longshot doesn't have). Fixed in 0.4.1, which isn't released yet.
+- **Mouse Grab** starts but can't be used: Longshot doesn't give mods the mouse.
+
+To install:
 
 1. Open your Longshot profile's `mods/` folder (e.g. `<Longshot>\data\profiles\default\mods\`).
 2. For `kaegae-core.zip` and each mod zip, create `mods/<Mod Name>/` and copy **only its `exefs/` folder** inside (omit KaeGae's `mod.toml` — Longshot treats a `mod.toml` inside a mod folder as a Longshot TypeScript manifest).

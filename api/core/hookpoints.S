@@ -14,7 +14,7 @@
 //                              x16 and x30 and the module's entry (core/view_entry.S) the rest. The
 //                              stub hands camera and view over on the stack, not in x19 and x20: a
 //                              recompiler that trusts the calling convention (Longshot from v4.2.0)
-//                              doesn't pass a callee x19-x28.
+//                              doesn't promise a callee x19-x28.
 //
 // Each stub has the tag just before it, so the module can tell its own stub from someone else's.
 

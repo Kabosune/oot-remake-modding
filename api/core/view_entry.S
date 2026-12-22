@@ -4,7 +4,7 @@
 // It has kept x16 and x30; this keeps every other register a C function may change (x0-x15, x17,
 // x18, the flags, q0-q7, q16-q31), then calls kp_view(view, camera). The stub left both on the
 // stack: camera at its [sp, #0x10], view at [sp, #0x18]. Don't read x19 or x20 here: the calling
-// convention passes nothing in them, and Longshot (from v4.2.0) leaves old values there.
+// convention passes nothing in them, and Longshot (from v4.2.0) may leave old values there.
 // x19-x28 and d8-d15 are kept by the C code itself (the ABI).
 
     .text
