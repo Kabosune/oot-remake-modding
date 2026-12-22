@@ -93,6 +93,20 @@ enemy = lambda at: f"[[enemy]]\nactor = 'Enemy_X'\nat = {at}\n"  # noqa: E731
 assert problems(FLOOR + enemy([2, 0, -2])) == ""
 assert "no solid ground" in problems(FLOOR + enemy([9, 0, 0])) and "no solid ground" in problems(FLOOR + enemy([2, 3, 2]))
 assert "inside a solid box" in problems(FLOOR + box([2, 0, 2], [4, 3, 4]) + enemy([3, 0, 3]))
+# on a seam between boxes, and on corners: what is just beside the point counts, on all four sides
+seam = [((-4, -1, -4), (0, 0, 0)), ((0, -1, -4), (4, 0, 0)), ((-4, -1, 0), (0, 0, 4)), ((0, -1, 0), (4, 0, 4))]
+spot = lambda boxes, *at: " / ".join(kaemap.enemy_spot(boxes, np.zeros((0, 3, 3)), *at))  # noqa: E731
+raised = [((a[0], 0, a[2]), (b[0], 1, b[2])) for a, b in seam]                               # a second layer on the first
+for x, z in ((0, 0), (0, 2), (2, 0), (2, 2)):
+    assert spot(seam, x, 0, z) == "" == spot(seam + raised, x, 1, z)
+    for boxes, y in ((seam, -1), (seam, -0.3), (seam + raised, 0), (seam + raised, 0.3), (seam + raised, 0.7)):
+        assert "inside a solid box" in spot(boxes, x, y, z), (x, y, z)
+assert all("inside a solid box" in spot(seam + [b], 0, 0, 0) for b in raised)                  # one of the four sides is a block
+for x, z in ((4, 4), (4, 0), (-4, 2)):                                                       # a drop on one side or more
+    assert "no solid ground" in spot(seam, x, 0, z) and "the ground is at y -5.00" in spot(seam + [((-9, -6, -9), (9, -5, 9))], x, 0, z)
+    assert spot(seam + [((-9, -2, -9), (9, -1, 9))], x, 0, z) == ""                            # 1 m down is near enough, as anywhere
+halves = box([-5, -1, -5], [1, 0, 9]) + box([1, -1, -5], [5, 0, 9])                          # the same through check
+assert problems(halves + enemy([1, 0, 2])) == "" and "inside a solid box" in problems(halves + enemy([1, -1, 2]))
 ground = lambda lo, hi: f"enemy_floor = {{from = {lo}, to = {hi}}}\n" + FLOOR  # noqa: E731
 assert problems(ground([-4.6, -4.6], [4.6, 4.6])) == "" and "past the ground" in problems(ground([-4, -4], [6, 4]))
 # the gap-closing blocks: behind the box's faces, but into the box next door
@@ -234,7 +248,12 @@ assert "there is only 1 m at x 5.5, z 0.5" in low[0] and roof[:3:2] == ("", 2.0)
 assert "there is no ground" in plateau(*top, change={(8, slice(0, 9), 3): 0})[0] and "no blocks under it" in plateau([20, 20], [25, 25])[0]
 # a deck over all of it with room below: the upper level counts
 assert plateau(*top, change={(slice(6, 12), 6): 1})[2] == 6.0
-assert plateau(*top, enemy([6, 2, 0]))[:2] == plateau(*top)[:2]                            # x 6, z 0: on the seam of blocks
+# a deck over part of it: the floor below is the level, if all of it has room; 2 m under the deck are enough, 1 m isn't
+assert plateau(*top, change={(slice(6, 10), 6): 1})[2] == 2.0 == plateau(*top, change={(slice(6, 10), 5): 1})[2]
+assert "there is only 1 m" in plateau(*top, change={(slice(6, 10), 4): 1})[0]
+# a deck over all of it, 2 m up, with too little room on part of the deck: the floor below again
+assert plateau(*top, change={(slice(6, 12), 5): 1, (8, 7, 3): 1})[2] == 2.0
+assert plateau(*top, enemy([6, 2, 0]))[:2] == plateau(*top)[:2]
 assert "outside enemy_floor" in plateau(*top, enemy([0, 0, 1]))[1] and "no solid ground" in plateau(*top, enemy([6, 4, 0]))[0]
 assert "a solid model stands" in plateau([-2.6, -2.6], [2.6, 2.6], POST + SLOPE.split("\n", 2)[2])[0]
 hollow = np.ones((5, 5, 5), bool)

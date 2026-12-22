@@ -427,18 +427,21 @@ def crossings(tris, x, z):
 
 
 def enemy_spot(solid, tris, x, y, z):
-    """What is wrong with (x, y, z) as a place for an enemy, on boxes or on the models' own collision."""
+    """What is wrong with (x, y, z) as a place for an enemy, on boxes or on the models' own collision. Boxes are looked up
+    just beside the point, on all four sides: on a seam or an edge the point itself is in none of them, or in several."""
     bad = []
     cross = crossings(tris, x, z)
-    over = [hi[1] for lo, hi in solid if lo[0] <= x <= hi[0] and lo[2] <= z <= hi[2] and hi[1] <= y + 0.01]   # seams count
-    over += [h for h, up in cross if up and h <= y + 0.01]
+    beside = [[(lo[1], hi[1]) for lo, hi in solid if lo[0] < px < hi[0] and lo[2] < pz < hi[2]]
+              for px in (x - 0.01, x + 0.01) for pz in (z - 0.01, z + 0.01)]
+    model = [h for h, up in cross if up and h <= y + 0.01]
+    over = min(([t for _, t in c if t <= y + 0.01] + model for c in beside), key=lambda c: max(c, default=-np.inf))   # the lowest side
     near = [h for h in over if y - h <= 1]
     above = next(((h, up) for h, up in cross if h > y + 0.01), None)
     if above and above[1] and (not near or above[0] - y < HEADROOM):   # the next face overhead looks up: under the ground
         bad.append(f"inside a solid model or under the ground, which is at y {above[0]:.2f} there")
     elif not near:
         bad.append("no solid ground within 1 m under it" + (f": the ground is at y {max(over):.2f} there" if over else ""))
-    if any(lo[0] < x < hi[0] and lo[1] < y + 0.5 < hi[1] and lo[2] < z < hi[2] for lo, hi in solid):
+    if any(a < y + 0.5 and b > y + 0.01 for c in beside for a, b in c):
         bad.append("inside a solid box")
     return bad
 
@@ -507,7 +510,7 @@ def floor_height(solid, tris, lo, hi):
             return None, [f"{flat} with {ENEMY_ROOM:g} m free above: over the ground at y {y:g} there is only {free(c, y):g} m {at}"]
     low, high = (tris.min(1), tris.max(1)) if len(tris) else (np.zeros((0, 3)),) * 2
     if ((high[:, 0] > x0) & (low[:, 0] < x1) & (high[:, 2] > z0) & (low[:, 2] < z1) & (high[:, 1] > y + 0.01) & (low[:, 1] < y + ENEMY_ROOM)).any():
-        return None, [f"{flat}: a solid model stands in or over it (y {y:g})"]
+        return None, [f"{flat}: a solid model stands in it, over it or close beside it (y {y:g})"]
     return y, []
 
 

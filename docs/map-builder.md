@@ -238,14 +238,14 @@ Check the licence of a world and its textures before sharing a map made from it.
 
 **Leave `lighting` out, or set it to `"field"`** (the default). `check` warns if a block world uses `"mixed"`: it's washed out around midday ([why](#the-light)).
 
-Boxes, models and [enemies](#enemies-on-a-block-world) can be added as in any map (not tried in the game together with a block world). `box_material` counts for all blocks. `preview` doesn't draw block worlds.
+Boxes, models and [enemies](#enemies-on-a-block-world) can be added as in any map (only enemies have been tried in the game together with a block world). `box_material` counts for all blocks. `preview` doesn't draw block worlds.
 
 **What is lost:** stairs, slabs and other partial blocks become full cubes. Plants, water, lava, glass, fences, ladders, doors, torches and snow
 layers are left out (recognised by their Mineways material names), and so is anything not lined up with the grid. Holes in leaves are filled with a dark leaf colour.
 
 ### Enemies on a block world
 
-**Not tried in the game yet.** The builder makes it and `check` and `verify` pass; that's all.
+Works in the game: the map below (S47 with the Wolfos, S48 with Stalchildren too), 22 December 2026, Fritchii. These are Claude's test runs.
 
 ```toml
 enemy_floor = {from = [-37.1, -1.4], to = [-22.9, 8.4]}
@@ -264,8 +264,23 @@ at = [-33, 6, 4.5]
 - **`night_spawns` turns the whole block world into soil,** houses and rock too, because `box_material` counts for every block. The collision, and so what steps
   should sound like, changes; the look doesn't. Without it every block counts as thick wood.
 
-**How much room Stalchildren need** (read from the 1.1.1 `main` and the spawner's file, [details](enemy-spawning.md#where-a-stalchild-may-rise)): they rise 6 to 8 m in front of the
-camera while Link stands still, and much farther ahead while he runs. So on a small floor they only come when he stops with at least 7 to 9 m of it in front of him.
+**Seen in the game:**
+
+- S48 loaded on 3 of 3 fresh starts, S47 on its only one. 60 FPS on arrival.
+- The Wolfos stands on the blocks at y 6, paces, chases Link, takes hearts and can be beaten. After leaving and going in again it is back (S47).
+- It stopped at the south-west edge of `enemy_floor` and didn't touch Link one and two blocks below (S47).
+- Stalchildren rose at night on this 14.2 x 9.8 m floor, one or two at once. They come to Link, can be beaten, and once beat him. Those up at 6:27 were gone by 6:32.
+- **When they came:** the first one about 6 s into running up and down the floor, two more soon after Link moved again. About 9 s of standing still brought none; nobody stood still for longer.
+- Frame rate with enemies: 54 to 61 in the Wolfos fight in S47. In S48 at night 58 to 61 without an enemy and 44 to 58 with one or two; by day, with only the Wolfos, 38 to 60. The graphics card was at
+  87 to 89 °C and slowing itself down, so these numbers don't show what the enemies cost.
+
+**Concluded, not seen as such:** 6 m above and 30 m away from the arrival is no problem for enemies and the night spawner, and neither is merged block collision. The Wolfos most likely stops
+where the walking mesh ends, on the other sides too.
+
+**Not checked:** sound (so also whether steps sound like soil), more than two Stalchildren at once, the big one, whether Stalchildren stop at the edge, any other enemy, and the frame rate on a cool PC.
+
+**Read from the code, not measured** ([details](enemy-spawning.md#where-a-stalchild-may-rise)): they rise 6 to 8 m in front of the camera, counted from a point that moves ahead of Link while he runs, and only
+where there is `enemy_floor`. So a small floor should leave fewer places than a large one. 14.2 x 9.8 m was enough.
 
 ### The light
 
@@ -366,6 +381,7 @@ S22 to S46, 171 x 70 x 127 blocks: 65,812 visible blocks, which took 65,812 obje
 under 6,000 within 80 m, because S30 stopped drawing at about 6,400.
 It also looks at boxes that overlap, whether Link can reach the way out, how much of the floor he can walk to,
 whether enemies stand on solid ground and whether `enemy_floor` is level ground, on a block world also whether it has room above.
+An enemy on an edge or a seam needs ground on every side of the point, at most 1 m down.
 
 `verify` (the built files, also run by `build`): each known cause of a crash or stall in the
 [test log](../mods/custom-map-tests/README.md).

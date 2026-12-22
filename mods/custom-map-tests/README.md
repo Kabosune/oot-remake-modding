@@ -979,16 +979,16 @@ So a bigger `LoadRadius` for the hosts brings the floor back and **does not make
 | S44 | S42 with `brightness = 0.5` | not run | S45, S43 and S46 left no doubt |
 | S45 | S42 with both | 1 of 1 | Right colours from 9:28 to 15:30. Dusk and night darker than in S43 and S42. Blurry up close |
 | S46 | S45 with `sharp = true` | 1 of 1, and a second entry | As S45, and crisp. 60 FPS, clear weather and rain fine, the way out works. **Dusk and night are dark in the shade** |
-| S47 | S46 with a flat `enemy_floor` and one Wolfos on it | not in this log yet | |
-| S48 | S47 with `night_spawns = "stalchild"` (every block counts as soil) | not in this log yet | |
-| S49A | S48 moved so that Link arrives on the flat spot | not run yet | Only if S47 or S48 fails |
-| S49B | S48 moved so that he arrives on a larger field | not run yet | Only if no Stalchild comes in S48 and S49A |
+| S47 | S46 with a flat `enemy_floor` and one Wolfos on it | 1 of 1, and a second entry | The Wolfos chases, bites, can be beaten, is back on the second entry, and stops at the south-west edge |
+| S48 | S47 with `night_spawns = "stalchild"` (every block counts as soil) | 3 of 3 | Stalchildren rise at night, up to two at once, fight, can be beaten and are gone by 6:32. 44 to 58 FPS with them, on a hot, slowed-down graphics card. [More](../../docs/map-builder.md#enemies-on-a-block-world) |
+| S49A | S48 moved so that Link arrives on the flat spot | not run | S47 and S48 passed |
+| S49B | S48 moved so that he arrives on a larger field | not run | S48 passed |
 | S50 | S46 with `[night_light]` `ambient = 8` | not run yet | |
 | S51 | S46 with `ambient = 16` | not run yet | |
 | S52 | S46 with `exposure = 1.5` | not run yet | |
 | S53 | S46 with `shade_exposure = 2` | not run yet | |
 | S54 | S46 with `brightness = 0.7` | not run yet | Expected to be paler at midday |
-| S55 | S48 with S50's `[night_light]` `ambient = 8` | not run yet | |
+| S55 | S48 with S50's `[night_light]` `ambient = 8` | not run | **Don't run it:** S50, with the same change, stayed on a black screen on 2 of 2 fresh starts, and S52 on 1 of 1 |
 
 S46's settings are the map builder's defaults for `[blocks]` now. To build S42 again, set `lighting = "mixed"`, `brightness = 1` and `sharp = false`.
 More: `docs/map-builder.md`, "The light".

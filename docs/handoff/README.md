@@ -14,9 +14,9 @@ time. Game version 1.1.1. Check the branches for newer commits before relying on
 | Thing | Seen in the game | Not tried yet |
 |---|---|---|
 | Arena | Loads (also after save reloads), collision, no gaps between blocks, the way out with `"mixed"` and with `"field"` lighting, saves made with and without the map | Longshot, 1.0.0, a real Switch 2 |
-| Enemies | A placed Wolfos fights and can be beaten, in the arena and on the island. Stalchildren rise in the arena on a soil floor, fight, can be beaten and dig in after morning | Other enemies |
+| Enemies | A placed Wolfos fights and can be beaten, in the arena, on the island and on the large block map. Stalchildren rise in the arena and on the block map on soil, fight, can be beaten and are gone after morning | Other enemies, more than two Stalchildren at once on the block map, sound |
 | Island | Loads, models and textures visible, Link stands on the mesh collision, walks up the ramp, stops at both arch pillars, boulder, tree and shrine are solid, the way out and going in again work. Falling off costs a heart and leads back to the entrance. Under its new scene name (`Zz_KaeGae_Island`): arriving, models, the path, one pillar, the ramp, the way out and a second entry, at about 60 FPS | Sound, saving there, Longshot, 1.0.0, a real Switch 2, slopes steeper than the ramp (about 28°), whether enemies stop at the borders of `enemy_floor` |
-| Large maps | As merged models (`[blocks]`): 65,812 blocks in 12 models load with the whole map, collision and the way out work, 60 FPS (S42, 3 of 3 loads). With the light and sharpness that are now the defaults (S46, one load and a second entry): right colours by day, crisp blocks, rain fine. **Dusk and night are dark**, close to black in places. As single blocks: up to 17,003 objects load, more don't reliably | [Enemies on a block world](../map-builder.md#enemies-on-a-block-world) (built, not run), sound, snow and thunder, long walks far from the start, more than one fresh load of S46, Longshot, 1.0.0, a real Switch 2 |
+| Large maps | As merged models (`[blocks]`): 65,812 blocks in 12 models load with the whole map, collision and the way out work, 60 FPS (S42, 3 of 3 loads). With the light and sharpness that are now the defaults (S46, one load and a second entry): right colours by day, crisp blocks, rain fine. **Dusk and night are dark**, close to black in places. As single blocks: up to 17,003 objects load, more don't reliably | Frame rate with several enemies on a cool PC, sound, snow and thunder, long walks far from the start, more than one fresh load of S46, Longshot, 1.0.0, a real Switch 2 |
 | Own door, minimap, area name | Nothing | All of it: [map-entrances.md](../map-entrances.md) |
 | Maps from Blender | Nothing | All of it: [blender-import.md](../blender-import.md), a plan KaboWabo hasn't decided on |
 
@@ -95,8 +95,8 @@ The midday glare of S42 is gone in S46, whose settings are the defaults for `[bl
 too dark in the shade. The cause is known, and `[night_light]` in the map file lights only the hours from dusk to dawn: [Dark nights](../map-builder.md#dark-nights).
 Its test builds S50 to S54 are made and **haven't been in the game**.
 
-Enemies on a flat spot of the same world are S47 and S48 ([how](../map-builder.md#enemies-on-a-block-world)); S55 is S48 with S50's night light. The
-[test log](../../mods/custom-map-tests/README.md) has what came of each.
+Enemies on a flat spot of the same world **work** (S47, S48): [how, and what was seen](../map-builder.md#enemies-on-a-block-world). S55 is S48 with S50's night light. **Don't run S55:** S50 and S52 stay on a
+black screen, and it has the same change.
 
 The test world is "High quality minecraft world" by SOLDMARS on Sketchfab (CC-BY-4.0). It isn't in the repo; ask KaboWabo for theirs.
 
