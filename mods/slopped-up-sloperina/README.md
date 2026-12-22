@@ -15,8 +15,8 @@ an emulator, Longshot or a real Switch 2.
 
 **0.4.2: the version check no longer reads the game's code.** Up to 0.4.1 the mod read a word of `main`'s code to tell the game version. That code is marked
 execute-only, so a real Switch 2 probably refuses the read, and the mod then switched itself off ("unsupported Ocarina of Time build" in the log).
-It now asks KaeGae Core, which compares `main`'s whole build ID, and still switches itself off on any version but 1.0.0 and 1.1.1. On a console it needs
-**Core 0.9.4 or newer**: older Cores do the same kind of read themselves. Background: [switch2-hardware.md](../../docs/switch2-hardware.md).
+It now asks KaeGae Core which version runs, and still switches itself off on any but 1.0.0 and 1.1.1. From Core 0.9.4 that answer comes from `main`'s whole build ID;
+older Cores only look at two addresses. On a console it needs **Core 0.9.4 or newer**: older Cores do the same kind of read themselves. Background: [switch2-hardware.md](../../docs/switch2-hardware.md).
 
 0.4.1 works in the real game (22 December 2026, Fritchii, game 1.1.1, on KaeGae Core 0.9.4): the menu opens, moves, selects and goes
 back, a warp to Hyrule Field works, and a changed setting is still there after a restart. Most of its menus and game 1.0.0 weren't tried
@@ -76,7 +76,7 @@ the air walls and enemies' health shown in the world, the dive tests, translatio
 
 ## Install
 
-Needs KaeGae Core 0.7 or later (0.3.0 needed 0.5.2), installed once from its own download. Install both:
+Needs KaeGae Core 0.9 or later (0.9.4 or later on a real Switch 2; Cores 0.7 and 0.8 switch it off as built for a newer Core), installed once from its own download. Install both:
 
 ```
 python3 tools/kaegae.py install releases/kaegae-core.zip releases/slopped-up-sloperina.zip

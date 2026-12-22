@@ -15,7 +15,7 @@ ship     = ["LICENSE", "SOURCE.txt"]   # in the zip: GPL-3.0 and where the sourc
 title = "0400486024DEC000"
 
 [core]
-api     = "0.7"
+api     = "0.9"
 sources = ["src/*.c"]
 events  = ["frame", "input", "draw"]
 cflags  = ["-std=gnu11", "-Wno-unused-parameter"]

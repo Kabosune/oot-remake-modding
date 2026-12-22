@@ -390,9 +390,10 @@ static void on_input(KaeInput *seen_by_game, const KaeInput *real, void *user)
   input_filter(seen_by_game);
 }
 
-/* Which build is running: Core has compared main's whole build ID with the builds it knows (kae_game_build,
- * "" for any other). Not read from main here, as sloperinaGZ does: the word at main + 4 is in main's code,
- * which is marked execute-only, and a console may refuse to read it (docs/switch2-hardware.md). */
+/* Which build is running: Core says (kae_game_build: the build ID, "" for a build it doesn't know; from
+ * Core 0.9.4 it has compared main's whole build ID, before that two addresses). Not read from main here, as
+ * sloperinaGZ does: the word at main + 4 is in main's code, which is marked execute-only, and a console may
+ * refuse to read it (docs/switch2-hardware.md). */
 static const struct z64hd_build *find_build(const char *id)
 {
   for (size_t i = 0; i < sizeof(z64hd_builds) / sizeof(*z64hd_builds); i++) {

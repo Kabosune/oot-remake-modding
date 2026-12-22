@@ -17,7 +17,9 @@ Core is unchanged (0.9.4), and nothing else in the mod changed.
 
 - **Its version check asks Core** (`kae_game_build`) instead of reading `main + 4`, which is in `main`'s execute-only code. Where that read is refused, as a
   real Switch 2 probably does, 0.4.1 and older said "unsupported Ocarina of Time build" and switched themselves off. It didn't crash: the mod asks
-  the system before each read. It still refuses every version but 1.0.0 and 1.1.1, now by the whole build ID.
+  the system before each read. It still refuses every version but 1.0.0 and 1.1.1.
+  With Core 0.9.4 that goes by `main`'s whole build ID; older Cores only look at two addresses.
+- **It needs Core 0.9** (0.9.4 on a real Switch 2), not 0.7 as its pages said. 0.4.1 already did: Cores 0.7 and 0.8 switch it off as built for a newer Core.
 - Its other reads of `main` were gone through: all are in read-only data or data, the code is only called. The memory viewer and the watches can be pointed at
   code by the player; they ask first and show `??` or `-`.
 - Tests: strict console mode (`main`'s code unreadable) now runs all of Sloperina's tests, where it used to expect the mod to be off. New, in both modes: it stays off with
