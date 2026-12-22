@@ -29,7 +29,7 @@ extern "C" {
 
 #define KAE_API_MAJOR 0
 #define KAE_API_MINOR 9
-#define KAE_CORE_PATCH 2   /* Core's own fix number: changes that give mods nothing new (0.9.2). Not checked for mods */
+#define KAE_CORE_PATCH 4   /* Core's own fix number: changes that give mods nothing new (0.9.4). Not checked for mods */
 
 /* Which mods a Core runs: same major version, and a minor version no newer than Core's. A newer
    Core keeps running older mods, back to the oldest minor version it still supports (Core 0.8:
@@ -90,7 +90,13 @@ KAE_API int         kae_has(const char *feature);  /* 1 if Core offers it in thi
                                                       "event.view" (0.8) "view.fovy" (0.8: the view's
                                                       field of view can be read and changed)
                                                       "event.pouch_equip" "pouch" (0.9: the pouch
-                                                      event and kae_pouch_* below) */
+                                                      event and kae_pouch_* below)
+                                                      "hookpoints.checked" (0.9.4: Core read main's
+                                                      code and saw its own patch at every hook point
+                                                      that is on. 0 with "event.view" and the like at
+                                                      1: main's code can't be read, as a console may
+                                                      have it, and Core only found the marker of its
+                                                      .ips. Older Cores answer 0) */
 KAE_API const char *kae_game_version(void);        /* "1.0.0" or "1.1.1"; "" if the game's build isn't known */
 KAE_API const char *kae_game_build(void);          /* main's build ID as 40 hex digits; "" if not known */
 

@@ -8,6 +8,9 @@ patch from the zip and its addresses from its pack.
 With the slot empty and with a function in it (one that trashes every caller-saved register), the
 movement update's second instruction must still do its work (d10 stored, sp down 0x80) and come
 back to the third with the arguments, x29 and x30 as they were.
+
+The camera view stub must do its instruction's work (w8 read), keep x16, x30 and sp, and leave the
+camera and view on the stack for the function, not only in x19 and x20.
 """
 import struct
 import sys
@@ -77,6 +80,31 @@ def main():
         assert u.reg_read(UC_ARM64_REG_X30) == 0x7777 and u.reg_read(UC_ARM64_REG_X29) == 0x2929
     assert calls == [0x1000], calls
     print("hook point stub: ok (empty slot and called slot)")
+
+    site = BASE + pack["hookpoint"]["Camera.View"]["site"]
+    seen, object_ = [], STACK + 0x1000
+
+    def view(uc, *_):
+        seen.append(struct.unpack("<2Q", uc.mem_read(uc.reg_read(UC_ARM64_REG_SP) + 0x10, 16)))
+        uc.reg_write(UC_ARM64_REG_X16, 0xDEAD)
+        uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_X30))
+
+    u.mem_write(object_ + 0x54, b"\x5A")
+    u.hook_add(UC_HOOK_CODE, view, None, FN + 0x100, FN + 0x100)
+    others = [r for r in range(UC_ARM64_REG_X0, UC_ARM64_REG_X0 + 29) if r != UC_ARM64_REG_X8] + [UC_ARM64_REG_X30]
+    for fn in (0, FN + 0x100):
+        u.mem_write(SLOT + 8, struct.pack("<Q", fn))
+        for k, r in enumerate(others):
+            u.reg_write(r, 0x1000 + k)
+        u.reg_write(UC_ARM64_REG_X22, object_)
+        u.reg_write(UC_ARM64_REG_SP, STACK)
+        before = [u.reg_read(r) for r in others]
+        u.emu_start(site, site + 4, count=200)
+        assert u.reg_read(UC_ARM64_REG_PC) == site + 4
+        assert u.reg_read(UC_ARM64_REG_SP) == STACK and u.reg_read(UC_ARM64_REG_X8) == 0x5A
+        assert [u.reg_read(r) for r in others] == before
+    assert seen == [(u.reg_read(UC_ARM64_REG_X19), u.reg_read(UC_ARM64_REG_X20))], seen
+    print("camera view stub: ok (empty slot and called slot, camera and view on the stack)")
 
 
 if __name__ == "__main__":

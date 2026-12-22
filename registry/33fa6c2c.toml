@@ -16,6 +16,11 @@ kind  = "code"
 range = "0x3BE6850..0x3BE7000"
 note  = ".text padding: 1968 bytes, executable, zero"
 
+[space.rodata-tail]
+kind  = "code"
+range = "0x47E8254..0x47E9000"
+note  = "zero padding after main's read-only data (page rounding, 3500 bytes): readable, not executable, not writable. For constants a patch adds, not for code"
+
 [space.bss-tail]
 kind  = "memory"
 range = "0x4E2A068..0x4E30000"
@@ -26,8 +31,9 @@ note  = "writable, zeroed at boot, referenced by nothing in the game (the last r
 [[claim]]
 owner  = "kaegae.core"
 name   = "KaeGae Core"
-code   = ["0x3BE6900..0x3BE6A00"]          # hook point stubs
-memory = ["0x4E2FB00..0x4E2FC00"]          # one function pointer per hook point
+code   = ["0x3BE6900..0x3BE6A00",          # hook point stubs
+          "0x47E8300..0x47E8310"]          # the marker of its patch (0.9.4), in space.rodata-tail
+memory = ["0x4E2FB00..0x4E2FC00"]          # one function pointer per hook point, at 0x4E2FBC0 (up to 0.9.3: at 0x4E2FB00, still read by their .ips)
 hooks  = ["0x2BCD714",                     # hook point Actor.MoveUpdate
           "0x664250",                      # hook point Camera.View
           "0xA12F64",                      # hook point Pouch.Equip (0.9)

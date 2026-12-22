@@ -19,7 +19,7 @@ SECTIONS
 
   . = ALIGN(0x1000);
   .rodata   : { KEEP(*(.rodata.mod0)) *(.rodata .rodata.*) } :ro
-  .note.gnu.build-id : { *(.note.gnu.build-id) } :ro
+  .note.gnu.build-id : { HIDDEN(__kp_build_id_start = .); KEEP(*(.note.gnu.build-id)) HIDDEN(__kp_build_id_end = .); } :ro
   .hash     : { *(.hash) } :ro
   .gnu.hash : { *(.gnu.hash) } :ro
   .dynsym   : { *(.dynsym) } :ro
@@ -30,7 +30,7 @@ SECTIONS
   .eh_frame : { KEEP(*(.eh_frame)) } :ro
 
   . = ALIGN(0x1000);
-  .data     : { *(.data .data.*) } :rw
+  .data     : { HIDDEN(__kp_data_start = .); *(.data .data.*) } :rw
   .kae_mods : { HIDDEN(__kae_mods_start = .); KEEP(*(.kae_mods)) HIDDEN(__kae_mods_end = .); } :rw
   .dynamic  : { HIDDEN(__kp_dynamic = .); *(.dynamic) } :rw :dyn
   .got      : { *(.got) } :rw

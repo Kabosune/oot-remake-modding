@@ -23,29 +23,34 @@ to `subsdk8` to mods; sloperinaGZ uses `subsdk9`. A mod folder's `exefs/` can ho
 - Imports resolve against the other modules by name. `main` exports `nnMain` and `aligned_alloc`;
   `sdk` exports `nvnBootstrapLoader` and the `nn::hid` functions. The build refuses imports it
   doesn't know about (`CORE_IMPORTS` in `tools/kaemod.py`, `[core.imports]` in a mod's `mod.toml`).
+- `main`'s code is marked execute-only: run it, but don't read it as data (its read-only data and `.data` are fine).
+  An inline `svc` lists `KAE_SVC_CHANGES` (`api/include/kae_svc.h`). Emulators forgive both mistakes, a console may not
+  ([switch2-hardware.md](switch2-hardware.md)); `tests/test_kaegae_console.py` checks the second.
 - Core finds `main`'s base from `nnMain` and recognises the build by where `nnMain` and MOD0 are
-  (`[detect]` in `symbols/<build>.toml`). The base moves from run to run (seen: `0x8052f000`,
+  (`[detect]` in `symbols/<build>.toml`) and, from 0.9.4, by the build ID MOD0 points at. The base moves from run to run (seen: `0x8052f000`,
   `0x801df000`). Mods get addresses by name (`kae_sym`), or the base itself (`kae_game_base`).
-- A mod's own module imports Core's `kae_` functions by name. Not yet seen in the game: whether
-  rtld links one added module to another (the test in `api/README.md`). The same mod can be
-  linked into Core's module instead, which needs nothing new from rtld.
+- A mod's own module imports Core's `kae_` functions by name, and rtld links the added modules to each other. Seen in the
+  game with Core and seven mods at once (Fritchii, 1.1.1, Core 0.9.4, 22 December 2026). The same mod can be
+  linked into Core's module instead, which needs nothing from rtld.
 
 ## Hooking from a module
 
 - **GOT slots** (no patch to main): swap main's slot for an import, call the real function through
   the module's own import of the same symbol (`kp_wrap_import`). Core does this for
-  `nvnBootstrapLoader` (drawing), `GetSixAxisSensorStates` (motion) and, new and not yet run in
-  the game, `GetNpadStates` and `GetNpadStyleSet` (the `input` and `frame` events).
+  `nvnBootstrapLoader` (drawing), `GetSixAxisSensorStates` (motion), `GetNpadStates` and
+  `GetNpadStyleSet` (the `input` and `frame` events).
   Lazy binding: before the first call the slot points into main's PLT, not at the function. If
   another module's hook is already in the slot, Core calls it on.
 - **Hook points** (a small `.ips`): `api/core/hookpoints.S` jumps from a site in main to a stub that
-  calls a function pointer the module writes into `KP_HOOK_SLOTS` (`0x84ebfb00`). Slot 0 is the
+  calls a function pointer the module writes into `KP_HOOK_SLOTS` (`0x84ebfbc0`; `0x84ebfb00` up to Core 0.9.3). Slot 0 is the
   movement update, `f_82c415e0`'s second instruction (its first is FPV Drone's); it runs on the
   game's thread for every physics actor every frame with `x0` = actor. Mods get it as the
   `actor_move` event. Slot 1 (Core 0.8) is `Camera.View`, `f_804e48c0` right after it writes a
-  view's matrix (`0x804e5068`, First Person 1.x's old site): mid-function, so the stub keeps x16,
+  view's matrix (`0x804e50f0` from Core 0.9.2; before that `0x804e5068`, First Person 1.x's old site): mid-function, so the stub keeps x16,
   x17, x29, x30 and Core's `view_entry.S` the rest. Mods get it as the `view` event. Core checks
-  each stub's tag before writing its slot.
+  each stub's tag before writing its slot, where `main`'s code can be read. Where it can't, 0.9.4 looks for a marker that its own `.ips` leaves in
+  `main`'s read-only padding, and keeps the hook points off without it. In Fritchii on 1.1.1 the marker arrives and all three hook points are in
+  place (22 December 2026); 1.0.0 in the game and a real Switch 2 haven't been tried.
   `tests/test_kaegae_hooks.py` runs the stub on a real main.
 
 ## Drawing (tested)

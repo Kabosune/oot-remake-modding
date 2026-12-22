@@ -10,7 +10,7 @@ void kp_debug_out(const char *s, size_t n) {
 #endif
     register const char *x0 __asm__("x0") = s;
     register uint64_t x1 __asm__("x1") = n;
-    __asm__ volatile("svc #0x27" : "+r"(x0), "+r"(x1) : : "x2", "x3", "x4", "x5", "x6", "x7", "memory");
+    __asm__ volatile("svc #0x27" : "+r"(x0), "+r"(x1) : : "x2", "x3", "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
 }
 
 typedef struct {
@@ -22,7 +22,7 @@ static int query(region_t *out, uintptr_t address) {
     register uintptr_t x0 __asm__("x0") = (uintptr_t)out;
     register uintptr_t x1 __asm__("x1");
     register uintptr_t x2 __asm__("x2") = address;
-    __asm__ volatile("svc #0x6" : "+r"(x0), "=r"(x1), "+r"(x2) : : "x3", "x4", "x5", "x6", "x7", "memory");
+    __asm__ volatile("svc #0x6" : "+r"(x0), "=r"(x1), "+r"(x2) : : "x3", "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
     return (int)x0;
 }
 
@@ -32,7 +32,7 @@ static bool get_info(uint64_t id0, uint64_t *out) {
     register uint64_t x1 __asm__("x1") = id0;
     register uint64_t x2 __asm__("x2") = 0;
     register uint64_t x3 __asm__("x3") = 0;
-    __asm__ volatile("svc #0x29" : "=r"(x0), "+r"(x1) : "r"(x2), "r"(x3) : "x4", "x5", "x6", "x7", "memory");
+    __asm__ volatile("svc #0x29" : "=r"(x0), "+r"(x1), "+r"(x2), "+r"(x3) : : "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
     if ((uint32_t)x0 != 0)
         return false;
     *out = x1;
@@ -54,7 +54,9 @@ static kp_lock_t lock;
 static bool longshot_checked, longshot_has_alias;
 static uintptr_t longshot_alias_lo, longshot_alias_hi;
 
-bool kp_readable(uintptr_t address, size_t size) {
+enum { CAN_READ = 1, CAN_WRITE = 2 };   // svcQueryMemory's permission bits
+
+static bool allowed(uintptr_t address, size_t size, uint32_t want) {
     if (address < 0x10000 || address + size < address)
         return false;
     kp_lock(&lock);
@@ -75,8 +77,11 @@ bool kp_readable(uintptr_t address, size_t size) {
         if (query(&cached, address) != 0)
             cached.size = 0;
     }
-    bool ok = cached.size && cached.state != 0 && (cached.permission & 1) &&
+    bool ok = cached.size && cached.state != 0 && (cached.permission & want) == want &&
               address + size <= cached.base + cached.size;
     kp_unlock(&lock);
     return ok;
 }
+
+bool kp_readable(uintptr_t address, size_t size) { return allowed(address, size, CAN_READ); }
+bool kp_writable(uintptr_t address, size_t size) { return allowed(address, size, CAN_READ | CAN_WRITE); }

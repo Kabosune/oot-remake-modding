@@ -67,6 +67,8 @@ int kae_has(const char *feature) {
         return kp_main != 0;
     if (compare(feature, "alloc") == 0)
         return 1;
+    if (compare(feature, "hookpoints.checked") == 0)
+        return kp_hooks_checked;
     if (compare(feature, "keyboard") == 0)
         return kp_keyboard_on();
     return 0;

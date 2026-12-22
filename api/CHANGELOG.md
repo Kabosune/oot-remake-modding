@@ -11,6 +11,53 @@ one (0.8.1, 0.8.2, ...). 1.0 comes when the basics won't need a redesign (the mo
 event and settings shapes, how mods are loaded, real hardware, the 1.0.0 symbol pack), not when
 every feature is in: after 1.0, new Cores never break older mods.
 
+## Core 0.9.4: the likely startup crashes on a real Switch 2 (22 December 2026; works in the game on 1.1.1, 22 December; `releases/kaegae-core.zip`)
+
+Contains 0.9.3. Mods built for 0.5 to 0.9 run as before. The reasons and the evidence: [switch2-hardware.md](../docs/switch2-hardware.md).
+
+**Updating: replace the whole old KaeGae Core folder**, `subsdk1` and the `.ips` files together, and keep only one Core folder switched on. With 0.9.2 and 0.9.4
+on together nothing crashed in Fritchii (both orders), but all three hook points were off: First Person, Moon Jump and FPV Drone showed as "Unavailable", and Equip Anything
+and Mouse Grab said "On" but did nothing.
+
+**Seen in the game** (Fritchii, 1.1.1, 22 December): Core alone, then with First Person 2.0.1, Moon Jump 0.1.0, Equip Anything 1.0.1, Slopped Up Sloperina 0.4.1,
+FPV Drone 2.0.1 and Mouse Grab 0.4.1, and all of them with World Tools 0.1.1 at once. The new marker reached `main` (`marker of this Core's .ips at main+0x484c100: found`).
+**Not seen:** game 1.0.0 (module tests, and a start on the real `main` in a test, only) and a real Switch 2. Fritchii lets Core read
+`main`'s code, so that run doesn't show what a console does. The same goes for Longshot, where it works in v4.0.0, v4.2.0 and nightly-1801
+(1.1.1, 22 December): [README](../README.md#installing-on-longshot-native-pc-recomp).
+
+- **Core no longer reads `main`'s code to start.** It is marked execute-only, and a console may refuse the read. This is
+  the most likely reason for the reported crash at the logo.
+- **Every system call lists all registers it may change** (`api/include/kae_svc.h`): the likely next crash. Mods that make
+  system calls need a rebuild: FPV Drone 2.0.1, Mouse Grab 0.4.1 and Slopped Up Sloperina 0.4.1, released with this Core.
+- **The hook points know their own `.ips` where `main`'s code can't be read.** The patch leaves a 16-byte marker in the padding after
+  `main`'s read-only data (`tools/kaemod.py`, `hook_marker`; `[core] hook-marker` in the packs; claimed in `registry/`). Without this Core's
+  marker they stay off there. Without that check, 0.9.3's new camera hook with 0.9.2's `.ips` would have crashed the game.
+- **The hook slots moved** inside Core's claim (1.1.1 `0x4E9FB00` to `0x4E9FBC0`, 1.0.0 `0x4E2FB00` to `0x4E2FBC0`), and the tag before each stub is
+  `KPHOOK03`. With an old Core folder still switched on, its `.ips` can end up on top of the new one; its stubs now find empty slots and do
+  nothing, instead of calling this Core with the wrong arguments.
+- **"Not checked" is not "in place".** The log says `hook point on, NOT CHECKED: ...` when only the marker was seen, and mods can ask
+  `kae_has("hookpoints.checked")`. One more line says whether the marker was found, in emulators too.
+- **An unknown build is refused by its full build ID**, read from `main`'s own header. Before, a small update that left two addresses
+  in place would have been taken for a version Core knows.
+- A module header (`MOD0`) with all thirteen words, and an import slot is only changed when it is writable.
+- Tests: a strict console mode (registers lost, `main`'s code unreadable) for all module tests, and `tests/test_kaegae_console.py`, which
+  checks the built modules and starts Core on a real `main` with the right, an old, another mod's and no `.ips`.
+
+## Core 0.9.3: a safer camera hook (released only as part of 0.9.4; works in Longshot v4.2.0, nightly-1801 and v4.0.0 on 1.1.1, 21-22 December)
+
+No new API: mods don't change.
+
+- **`Camera.View` hands the camera and view over on the stack** (`api/core/hookpoints.S`,
+  `api/core/view_entry.S`). Core used to read them from `x19` and `x20`. The calling convention
+  passes nothing in those, and Longshot from v4.2.0 (its #4240) no longer promises them at a call
+  through a pointer. A precaution, not a crash fix: Core 0.9.2 works there too (seen on v4.2.0 and
+  nightly-1801), because Longshot still stores both before it reaches Core's stub. The stub is one
+  instruction shorter than before.
+- The tag in front of each stub is now `KPHOOK02`, so a new Core with an old `.ips` (or the other way
+  round) turns its hook points off instead of misreading the stack.
+- `tests/test_kaegae_modules.py` hides `x19`-`x28` from Core's hooks, the worst the calling
+  convention allows. 0.9.2 crashes in that test (not in the game).
+
 ## Core 0.9.2: Longshot v4.0.0 compatibility (6 December 2026; works in Longshot v4.0.0 on 1.1.1, 6 December; `releases/kaegae-core.zip`)
 
 No new API: mods built for 0.5 to 0.9 run as before (the last number moves). Core and all KaeGae

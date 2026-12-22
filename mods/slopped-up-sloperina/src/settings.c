@@ -14,7 +14,12 @@
  *
  * The SD card is mounted with nn::fs::MountSdCard (MountSdCardForDebug if that's refused). On a
  * console this needs SD card access in the game's permissions (main.npdm); Lichii allows it. If the
- * mount fails the menu works as before, without saving. */
+ * mount fails the menu works as before, without saving.
+ *
+ * Longshot (the native PC port) has no SD card: mounting it there stops the game. The files go in its
+ * cache storage instead, the same one as KaeGae Core's settings: <user folder>/cache/15/. */
+#include <kae_svc.h>   /* the registers a system call may change */
+
 #include "settings.h"
 #include "input.h"
 
@@ -445,9 +450,43 @@ bool settings_sd(void)
   return mounted;
 }
 
+/* Longshot answers svcGetInfo(RandomEntropy) with this fixed pair (KaeGae Core tells it apart the same
+ * way, api/core/core.h). */
+static bool ask_longshot(void)
+{
+  uint64_t v[2];
+  for (uint64_t i = 0; i < 2; i++) {
+    register uint64_t x0 __asm__("x0");
+    register uint64_t x1 __asm__("x1") = 11; /* RandomEntropy */
+    register uint64_t x2 __asm__("x2") = 0;
+    register uint64_t x3 __asm__("x3") = i;
+    __asm__ volatile("svc #0x29" : "=r"(x0), "+r"(x1), "+r"(x2), "+r"(x3)
+                     : : "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
+    if ((uint32_t)x0 != 0)
+      return false;
+    v[i] = x1;
+  }
+  return v[0] == 0x5A3C9E1F0B7D2468ULL && v[1] == (0x5A3C9E1F0B7D2468ULL ^ 0x9E3779B97F4A7C15ULL);
+}
+
+bool on_longshot(void)
+{
+  static int known = -1;
+  if (known < 0)
+    known = ask_longshot();
+  return known;
+}
+
+static bool mount_files(void)
+{
+  if (on_longshot())
+    return fs_mount_cache && fs_mount_cache(MOUNT, 15) == 0;
+  return fs_mount_sd(MOUNT) == 0 || fs_mount_sd_debug(MOUNT) == 0;
+}
+
 void settings_load(void)
 {
-  if (fs_mount_sd(MOUNT) != 0 && fs_mount_sd_debug(MOUNT) != 0) {
+  if (!mount_files()) {
     log_printf("settings: no SD card access; settings won't be kept");
     gfx_notice("slopped up sloperina: no SD card access, settings won't be kept");
     return;
