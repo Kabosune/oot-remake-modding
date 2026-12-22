@@ -211,7 +211,7 @@ the block pictures as they are, and S46, with the settings that are now the defa
 | The way out | Works in both, although the ground there is a slope |
 | Frame rate | 60 FPS at the start and over the village; S42 also 60 m to the west |
 | Light by day | S46: right colours at 9:28, 12:11 and 15:30, real shadows. Snow, and sand in the morning, are close to white in full sun |
-| **Dusk and night** | **Dark without `[night_light]`.** In S46 the shade is close to black in places (18:49, 1:12), darker than in S42. With it (S58) both are readable |
+| **Dusk and night** | **Dark without `[night_light]`.** In S46 the shade is close to black in places (18:49, 1:12), darker than in S42. With it (S58, S61) both are readable; from about 4:00 to 5:30 it's still dim |
 | Pictures close up | S46: crisp, no wrong colours at the edges. No flicker in stills about half a second apart, so very fast flicker could have been missed |
 | Weather | S46 at noon: clear and rain are fine |
 
@@ -270,7 +270,7 @@ at = [-33, 6, 4.5]
 - S48 loaded on 3 of 3 fresh starts, S47 on its only one. 60 FPS on arrival.
 - The Wolfos stands on the blocks at y 6, paces, chases Link, takes hearts and can be beaten. After leaving and going in again it is back (S47).
 - It stopped at the south-west edge of `enemy_floor` and didn't touch Link one and two blocks below (S47).
-- Stalchildren rose at night on this 14.2 x 9.8 m floor, one or two at once. They come to Link, can be beaten, and once beat him. Those up at 6:27 were gone by 6:32.
+- Stalchildren rose at night on this 14.2 x 9.8 m floor, one or two at once (S48, S61). They come to Link, can be beaten, and once beat him. Those up at 6:27 were gone by 6:32.
 - **When they came:** the first one about 6 s into running up and down the floor, two more about 13 s after Link moved again (by the game clock, 21:33 to 22:00). About 9 s of standing still brought none; nobody stood still for longer.
 - Frame rate with enemies: 54 to 61 in the Wolfos fight in S47. In S48 at night 58 to 61 without an enemy and 44 to 58 with one or two; by day, with only the Wolfos, 38 to 60. The graphics card was at
   87 to 89 °C and slowing itself down, so these numbers don't show what the enemies cost.
@@ -328,10 +328,38 @@ file of a new one. A map file without it builds as before.
 - The first builds, S50 (`ambient`) and S52 (`exposure`), didn't load: black screen after the door, 0 of 3 fresh starts. The likely cause is fixed (below). Builds made before the fix
   (S50 to S53) have to be built again; `verify` now refuses them.
 
-<!-- S61 RESULTS GO HERE: loads, 15:55 to 17:40, enemies with the lighter night, frame rate against S48 -->
-**S61** (S48's enemies with this light, starting at 16:00): **result still open.** So is the frame rate with and without the light.
+**S61** is S48 (enemies) with the same light, starting at 16:00. That is what `ambient = 8` builds now. 3 of 3 fresh starts, 60 FPS on arrival, and the way out and a second entry work.
 
-**Not checked:** `exposure`, `shade_exposure`, another `ambient` than 8, more than one fresh start of S58, snow, thunder and cloudy weather, and whether other places look the same.
+| Clock | S61 against S46 |
+|---|---|
+| Noon | The average colour is the same within 1 of 255 |
+| 15:30, 15:58 | The same within 4 |
+| 15:55 to 17:49 | No jump: the biggest step is 4 |
+| 16:30 | Sunlit blocks hardly change (brightest quarter of the picture 66 -> 63), the shade gets lighter (darkest quarter 13 -> 32) |
+| 16:40 to 17:15 | Clearly lighter, not black any more. Average at about 17:17: 30/11/5 -> 56/34/24 |
+| 1:31, shade at the start | 9/6/5 -> 53/41/20 |
+| 4:08 and 5:26, the same place | 4/3/2 -> 19/15/6 and 7/7/8 -> 26/22/12: lighter, but **still dim from about 4:00 to 5:30** |
+| 21:18, east end of the enemies' spot, looking west | 2/1/2 -> 13/6/4: **still dim** |
+
+The Wolfos by day and up to two Stalchildren at night fight as in S48, the Wolfos is there at night too, and they are easy to see. The Stalchildren were gone by 6:33.
+Kokiri Forest and Hyrule Field at about 1:13 looked the same with S58 and with no map installed.
+
+**Frame rate** (five readings per case; the graphics card was at 87 to 89 °C and slowing itself down in all of them):
+
+| Case | S46 | S48 (enemies) | S61 (enemies and light) |
+|---|---|---|---|
+| Noon, looking west | 52 to 58 | 48 to 53 | 47 to 57 |
+| Noon, looking at the house | 52 to 57 | 53 to 58 | 58 to 61 |
+| About 21:20, looking at the house | 57 to 60 | 58 to 60 | 59 to 61 |
+| About 21:50, looking west | 47 to 57 | 47 to 54, with two Stalchildren | Not measured |
+| Fight by day, the Wolfos | - | - | 53 to 59 |
+| Fight at night, the Wolfos and a Stalchild | - | - | 45 to 56 |
+
+**Concluded, not seen as such:** the light and the enemies cost little or no frame rate; the place, the view and the hot card matter more. A cooler card would have to prove it. The dim hours after 4:00
+come from the moonlight fading: S46 dims the same way.
+
+**Not checked:** S61 in Kokiri Forest and Hyrule Field, from above, in rain, from 5:30 to 7:00 and after reloading a save (S58 passed all of these); the frame rate on a cool card; sound; more than two
+Stalchildren at once; second starts of S54, S56, S57 and S58; a full minute of standing still; `exposure`, `shade_exposure` and another `ambient` than 8; snow, thunder and cloudy weather.
 
 ```toml
 [night_light]
@@ -375,13 +403,15 @@ Rain and clouds get the same change.
 | 17:00 to 5:59 | Its own rows with all three settings |
 
 A row starts to blend in at its own time: in the pictures S58 and S46 fade alike until 17:00, and from 17:03 on S58 gets lighter. How long a blend takes in clock time
-isn't known; the rows say 30, but S58 was still getting lighter at 17:39. **The 16:00 row is new since S58**, for the gap it left from 16:40 to 17:15 (S61, not in the game yet).
+isn't known; the rows say 30, but S58 was still getting lighter at 17:39. **The 16:00 row is new since S58**, for the gap it left from 16:40 to 17:15, and closes it (S61).
 
 **Why S50 and S52 didn't load:** the game reads a `WorldParam` into memory as large as its size table entry and builds its settings in what is left. The map's own file has longer
 names, 1,132 bytes instead of Hyrule Field's 960, but had Hyrule Field's entry, 6,720. That left 5,588 bytes; every `WorldParam` of the game has 5,664 or more. Both logs show
 the last setting in the file, `VolumeFogNoiseParams`, being written to address 0 while the scene loads its `WorldParam` (`0x3cddb0`, `0x344da08`, file offsets in `main`).
 The entry now grows with the file, and `verify` checks it. The map's new files in the pack are also aligned to 8 bytes now, as all of the game's are; nothing shows that mattered.
-The game fits this: S56 (only S50's larger pack, not aligned) and S57 (only a `WorldParam` of its own, with enough room) load, and so does S58, one fresh start each.
+In the game this is a crash: all three logs of S50 and S52 have a jump to an empty address, called from `0x612bd8`. The emulator runs on, so it looks like endless loading.
+The builds that load fit this: S56 (only S50's larger pack, not aligned), S57 (only a `WorldParam` of its own, with enough room) and S58, one fresh start each. S58 changes both the entry and the
+alignment; S56 rules the alignment out.
 
 **Other places stay as they are.** This is checked in the files; in the game they weren't compared. The game looks for palettes only in `Pack/EnvPalette.pack`, so the map's copies have to go in there, next to the game's 274 files. `verify` checks that
 those are all there and byte for byte the same.

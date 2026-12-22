@@ -16,7 +16,7 @@ time. Game version 1.1.1. Check the branches for newer commits before relying on
 | Arena | Loads (also after save reloads), collision, no gaps between blocks, the way out with `"mixed"` and with `"field"` lighting, saves made with and without the map | Longshot, 1.0.0, a real Switch 2 |
 | Enemies | A placed Wolfos fights and can be beaten, in the arena, on the island and on the large block map. Stalchildren rise in the arena and on the block map on soil, fight, can be beaten and are gone after morning | Other enemies, more than two Stalchildren at once on the block map, sound |
 | Island | Loads, models and textures visible, Link stands on the mesh collision, walks up the ramp, stops at both arch pillars, boulder, tree and shrine are solid, the way out and going in again work. Falling off costs a heart and leads back to the entrance. Under its new scene name (`Zz_KaeGae_Island`): arriving, models, the path, one pillar, the ramp, the way out and a second entry, at about 60 FPS | Sound, saving there, Longshot, 1.0.0, a real Switch 2, slopes steeper than the ramp (about 28°), whether enemies stop at the borders of `enemy_floor` |
-| Large maps | As merged models (`[blocks]`): 65,812 blocks in 12 models load with the whole map, collision and the way out work, 60 FPS (S42, 3 of 3 loads). With the light and sharpness that are now the defaults (S46, one load and a second entry): right colours by day, crisp blocks, rain fine. Dusk and night are close to black in the shade, and readable with `[night_light]` (S58, one load). As single blocks: up to 17,003 objects load, more don't reliably | Frame rate with several enemies on a cool PC, sound, snow and thunder, long walks far from the start, more than one fresh load of S46, Longshot, 1.0.0, a real Switch 2 |
+| Large maps | As merged models (`[blocks]`): 65,812 blocks in 12 models load with the whole map, collision and the way out work, 60 FPS (S42, 3 of 3 loads). With the light and sharpness that are now the defaults (S46, one load and a second entry): right colours by day, crisp blocks, rain fine. Dusk and night are close to black in the shade, and readable with `[night_light]` (S58, and S61 in 3 of 3 loads). As single blocks: up to 17,003 objects load, more don't reliably | Frame rate with several enemies on a cool PC, sound, snow and thunder, long walks far from the start, more than one fresh load of S46, Longshot, 1.0.0, a real Switch 2 |
 | Own door, minimap, area name | Nothing | All of it: [map-entrances.md](../map-entrances.md) |
 | Maps from Blender | Nothing | All of it: [blender-import.md](../blender-import.md), a plan KaboWabo hasn't decided on |
 
@@ -86,7 +86,7 @@ open(f, "wb").write(byml.dumps(v, version=int.from_bytes(old[2:4], "little")))
 
 Run `kaemap.py verify` on the mod afterwards. This is the fallback for the minimap test in [map-entrances.md](../map-entrances.md#first-test).
 
-### Large maps: they work, the last night light test is open
+### Large maps: they work
 
 The cause of the failed loads is known: [the full list of nearby objects](../custom-maps.md#large-maps-the-full-list-of-nearby-objects-stops-them). Large block worlds go through
 [`[blocks]`](../map-builder.md#block-worlds), and `check` refuses maps that would fill the list.
@@ -94,13 +94,12 @@ The cause of the failed loads is known: [the full list of nearby objects](../cus
 The midday glare of S42 is gone in S46, whose settings are the defaults for `[blocks]` now: [what was seen](../map-builder.md#the-light). Dusk and night were
 too dark in the shade. `[night_light]` in the map file makes them lighter, and new block worlds get it: [Dark nights](../map-builder.md#dark-nights).
 **Its first builds, S50 and S52, didn't load** (0 of 3). The likely cause is found and fixed: S58 loads (1 of 1), noon is the same
-as in S46, and dusk and night are readable. In both builds the shade is still close to black from about 16:40 to 17:15; the light now starts at 16:00 for that, which hasn't been in the game.
+as in S46, and dusk and night are readable. In both builds the shade is still close to black from about 16:40 to 17:15; the light now starts at 16:00 for that, and S61 shows it works.
 
 Enemies on a flat spot of the same world **work** (S47, S48): [how, and what was seen](../map-builder.md#enemies-on-a-block-world). S61 is S48 with the
-night light from 16:00. It replaces S55 and S60.
+night light from 16:00, and **works**: 3 of 3 fresh starts, enemies by day and night, noon as in S46. [Results, frame rates and what isn't checked](../map-builder.md#dark-nights).
 
-<!-- S61 RESULTS GO HERE -->
-**Open:** S61's result, and the frame rate with and without the night light.
+**Weak points:** the shade is still dim from about 4:00 to 5:30, and at the east end of the enemies' spot at night. The frame rates (45 to 61) were read on a hot graphics card that was slowing itself down.
 
 The test world is "High quality minecraft world" by SOLDMARS on Sketchfab (CC-BY-4.0). It isn't in the repo; ask KaboWabo for theirs.
 
