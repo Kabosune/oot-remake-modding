@@ -3,7 +3,8 @@
 # Who uses which bytes of main: free space that mods may claim, and every claim on it. Same format
 # as registry/e0f3ccfa.toml (api/MANIFEST.md, "The registry"). Surveyed on 17 November 2026 from a
 # 1.0.0 main dumped by Fritchii. Lichii / Fritchii's built-in patches are for 1.1.1 only (their
-# program names no other build), so nothing of theirs is here.
+# program names no other build); the claims marked "proposed" at the end are the 1.0.0 addresses of
+# open pull requests to both, kept here so that mods stay clear of them.
 
 build   = "33FA6C2C23848282A77E8B88A0A93F4887C55920"
 version = "1.0.0"
@@ -45,6 +46,75 @@ hooks  = ["0x2BCD714",                     # hook point Actor.MoveUpdate
 owner    = "practicerom.sloperinagz"
 name     = "sloperinaGZ"
 standard = false
-code     = ["0x3BE6A00..0x3BE6A10", "0x3BE6A40..0x3BE6A54"]
-hooks    = ["0x3AF2A6C"]
-source   = "its 0.0.3 patch"
+code     = ["0x3BE6A00..0x3BE6A10",          # an OOTGZ tag
+            "0x3BE6A40..0x3BE6A54",          # the jump into its subsdk9
+            "0x3BE6A80..0x3BE6B30",          # position lock stubs
+            "0x3BE6C00..0x3BE6C18",          # no-void stub
+            "0x3BE6C40..0x3BE6D50"]          # trail stub
+memory   = ["0x4E2A070..0x4E2A088"]          # hook slot, lock bits, trail slot
+hooks    = ["0x3AF2A6C",                     # every frame
+            "0x17C8D24", "0x17C8D2C", "0x188D3B8", "0x188D3C0",    # position locks
+            "0x818640",                      # no-void
+            "0x1899D8C"]                     # trail
+source   = "its 0.0.20 patch (19 December 2026); memory from src/game/builds.hpp"
+note     = "its source allows its code to grow up to 0x3BE7000, over the proposed emulator built-ins below"
+
+# ---- proposed emulator built-ins (open pull requests, 20 December 2026) ----
+# zortos293/Lichii#3678 and Frizti/Fritchii#83 give the 1.1.1 built-ins 1.0.0's addresses. Not in
+# a release of either emulator yet.
+
+[[claim]]
+owner    = "lichii.dynamic-fps"
+name     = "Dynamic FPS by Dark (proposed for Lichii and Fritchii)"
+standard = false
+builtin  = ["lichii", "fritchii"]
+code     = ["0x3BE6E00..0x3BE6E78"]
+memory   = ["0x4E2FE00..0x4E2FE10"]
+hooks    = ["0x6B5A08"]
+source   = "zortos293/Lichii#3678, Frizti/Fritchii#83"
+
+[[claim]]
+owner    = "lichii.water-passes"
+name     = "Water ripple passes, part of Dynamic FPS (proposed for Lichii)"
+standard = false
+builtin  = ["lichii"]
+code     = ["0x3BE6F00..0x3BE6F94"]
+memory   = ["0x4E2FE10..0x4E2FE98"]
+hooks    = ["0x8B228", "0x8B22C"]
+source   = "zortos293/Lichii#3678"
+
+[[claim]]
+owner    = "lichii.max-resolution"
+name     = "Max Resolution (proposed for Lichii and Fritchii)"
+standard = false
+builtin  = ["lichii", "fritchii"]
+hooks    = ["0x7E7F10"]
+source   = "zortos293/Lichii#3678, Frizti/Fritchii#83"
+
+[[claim]]
+owner    = "lichii.texture-pool"
+name     = "Texture Pool x2 (proposed for Lichii and Fritchii)"
+standard = false
+builtin  = ["lichii", "fritchii"]
+code     = ["0x3BE6EC0..0x3BE6ECC"]
+hooks    = ["0xB8FF8C"]
+source   = "zortos293/Lichii#3678, Frizti/Fritchii#83"
+
+[[claim]]
+owner    = "fritchii.shadow-size-steps"
+name     = "Shadow Size Steps (proposed for Fritchii)"
+standard = false
+builtin  = ["fritchii"]
+code     = ["0x3BE6E80..0x3BE6E90"]
+hooks    = ["0x33BA80"]
+source   = "Frizti/Fritchii#83"
+
+[[claim]]
+owner    = "fritchii.texture-heap-tidy-up"
+name     = "Texture heap tidy-up once a second (proposed for Fritchii)"
+standard = false
+builtin  = ["fritchii"]
+code     = ["0x3BE6E90..0x3BE6EC0"]
+memory   = ["0x4E2EFA0..0x4E2EFA8"]
+hooks    = ["0x78C568"]
+source   = "Frizti/Fritchii#83"

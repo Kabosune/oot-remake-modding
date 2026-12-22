@@ -5,9 +5,10 @@ build scripts can check patches against.
 
 You need:
 
-- Your dump as a `.nup` with update v131072 (or `exefs/` + `romfs/` folders).
+- Your dump as a `.nup` with update v131072, which is game version 1.1.1 (or `exefs/` + `romfs/`
+  folders). 1.1.2 and 1.1.3 [aren't supported yet](game-versions.md).
 - Python 3.10+.
-- [Hookshot](https://github.com/NotRexed/Hookshot)'s `nx2/` tools, for reading the `.nup` and
+- [Hookshot](https://github.com/ItsNotRexed/Hookshot)'s `nx2/` tools, for reading the `.nup` and
   undoing Switch 2's ZBIC compression. They need `pip install lz4 zstandard`, plus clang to build
   their small ZBIC decompressor on first use.
 - To build mods: LLVM (clang, ld.lld, llvm-objcopy, llvm-nm). On Windows, the LLVM installer from
@@ -18,7 +19,7 @@ You need:
 Run these one at a time, pressing Enter after each:
 
 ```
-git clone --depth 1 https://github.com/NotRexed/Hookshot.git
+git clone --depth 1 https://github.com/ItsNotRexed/Hookshot.git
 ```
 
 ```
@@ -27,15 +28,7 @@ pip install lz4 zstandard capstone unicorn
 
 ## 2. Extract `main` from the dump
 
-This writes only the exefs (about 40 MB), not the 26 GB romfs.
-
-```
-python Hookshot/nx2/nup.py "The Legend of Zelda Ocarina of Time [0400486024DEC000][v131072].nup" --extract work --only exefs
-```
-
-`work/exefs/main` is now there, still ZBIC-compressed.
-
-If you only have gcc (not clang), build Hookshot's decompressor by hand before step 3, from
+If you only have gcc (not clang), build Hookshot's decompressor by hand before this step, from
 `Hookshot/third_party/zbic`:
 
 ```
@@ -45,7 +38,19 @@ gcc -O0 -DZSTD_DISABLE_ASM=1 -DDYNAMIC_BMI2=0 -DZSTD_ZBIC_SUPPORT=1 -shared -fPI
 With gcc 11 at `-O2` the library built but every segment failed to decompress (error -2);
 `-O0` with those two flags works, and `unpack.py` checks the segment hashes either way.
 
+This writes only the exefs (about 40 MB), not the 26 GB romfs.
+
+```
+python Hookshot/nx2/nup.py "The Legend of Zelda Ocarina of Time [0400486024DEC000][v131072].nup" --extract work --only exefs
+```
+
+`work/exefs/main` is now there. The current Hookshot (checked 21 December 2026) also decompresses it
+here and says `main: ZBIC -> plain NSO`.
+
 ## 3. Decompress it
+
+This is for older Hookshot copies, or a dump you already have as folders. If step 2 already
+decompressed `main`, running it does no harm: it says `not ZBIC, kept`.
 
 `unpack.py` rewrites ZBIC NSOs in place, so run it on a copy:
 
