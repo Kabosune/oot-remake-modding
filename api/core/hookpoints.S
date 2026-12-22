@@ -16,12 +16,15 @@
 //                              recompiler that trusts the calling convention (Longshot from v4.2.0)
 //                              doesn't promise a callee x19-x28.
 //
+// When what a stub hands over changes, KP_HOOK_SLOTS moves as well (symbols/, api/DESIGN.md): the stubs
+// of an older Core's patch then find an empty slot and never call this Core.
+//
 // Each stub has the tag just before it, so the module can tell its own stub from someone else's.
 
     .section .text.hook, "ax"
     .p2align 2
 
-    .ascii  "KPHOOK02"               // the module checks this tag before it writes the slot
+    .ascii  "KPHOOK03"               // the module checks this tag before it writes the slot
 
     .global kp_hook_move
 kp_hook_move:
@@ -53,7 +56,7 @@ kp_hook_move:
 9:  str     d10, [sp, #-0x80]!       // the replaced instruction
     b       MOVE_SECOND_RET
 
-    .ascii  "KPHOOK02"
+    .ascii  "KPHOOK03"
     .global kp_hook_view
 kp_hook_view:
     stp     x16, x30, [sp, #-0x20]!
@@ -70,7 +73,7 @@ kp_hook_view:
     //                            signed). x0 = PouchMgr, x1 = name, w2 = mode, w3 = flag. The
     //                            module gets them and lr in x4 (still signed: core/pouch.c strips
     //                            it) and returns nonzero to skip the game's equip.
-    .ascii  "KPHOOK02"
+    .ascii  "KPHOOK03"
     .global kp_hook_equip
 kp_hook_equip:
     adrp    x16, KP_HOOK_SLOTS

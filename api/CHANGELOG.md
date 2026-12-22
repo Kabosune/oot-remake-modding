@@ -23,6 +23,9 @@ Not run in an emulator, on Longshot or on a console yet. The reasons and the evi
 - **The hook points know their own `.ips` where `main`'s code can't be read.** The patch leaves a 16-byte marker in the padding after
   `main`'s read-only data (`tools/kaemod.py`, `hook_marker`; `[core] hook-marker` in the packs; claimed in `registry/`). Without this Core's
   marker they stay off there. Without that check, 0.9.3's new camera hook with 0.9.2's `.ips` would have crashed the game.
+- **The hook slots moved** inside Core's claim (1.1.1 `0x4E9FB00` to `0x4E9FBC0`, 1.0.0 `0x4E2FB00` to `0x4E2FBC0`), and the tag before each stub is
+  `KPHOOK03`. With an old Core folder still switched on, its `.ips` can end up on top of the new one; its stubs now find empty slots and do
+  nothing, instead of calling this Core with the wrong arguments.
 - **"Not checked" is not "in place".** The log says `hook point on, NOT CHECKED: ...` when only the marker was seen, and mods can ask
   `kae_has("hookpoints.checked")`. One more line says whether the marker was found, in emulators too.
 - **An unknown build is refused by its full build ID**, read from `main`'s own header. Before, a small update that left two addresses

@@ -8,7 +8,7 @@ same information in the form `tools/kaegae.py check` reads ([api/MANIFEST.md](..
 This page is game version 1.1.1 (build `E0F3CCFA…`). For 1.0.0 (`33FA6C2C…`) the registry is
 [`registry/33fa6c2c.toml`](../registry/33fa6c2c.toml): its code cave is `0x3BE6850..0x3BE7000`
 (KaeGae Core's hook stubs at `0x3BE6900..0x3BE6A00`, sloperinaGZ from `0x3BE6A00`) and its free
-`.bss` tail `0x4E2A068..0x4E30000` (Core's hook slots at `0x4E2FB00`, sloperinaGZ's at `0x4E2A070`). See
+`.bss` tail `0x4E2A068..0x4E30000` (Core's hook slots at `0x4E2FBC0`, sloperinaGZ's at `0x4E2A070`). See
 [game-versions.md](game-versions.md).
 
 ## Code cave: `.text` padding `0x3C461D0..0x3C47000` (3632 bytes, executable, zero)
@@ -73,7 +73,7 @@ reference, relocation or data pointer reaches past it (checked by scanning all o
 |---|---|
 | `0x84ebfc00..0x84ebfc40` | First Person state |
 | `0x84ebfd00..0x84ebfe00` | FPV Drone state |
-| `0x84ebfb00..0x84ebfc00` | KaeGae Core's hook slots: one function pointer per hook point |
+| `0x84ebfb00..0x84ebfc00` | KaeGae Core's hook slots: one function pointer per hook point, at `0x84ebfbc0` from 0.9.4 (room for 8). Up to 0.9.3 they were at `0x84ebfb00`, and those `.ips` files still read that place: keep it empty. The retired Mouse Probe uses `0x84ebfb00..0x84ebfb88` |
 | `0x84ebfe00..0x84ec0000` | **Lichii's built-in patches** (Fritchii v5.6). Dynamic FPS keeps its last tick and smoothed frame time at `0x84ebfe00` / `+8`; the high refresh rate patch uses `0x84ebfe20` on. Writing here changes the game's speed |
 | `0x84eba4d0..0x84eba4e8` | sloperinaGZ 0.0.20: three 8-byte slots (its frame hook, lock bits, trail) |
 | everything else | free |

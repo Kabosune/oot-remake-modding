@@ -8,10 +8,11 @@
 // therefore also writes a marker into the padding after main's read-only data: a hash of these very
 // stubs, which the module is built with too. Without that marker the hook points stay off: the patch
 // isn't there, or it is another Core's, whose stubs may hand over their arguments differently. With
-// it they are on but not checked: another mod may still have patched the same place.
+// it they are on but not checked: another mod may still have patched the same place. If that is an
+// older Core's patch, its stubs read other slots than these, which stay empty.
 #include "core.h"
 
-#define TAG 0x32304B4F4F48504BULL   // "KPHOOK02", just before each stub
+#define TAG 0x33304B4F4F48504BULL   // "KPHOOK03", just before each stub
 
 void kp_view_entry(void);   // view_entry.S
 

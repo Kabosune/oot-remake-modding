@@ -17,7 +17,7 @@ mod0   = 0x3C4705C          # main's MOD0 header
 size   = 0x4EA0000          # mapped size of main
 
 [core]
-hook-slots = 0x4E9FB00      # one 8-byte function pointer per hook point (docs/memory-map.md)
+hook-slots = 0x4E9FBC0      # one 8-byte function pointer per hook point (docs/memory-map.md)
 hook-code  = "0x3C46310..0x3C46400"   # where Core's patch puts its hook stubs (registry claim)
 hook-marker = 0x484C100      # 16 bytes in the padding after main's read-only data: Core's patch writes its marker there (registry claim)
 

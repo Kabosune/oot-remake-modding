@@ -183,27 +183,45 @@ def check_real_main(image, core):
     with tempfile.TemporaryDirectory() as tmp:
         sdk = modules.build_fakes(Path(tmp), pack=pack)[1]["sdk"]
     own = kaemod.hook_patch(image, build)[0]
-    for name, ips in (("own .ips", own), ("0.9.2's .ips", old), ("another mod's .ips", modules.another_mods_ips(pack)), ("no .ips", None)):
+    join, foreign = modules.joined, modules.another_mods_ips(pack)
+    for name, ips, with_marker in (("own .ips", own, 3), ("0.9.2's, then its own", join(old, own), 3), ("its own, then 0.9.2's", join(own, old), 0),
+                                   ("0.9.2's .ips", old, None), ("another mod's .ips", foreign, None), ("no .ips", None, None)):
         for readable in (False, True):
             log, changed, slots = start_on(image, core, ips, sdk, readable)
             assert f"game {pack['version']}, main at" in log and "5 of 5 controller styles" in log, log
             assert changed == len(pack["plt-dynamic"]) == 8, changed
             word = "hook point in place: " if readable else "hook point on, NOT CHECKED: "
-            on = 3 if ips is own else 0
+            on = (with_marker if readable else 3) if with_marker is not None else 0      # hook points on
             assert log.count("hook point in place: ") + log.count("NOT CHECKED: ") == log.count(word) == on, (name, readable, log)
             assert sum(map(bool, slots)) == on and len(re.findall(r"hook point \S+ off: ", log)) == 3 - on, (name, readable, log)
             assert ("can't be read here, and" in log) == (not readable and not on), (name, readable, log)
     print(f"Core on the real main of {pack['version']}: ok (8 imports in place; 3 hook points on with its own .ips, "
           "off with 0.9.2's, another mod's or none, main's code unreadable and readable)")
+    assert stub_slots(own, pack) == pack["core"]["hook-slots"] != stub_slots(old, pack), "0.9.2's stubs read this Core's hook slots"
+    print("0.9.2's stubs read other hook slots than this Core fills: ok")
     other = build[:-1] + ("0" if build[-1] != "0" else "1")
     log, changed, slots = start_on(image, core, own, sdk, build_id=other)
     assert f"its build ID is {other}" in log and "unknown game build, doing nothing" in log and not changed and not any(slots), log
     print("the same main with another build ID: ok (refused, nothing changed in it)")
 
 
+def stub_slots(patch, pack):
+    """The address (module offset) where the first stub in a Core .ips looks for its hook slot: adrp + ldr."""
+    code, at = int(pack["core"]["hook-code"].split("..")[0], 16), 5
+    while patch[at:at + 4] != b"EEOF":
+        offset, size = struct.unpack_from(">IH", patch, at)
+        if offset - 0x100 == code:
+            adrp, ldr = struct.unpack_from("<2I", patch, at + 6 + 8)      # after the tag
+            assert adrp & 0x9F00001F == 0x90000010 and ldr & 0xFFC003FF == 0xF9400210, "the first stub doesn't begin with adrp, ldr"
+            pages = (adrp >> 5 & 0x7FFFF) << 2 | adrp >> 29 & 3      # forward: .bss is after the code
+            return ((code + 8) & ~0xFFF) + (pages << 12) + (ldr >> 10 & 0xFFF) * 8
+        at += 6 + size
+    raise AssertionError("no hook stubs in this .ips")
+
+
 # The tag in front of each stub, and a hash of the stubs it stands for (kaemod.hook_marker over every
 # build's stubs and jumps). See check_tag.
-STUBS = ("KPHOOK02", "5f4d4ce45acf36630e844ab7e3087a84")
+STUBS = ("KPHOOK03", "f3eaef5217812ff6ada30ca9da99fd97")
 
 
 def stubs_hash(source=kaemod.CORE / "hookpoints.S"):
@@ -221,7 +239,8 @@ def check_tag():
     assert tags == {bytes.fromhex(value)[::-1].decode()}, f"hookpoints.S has {tags}, hooks.c {value}"
     now = (*tags, stubs_hash())
     assert now == STUBS, (f"Core's hook stubs changed: raise the tag in hookpoints.S and hooks.c if it is still {STUBS[0]}, "
-                          f"then put {now} in STUBS here")
+                          f"then put {now} in STUBS here. If a stub hands its arguments over differently, move the hook "
+                          "slots too (api/DESIGN.md, Hook points)")
     with tempfile.TemporaryDirectory() as tmp:
         changed = Path(tmp) / "hookpoints.S"
         changed.write_text(text.replace("[sp, #-0x30]!", "[sp, #-0x40]!", 1).replace("[sp], #0x30", "[sp], #0x40", 1))

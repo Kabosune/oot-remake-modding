@@ -40,7 +40,7 @@ owner  = "kaegae.core"
 name   = "KaeGae Core"
 code   = ["0x3C46310..0x3C46400",          # hook point stubs
           "0x484C100..0x484C110"]          # the marker of its patch (0.9.4), in space.rodata-tail
-memory = ["0x4E9FB00..0x4E9FC00"]          # one function pointer per hook point
+memory = ["0x4E9FB00..0x4E9FC00"]          # one function pointer per hook point, at 0x4E9FBC0 (up to 0.9.3: at 0x4E9FB00, still read by their .ips)
 hooks  = ["0x2C215E4",                     # hook point Actor.MoveUpdate
           "0x4C50F0",                      # hook point Camera.View (relocated from 0x4C5068 for Longshot v4 camera.view compat)
           "0xA7ACD4",                      # hook point Pouch.Equip (0.9)

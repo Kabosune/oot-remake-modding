@@ -30,6 +30,7 @@ HERE = REPO / "tests" / "kaegae"
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(HERE))
 import emu  # noqa: E402
+from unicorn import UcError  # noqa: E402
 from unicorn import UC_HOOK_CODE  # noqa: E402
 from unicorn.arm64_const import UC_ARM64_REG_X19, UC_ARM64_REG_X30  # noqa: E402
 import kaemod  # noqa: E402
@@ -124,6 +125,11 @@ def another_mods_ips(pack):
                                  (code, struct.pack("<2I", pack["hookpoint"]["Camera.View"]["replaces"], jump(code + 4, site + 4)), b"")])
 
 
+def joined(*patches):
+    """Several .ips files as one, applied in this order: what a loader does with two mod folders."""
+    return b"IPS32" + b"".join(p[5:-4] for p in patches) + b"EEOF"
+
+
 def check_builds_and_patches(fakes, files, tmp):
     """Core with the .ips of its own build, an older Core's, another mod's or none, and on a main that
     looks like a known build but isn't. Core's module must never be called by stubs it wasn't built with."""
@@ -133,28 +139,42 @@ def check_builds_and_patches(fakes, files, tmp):
     assert b"KPHOOK01" in old and b"KAEGAEHK" not in old
     CAMERA, VIEW, OUT = 0x41000000, 0x41001000, 0x41002000
     points = PACK["hookpoint"]
-    unreadable = "main's code can't be read here"
-    for name, other, why in (("this Core's .ips", None, None),
-                             ("0.9.2's .ips", old, unreadable if CONSOLE else "something else patches that place in main"),
-                             ("another mod's .ips", another_mods_ips(PACK), unreadable if CONSOLE else ""),
-                             ("no .ips", b"", unreadable if CONSOLE else "main isn't patched there")):
+    unreadable, foreign = "main's code can't be read here", "something else patches that place in main"
+    # two Core folders switched on: the later .ips wins at the hook points, the marker survives both orders
+    for name, other, marked, why in (("this Core's .ips", None, True, None),
+                                     ("0.9.2's .ips, then this Core's", joined(old, files[ips]), True, None),
+                                     ("this Core's .ips, then 0.9.2's", joined(files[ips], old), True, None if CONSOLE else foreign),
+                                     ("0.9.2's .ips", old, False, unreadable if CONSOLE else foreign),
+                                     ("another mod's .ips", another_mods_ips(PACK), False, unreadable if CONSOLE else ""),
+                                     ("no .ips", b"", False, unreadable if CONSOLE else "main isn't patched there")):
         g = Game(fakes, files, patched=other is None, other_ips=other)
+        works = why is None
         on = [p for p in points if g.logged(placed(p))]
         off = [p for p in points if g.logged(f"hook point {p} off: {why}")]
-        assert (on, off) == ((list(points), []) if other is None else ([], list(points))), (name, on, off, g.p.log)
+        assert (on, off) == ((list(points), []) if works else ([], list(points))), (name, on, off, g.p.log)
         slots = struct.unpack("<3Q", g.p.read(MAIN_BASE + PACK["core"]["hook-slots"], 24))
-        assert all(slots) if other is None else not any(slots), (name, slots)
-        g.expect(f"main+{PACK['core']['hook-marker']:#x}: " + ("found" if other is None else "not found"))
+        assert all(slots) if works else not any(slots), (name, slots)
+        g.expect(f"main+{PACK['core']['hook-marker']:#x}: " + ("found" if marked else "not found"))
         assert not [line for line in g.p.log if "in place" in line and CONSOLE], "not checked, but the log says in place"
         g.game("game_boot")
-        g.expect(f"start: has 111{int(other is None)}110", f"start: hook points checked {int(other is None and not CONSOLE)}")
+        g.expect(f"start: has 111{int(works)}110", f"start: hook points checked {int(works and not CONSOLE)}")
         g.p.uc.mem_map(CAMERA, 0x3000)
         g.p.write(CAMERA + 0x54, b"\1")
         g.p.write(VIEW, struct.pack("<Q", MAIN_BASE + PACK["vtable"]["View"]["offset"]))
+        calls = [0, 0, 0]
+        for n, slot in enumerate(slots):
+            if slot:
+                g.p.uc.hook_add(UC_HOOK_CODE, lambda uc, at, size, n: calls.__setitem__(n, calls[n] + 1), n, slot, slot)
         g.frame()
-        g.game("game_view", CAMERA, VIEW, OUT)
+        try:
+            g.game("game_view", CAMERA, VIEW, OUT)
+        except UcError as e:
+            raise AssertionError(f"{name}: the camera update crashed ({e})") from e
         assert g.p.u64(OUT + 0xA8) == 1, "the view update lost its own work"
-    print("Core and its .ips: ok (on with its own; off with 0.9.2's, another mod's or none, "
+        # only stubs this Core was built with may call it
+        own_stubs = works and name != "this Core's .ips, then 0.9.2's"
+        assert [bool(calls[points[p]["slot"]]) for p in ("Actor.MoveUpdate", "Camera.View")] == [own_stubs] * 2, (name, calls)
+    print("Core and its .ips: ok (on with its own; off with 0.9.2's, another mod's or none; with 0.9.2's on top of its own never called, "
           + ("main's code unreadable)" if CONSOLE else "main's code readable)"))
 
     # a small update could keep every address Core looks at: main's own build ID tells

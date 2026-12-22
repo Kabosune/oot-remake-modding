@@ -296,8 +296,14 @@ Mods often need to run at a precise place inside the game's code. Core owns thos
   `[core] hook-marker`), a hash of the stubs that is also built into Core. No marker, or another
   Core's: the hook points stay off. With the marker they are on but "NOT CHECKED", in the log and
   for mods (`kae_has("hookpoints.checked")` is 0).
-- **When a stub changes**, the marker follows by itself. The tag before each stub (`KPHOOK02`, for `main`s
+- **When a stub changes**, the marker follows by itself. The tag before each stub (`KPHOOK03`, for `main`s
   that can be read) has to be raised by hand; `tests/test_kaegae_console.py` fails until it is.
+- **When what a stub hands over changes** (which registers or stack places hold the arguments), move the
+  slots too: `[core] hook-slots` in both packs and `KP_HOOK_SLOTS` in both `.ld` files, to a place inside
+  Core's claim that no released `.ips` reads. If a loader applies two Core `.ips` files and the old one
+  comes last, the new marker is still there but the old stubs run. With their own slots empty they do
+  nothing; sharing the slots, they would call the new Core with the wrong arguments and crash. Used so far:
+  `+0x00` in Core's claim up to 0.9.3 (Mouse Probe: `+0x00..+0x88`), `+0xC0` from 0.9.4.
 - **Room for the stubs (Core 0.9.3): full.** The stubs have to sit inside `main`'s own
   code (a hook site's branch can't reach Core's module, which loads at a different address each
   run), so they go in `.text` padding: each pack's `[core] hook-code` range. On 1.1.1 that range

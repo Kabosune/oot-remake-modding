@@ -42,7 +42,7 @@ to `subsdk8` to mods; sloperinaGZ uses `subsdk9`. A mod folder's `exefs/` can ho
   Lazy binding: before the first call the slot points into main's PLT, not at the function. If
   another module's hook is already in the slot, Core calls it on.
 - **Hook points** (a small `.ips`): `api/core/hookpoints.S` jumps from a site in main to a stub that
-  calls a function pointer the module writes into `KP_HOOK_SLOTS` (`0x84ebfb00`). Slot 0 is the
+  calls a function pointer the module writes into `KP_HOOK_SLOTS` (`0x84ebfbc0`; `0x84ebfb00` up to Core 0.9.3). Slot 0 is the
   movement update, `f_82c415e0`'s second instruction (its first is FPV Drone's); it runs on the
   game's thread for every physics actor every frame with `x0` = actor. Mods get it as the
   `actor_move` event. Slot 1 (Core 0.8) is `Camera.View`, `f_804e48c0` right after it writes a
