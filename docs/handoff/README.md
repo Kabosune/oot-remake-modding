@@ -7,23 +7,21 @@ time. Game version 1.1.1. Check the branches for newer commits before relying on
 
 1. `git fetch origin`. The map work isn't on `main` yet; it is on the branches below.
 2. Branch from the one that has what you need. In Orca, "Branch from" in the new worktree window takes a remote branch.
-3. Read `docs/map-builder.md` on that branch: [PR 7's](https://github.com/Kabosune/oot-remake-modding/blob/claude/project-thread-b97soi/docs/map-builder.md)
-   has the enemy settings, [the island's](https://github.com/Kabosune/oot-remake-modding/blob/claude/project-thread-ylf9dj/docs/map-builder.md)
-   has own models. Neither has both until the branches are merged. [custom-maps.md](../custom-maps.md) says how scenes work.
+3. Read `docs/map-builder.md` on that branch. [The island's](https://github.com/Kabosune/oot-remake-modding/blob/Kabosune/island-map/docs/map-builder.md)
+   has both the enemy settings and own models. [custom-maps.md](../custom-maps.md) says how scenes work.
 
 | Branch | Pull request | What it has |
 |---|---|---|
 | `claude/project-thread-b97soi` | [7](https://github.com/Kabosune/oot-remake-modding/pull/7) | The map builder (`tools/kaemap.py`), the arena, enemies |
-| `claude/project-thread-ylf9dj` | None yet | Own models, textures and mesh collision, the island. Built on PR 7, without its last two commits (enemies) |
+| `Kabosune/island-map` | Stacked on PR 7 | Own models, textures and mesh collision, the island, with all of PR 7 merged in. Replaces `claude/project-thread-ylf9dj` |
 | `claude/project-thread-7q9l62` | [8](https://github.com/Kabosune/oot-remake-modding/pull/8) | The likely reason large maps fail to load, and tests S35 and S36 |
 
-**Merging:** PR 7 and PR 8 merge cleanly with each other. The island branch conflicts with PR 7 in `tools/kaemap.py` and
-`docs/map-builder.md`, because both added settings to the builder. PR 7 goes in before the island; then merge `main` into the
-island branch and keep both sets of settings. Whether PR 7 waits for the Stalchild test (test 1 below) is KaboWabo's choice: enemies are off unless a map
-asks for them, and are marked untested. Use a merge commit for PR 7 rather than a squash, since the island branch shares its commits.
+**Merging:** PR 7 goes in before the island, with a merge commit rather than a squash, since the island branch shares its commits. The
+two are already merged on the island branch, with both sets of settings. Whether PR 7 waits for the Stalchild test (test 1 below) is KaboWabo's
+choice: enemies are off unless a map asks for them.
 
-**Needs code after that merge:** `check` only accepts enemies that stand on a `[[box]]`, and `enemy_floor` only looks at boxes. Both
-would be refused on the island, whose ground is a mesh.
+`check` also takes enemies and a flat `enemy_floor` on models now. No enemy has been tried on the island in the game:
+[what is checked, and the steps](../map-builder.md#enemies-on-models).
 
 ## What is known to work
 

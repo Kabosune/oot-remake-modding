@@ -54,7 +54,7 @@ All numbers are metres. `(0, 0, 0)` is the ground under Link where he arrives, `
 | `tile` | Visible blocks are cut into pieces of at most this size (default 4), so the stone texture isn't stretched far |
 | `lighting` | `"field"` (default): Hyrule Field's sky, sun, effects and shadows. `"mixed"`: its sky and sun, with the Deku Tree's other light settings (harsher, no shadows) |
 | `night_spawns` | `"stalchild"`: Hyrule Field's Stalchildren, which come out between 20:00 and 6:00. **None came in the arena so far**, see [below](#why-no-stalchildren-came) |
-| `enemy_floor` | `{from = [x, z], to = [x, z]}`: the level ground (y 0) enemies can find their way on. Stay 0.4 m off the walls; pillars inside it aren't cut out. Without it the map has the Deku Tree's routes, which don't fit. A placed Wolfos worked with it |
+| `enemy_floor` | `{from = [x, z], to = [x, z]}`: the level ground (y 0) enemies can find their way on. Stay 0.4 m off the walls; box pillars inside it aren't cut out. [On models](#enemies-on-models) the ground has to be flat there. Without it the map has the Deku Tree's routes, which don't fit. A placed Wolfos worked with it |
 | `[[enemy]]` | `actor` (e.g. `"Enemy_Wolfos"`), `at` and `yaw` (degrees): one of the game's enemies. A Wolfos works; no other enemy has a recorded result |
 | `[[box]]` | `from` and `to`: two opposite corners, the lower numbers in `from` |
 | `[[stairs]]` | The same, plus `steps` and `up` (`"+x"`, `"-x"`, `"+z"`, `"-z"`: the way they climb) |
@@ -101,8 +101,7 @@ The next test is the same map with a soil floor. It hasn't been run: [steps and 
 ## Your own models
 
 `[[mesh]]` brings in an OBJ file (from Blender or a script; metres, Y up) and `[[material]]` says how each of its materials
-looks. Collision is made from the same triangles, so slopes, ramps and round shapes should be solid just as they look. That is
-the design; only standing on level ground has been tried in the game.
+looks. Collision is made from the same triangles, so slopes, ramps and round shapes are meant to be solid just as they look.
 [`maps/island.toml`](../maps/island.toml) is an example; run `python3 maps/island/make.py` first, which makes its models and
 textures. Boxes and meshes can be mixed.
 
@@ -121,10 +120,63 @@ textures. Boxes and meshes can be mixed.
 - Up to 65,535 vertices per material and map. Keep the models within about 64 m of their middle, or edges get rounded.
 - No see-through or glowing materials yet: every material uses the stone block's shader.
 
-**Status (22 Dec 2026), one game test of `maps/island.toml`** in Fritchii on 1.1.1: it loads at 60 FPS and Link stands on the
-mesh collision at the right height. The models were invisible, because the `.bfres` relocation table's own position wasn't
-updated; that is fixed (b3543b9) but **not tried in the game yet**. Also not tested: textures, slopes, walls, the way out.
-Before that run the game froze once on a black screen after a warp to the Market by mistake; the cause isn't known.
+**Status (21 Dec 2026): `maps/island.toml` works** in Fritchii v6.5 on 1.1.1. Claude ran the tests; KaboWabo hasn't recorded seeing it.
+
+| Tried in the game | Result |
+|---|---|
+| Loading | Loads, 60 FPS in the first test |
+| Models | Visible, with their textures and shadows (since b3543b9; before that they were invisible) |
+| Mesh collision | Link stands on the ground, follows the path, walks up the ramp (about 28°) and stops at both arch pillars |
+| The way out | Works |
+
+- **Not tested:** the trees, boulders and shrine walls as obstacles, the island's edges, going in a second time, saving there, sound, slopes
+  steeper than the ramp, Longshot, 1.0.0, a real Switch 2.
+- The game froze once on a black screen, after a warp to the Market by mistake. The cause isn't known.
+- Kokiri Forest ran at 37 to 38 FPS after leaving the island. The cause is unknown, as with the arena.
+
+### Enemies on models
+
+**No enemy has been tried on a model map in the game.** The checks below pass their tests, and a build of the island with a Wolfos passes
+`verify`; that is all.
+
+- `check` takes the ground's height from the solid triangles, so an `[[enemy]]` can stand on a hill. It refuses one more than 1 m above the
+  ground, under it or inside a model.
+- `enemy_floor` is one level face at y 0, whatever the ground does. On models, `check` only allows it where the ground is within 0.2 m of y 0
+  everywhere and no model stands in it, and says where it isn't. An enemy outside it gets a warning: it can't find its way there.
+- **Why 0.2 m**, the strictest of three limits in the game: enemies take a higher step for a wall (`ThresholdStepHeightOffsetAsWall` 0.2 in
+  `EnemyBase`'s `CharacterControllerParam`, read from the files; what it does is taken from its name). The Stalchild spawner looks for the
+  walking mesh from 0.5 m below the spot to 1.5 m above it (`0x111dfc4` to `0x111dff0` in the 1.1.1 `main`). The path-finder's
+  `VerticalTolerance` defaults to 3.5 m (`0x3ef66a8`).
+- On the island, the largest rectangle that passed is `enemy_floor = {from = [-3.5, -8], to = [3.5, 8]}`: the path and the grass beside it,
+  from the arrival almost to the arch. It wasn't an exhaustive search.
+- **Hills need a real walking mesh.** `tools/navmesh.py` only fills in SageRoom's file, which has room for 12 faces, 51 edges and 27
+  vertices. For slopes it would have to write a larger file: faces that follow the ground, kept away from walls and drops, edges that know
+  their neighbours, the search tree over the faces, and the coarse route map (clusters). None of that is written.
+
+**First game test, not run yet:** add this to a copy of `maps/island.toml`, the first line above the first `[[mesh]]`, and build it. Go in by
+day and walk to (2.5, -6), right of the path.
+
+```toml
+enemy_floor = {from = [-3.4, -7.9], to = [3.4, 2.5]}
+
+[[enemy]]
+actor = "Enemy_Wolfos"
+at = [2.5, 0, -6]
+```
+
+- **Pass:** the Wolfos stands on the grass, follows Link inside the rectangle, fights and can be beaten.
+- **It falls through or floats:** the ground height is wrong. **It stands still:** look at the walking mesh.
+
+**Stalchildren on the island:** the spawner refuses Stone (7) and Wood (14). Read from the built collision file, not seen in the game:
+
+| Ground | `surface` | Stalchildren |
+|---|---|---|
+| Grass, most of what can be walked on | `grass` (2) | Not refused for the material |
+| The path, arch, shrine, boulders and rock | `stone` (7) | Refused |
+| Ramp, deck, tree trunks | `wood` (14) | Refused |
+
+They also need the walking mesh with 0.6 m of room around the spot, so with the flat `enemy_floor` above only the grass strips beside the path
+are left. The materials stay as they are: grass already passes.
 
 How it works: each material becomes a copy of the stone block's actor with new geometry and textures
 ([`tools/kaemesh.py`](../tools/kaemesh.py)). The solid triangles become a `.bphsh` ([`tools/phsh.py`](../tools/phsh.py)) on
@@ -134,7 +186,8 @@ the same kind of collision host as the boxes, through `PhshMesh` instead of `Box
 
 `check` (the layout): Link has solid ground and isn't inside a box; the total block count stays under
 12,000 (12,749 loaded properly 3 of 3 times in S32; 25,471 didn't always in S28) and the blocks near one spot under 6,000
-(S30 stopped drawing at about 6,400); boxes that overlap; whether he can reach the way out; how much of the floor he can walk to.
+(S30 stopped drawing at about 6,400); boxes that overlap; whether he can reach the way out; how much of the floor he can walk to;
+whether enemies stand on solid ground and `enemy_floor` is level ground.
 
 `verify` (the built files, also run by `build`): each known cause of a crash or stall in the
 [test log](../mods/custom-map-tests/README.md).

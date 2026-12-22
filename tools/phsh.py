@@ -8,8 +8,8 @@
 
 Files must be decompressed (.zs removed, dictionary zs.zsdic). `make` takes the type table, the first material and its
 layer mask from the template, a file out of your own dump. Layout: https://epd.zeldamods.org/wiki/Bphsh (an older Havok),
-corrected against the game's files. Needs numpy. In the game (22 Dec 2026): Link
-stands on a mesh made here; walking on slopes and into walls isn't tested yet.
+corrected against the game's files. Needs numpy. In the game (21 Dec 2026): Link
+stands on a mesh made here, walks up a ramp of about 28 degrees and stops at two pillars.
 """
 import bisect
 import struct
