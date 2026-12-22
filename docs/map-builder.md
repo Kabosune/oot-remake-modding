@@ -58,7 +58,7 @@ All numbers are metres. `(0, 0, 0)` is the ground under Link where he arrives, `
 | `lighting` | `"field"` (default): Hyrule Field's sky, sun, effects and shadows. `"mixed"`: its sky and sun, with the Deku Tree's other light settings (harsher, no shadows) |
 | `night_spawns` | `"stalchild"`: Hyrule Field's Stalchildren, which come out between 20:00 and 6:00. The boxes then count as soil unless the map says otherwise. Give it an `enemy_floor` too |
 | `box_material` | What all the boxes count as (models have `surface` instead), walls too: one of the game's collision presets, such as `"Material_Soil"`, `"Material_Grass"` or `"Material_Stone"`. It doesn't change how they look. Default: `"Material_Soil"` with `night_spawns`, else `"Material_Wood_Thick"`. The builder doesn't check that the game has the preset |
-| `enemy_floor` | `{from = [x, z], to = [x, z]}`: the level ground (y 0) enemies can find their way on. Stay 0.4 m off the walls; box pillars inside it aren't cut out. [On models](#enemies-on-models) the ground has to be flat there. Without it the map has the Deku Tree's routes, which don't fit. A placed Wolfos and Stalchildren worked with it |
+| `enemy_floor` | `{from = [x, z], to = [x, z]}`: the level ground (y 0; [on a block world](#enemies-on-a-block-world) at any height) enemies can find their way on. Stay 0.4 m off the walls; box pillars inside it aren't cut out. [On models](#enemies-on-models) the ground has to be flat there. Without it the map has the Deku Tree's routes, which don't fit. A placed Wolfos and Stalchildren worked with it |
 | `[[enemy]]` | `actor` (e.g. `"Enemy_Wolfos"`), `at` and `yaw` (degrees): one of the game's enemies. A Wolfos works; no other enemy has a recorded result |
 | `[[box]]` | `from` and `to`: two opposite corners, the lower numbers in `from` |
 | `[[stairs]]` | The same, plus `steps` and `up` (`"+x"`, `"-x"`, `"+z"`, `"-z"`: the way they climb) |
@@ -237,10 +237,34 @@ Check the licence of a world and its textures before sharing a map made from it.
 
 **Leave `lighting` out, or set it to `"field"`** (the default). `check` warns if a block world uses `"mixed"`: it's washed out around midday ([why](#the-light)).
 
-Boxes, models and enemies can be added as in any map (not tried in the game together with a block world). `box_material` counts for all blocks. `preview` doesn't draw block worlds.
+Boxes, models and [enemies](#enemies-on-a-block-world) can be added as in any map (not tried in the game together with a block world). `box_material` counts for all blocks. `preview` doesn't draw block worlds.
 
 **What is lost:** stairs, slabs and other partial blocks become full cubes. Plants, water, lava, glass, fences, ladders, doors, torches and snow
 layers are left out (recognised by their Mineways material names), and so is anything not lined up with the grid. Holes in leaves are filled with a dark leaf colour.
+
+### Enemies on a block world
+
+**Not tried in the game yet.** The builder makes it and `check` and `verify` pass; that's all.
+
+```toml
+enemy_floor = {from = [-37.1, -1.4], to = [-22.9, 8.4]}
+night_spawns = "stalchild"          # optional
+
+[[enemy]]
+actor = "Enemy_Wolfos"
+at = [-33, 6, 4.5]
+```
+
+- `enemy_floor` is still **one level rectangle**, but it takes its height from the blocks under it. `check` prints the height it found.
+- `check` refuses a rectangle that isn't level, has blocks or a solid model standing in it, or has less than 2 m free above it, and says where. (A Wolfos's
+  model is 1.82 m tall.) If more than one level fits, a deck over a floor for example, the highest counts.
+- It warns when blocks stand within 0.4 m beside the rectangle.
+- Hills and steps don't work: they need a walking mesh the builder can't make ([why](#enemies-on-models)).
+- **`night_spawns` turns the whole block world into soil,** houses and rock too, because `box_material` counts for every block. The collision, and so what steps
+  should sound like, changes; the look doesn't. Without it every block counts as thick wood.
+
+**How much room Stalchildren need** (read from the 1.1.1 `main` and the spawner's file, [details](enemy-spawning.md#where-a-stalchild-may-rise)): they rise 6 to 8 m in front of the
+camera while Link stands still, and much farther ahead while he runs. So on a small floor they only come when he stops with at least 7 to 9 m of it in front of him.
 
 ### The light
 
@@ -297,7 +321,7 @@ S22 to S46, 171 x 70 x 127 blocks: 65,812 visible blocks, which took 65,812 obje
 (S41), and [why](custom-maps.md#large-maps-the-full-list-of-nearby-objects-stops-them) is known. A block world belongs in [`[blocks]`](#block-worlds). Blocks near one spot also stay
 under 6,000 within 80 m, because S30 stopped drawing at about 6,400.
 It also looks at boxes that overlap, whether Link can reach the way out, how much of the floor he can walk to,
-whether enemies stand on solid ground and whether `enemy_floor` is level ground.
+whether enemies stand on solid ground and whether `enemy_floor` is level ground, on a block world also whether it has room above.
 
 `verify` (the built files, also run by `build`): each known cause of a crash or stall in the
 [test log](../mods/custom-map-tests/README.md).

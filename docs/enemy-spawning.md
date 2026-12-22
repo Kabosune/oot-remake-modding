@@ -30,6 +30,24 @@ Placed by an area actor in the scene: `StalchildAutoPlacementArea`, and `ForbidA
 Stalchildren also need the right ground: the spawner drops a spot whose floor material is Stone or Wood (read in the 1.1.1 `main`; in a custom
 map they came on soil and not on wood, see [map-builder.md](map-builder.md#why-the-floor-is-soil-for-stalchildren)).
 
+### Where a Stalchild may rise
+
+Read from the code of the 1.1.1 `main` (22 December 2026), not measured in the game. Offsets are into `main.bin`. They were found from the two material checks at `0x120521c`,
+and the parameters by their names, whose addresses the class's parameter list (`0x325fe10` on) passes along with each getter.
+
+1. **The starting point** is Link's position plus 2.5 times his velocity (`VelMultiplierForAppearOffset`, `0x10ad830`; speeds over 7.8 count as 7.8). The velocity looks like
+   metres per second, so a run of 5.4 puts it about 13 m ahead of him.
+2. From there it goes `CreateDistance` + 0 to 1 times `CreateDistanceRandom`, so **6 to 8 m**, up to 25 degrees to either side of the camera's forward direction
+   (`0x1204d88` to `0x1205160`).
+3. A ray goes straight down there, from 7.8 m above to 8.2 m below (`0x3e40eac`, `0x3e40210`). The first thing it hits is the spot, so a roof or a treetop
+   over the floor takes the spot away. Material 7 (Stone) or 14 (Wood) drops it.
+4. The line from 2 m above Link's position to 0.5 m above the spot has to be free (`0x1205d78` to `0x1205e88`).
+5. The walking mesh has to be between 1.5 m above and 0.5 m below the spot (`0x111dfc4` to `0x111dff0`), and a second check there uses 0.6 m, most likely the room to
+   the mesh's edge (`0x111e034`).
+
+**When:** a timer of 180 + 0 to 360 frames counts down, at a fifth of the speed while Link moves slower than 1 (`0x370db8` to `0x370ecc`). Only a successful spawn sets it again (`0x12041b4`),
+so when no spot fits, the game keeps trying. On a small floor: run until the timer is out, then stop and look along the floor.
+
 ## Fields
 
 Common (counts and times; the unit of the intervals is presumably frames, not checked):
@@ -40,7 +58,7 @@ Common (counts and times; the unit of the intervals is presumably frames, not ch
 | `CreateActorCountMinAtOnce` / `MaxAtOnce` | how many per spawn | Stalchild child max 3; Leever 3 to 5; Guay flock 15 |
 | `MinExistActorCountToCreate` | spawn again when fewer than this are alive | Stalchild 1, Leever 4 (0 in the desert), Guay 14 |
 | `IntervalToCreateFrame` + `IntervalRandomToCreateFrame` | time between spawns, plus random | Stalchild 180 + 360; Leever 360 + 120, desert 300 + 180 |
-| `CreateDistance`, `CreateDistanceRandom`, `CreateHeight` | where from the player | Stalchild 6 ± 2; Leever 6 (desert 10 ± 2); Guay flocks 0 and 6 m up |
+| `CreateDistance`, `CreateDistanceRandom`, `CreateHeight` | where from the player | Stalchild 6 + 0 to 2 (read in the code); Leever 6 (desert 10, random 2); Guay flocks 0 and 6 m up |
 | `StrongActorCreatingDefeatCount` | defeats before the strong version comes | Stalchild 10, Leever 10 (desert 20), Guay 0 |
 | `IntervalAfterStrongFrame`, `IntervalStrongOnlyFrame` | pause after the strong one | Stalchild 18000, Leever 1800 / 10800, Guay 18000 |
 | `StartIntervalMinExistActorCount`, `IsRandomizeMinExistActorCount` | flags | |

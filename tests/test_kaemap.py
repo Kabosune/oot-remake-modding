@@ -207,6 +207,36 @@ for text in ("chunk = 100\n", "size = 2\n", "brightness = 0\n", "brightness = tr
     except kaemap.MapError:
         continue
     raise AssertionError(f"accepted: {text}")
+# enemy_floor on a block world: its height comes from the blocks. Ground at y 0, a level 6 x 6 plateau at y 2 beside it
+land = np.zeros((12, 9, 6), int)
+land[:, :1] = land[6:, :3] = 2
+
+
+def plateau(lo, hi, more="", *, change=None):
+    """The errors, warnings and floor height of a map with enemy_floor lo to hi on that land, and the map."""
+    g = land.copy()
+    for at, kind in (change or {}).items():
+        g[at] = kind
+    np.savez(tmp / "b.npz", grid=g, kinds=np.array([[0] * 6, [0] * 6]), tiles=pictures)
+    m = layout(f'enemy_floor = {{from = {lo}, to = {hi}}}\n[blocks]\nfile = "b.npz"\nat = [-3, -1, -3]\n{more}')
+    errors, warnings, _ = kaemap.check_map(m)
+    return " / ".join(errors), " / ".join(warnings), kaemap.enemy_height(m)[0], m
+
+
+top = ([3.4, -2.6], [8.6, 2.6])
+assert plateau(*top)[:3:2] == ("", 2.0) and plateau([-2.6, -2.6], [2.6, 2.6])[:3:2] == ("", 0.0)
+assert "stand within 0.4 m" in plateau([-2.6, -2.6], [2.9, 2.6])[1] and "stand within" not in plateau(*top)[1] + plateau([-2.6, -2.6], [2.6, 2.6])[1]
+wrong = plateau([2, -2.6], [8.6, 2.6])[0]
+assert "most of it is at y 2, but at x 2.5, z 0.0 the ground is at y 0" in wrong and "Slopes" in wrong, wrong
+assert "blocks stand on it, up to y 4" in plateau(*top, change={(8, slice(3, 5), 3): 1})[0]
+low, roof = plateau(*top, change={(8, 4, 3): 1}), plateau(*top, change={(8, 5, 3): 1})     # a block 1 m and one 2 m above the ground
+assert "there is only 1 m at x 5.5, z 0.5" in low[0] and roof[:3:2] == ("", 2.0), (low, roof)
+assert "there is no ground" in plateau(*top, change={(8, slice(0, 9), 3): 0})[0] and "no blocks under it" in plateau([20, 20], [25, 25])[0]
+# a deck over all of it with room below: the upper level counts
+assert plateau(*top, change={(slice(6, 12), 6): 1})[2] == 6.0
+assert plateau(*top, enemy([6, 2, 0]))[:2] == plateau(*top)[:2]                            # x 6, z 0: on the seam of blocks
+assert "outside enemy_floor" in plateau(*top, enemy([0, 0, 1]))[1] and "no solid ground" in plateau(*top, enemy([6, 4, 0]))[0]
+assert "a solid model stands" in plateau([-2.6, -2.6], [2.6, 2.6], POST + SLOPE.split("\n", 2)[2])[0]
 hollow = np.ones((5, 5, 5), bool)
 hollow[1:4, 1:4, 1:4] = False
 assert kaeblocks.filled(hollow).all()
@@ -404,6 +434,19 @@ else:
     wide = world(grid=np.tile(grid, (4, 1, 4)), text="chunk = 8\n")
     kaemap.build(wide, game, tmp / "wide")
     assert kaemap.verify(tmp / "wide", game) == [], kaemap.verify(tmp / "wide", game)
+    calls, first = [], calls
+    high = plateau(*top, enemy([6, 2, 0]))[3]                                              # enemies on the plateau: their floor is up there
+    kaemap.build(high, game, tmp / "high")
+    assert kaemap.verify(tmp / "high", game) == [], kaemap.verify(tmp / "high", game)
+    mesh = zsmod.unzs((tmp / "high/romfs" / kaemap.NAVMESH.replace(bt.DEKU, high["scene"])).read_bytes(), game.dicts)[0]
+    corners = np.frombuffer(mesh, "<f4", 16, at).reshape(4, 4)[:, :3] - np.float32(bt.SPAWN)
+    assert np.allclose(corners, [(8.6, 2, -2.6), (8.6, 2, 2.6), (3.4, 2, 2.6), (3.4, 2, -2.6)], atol=1e-4), corners
+    try:
+        kaemap.build({**high, "enemy_floor": [[2, -2.6], [8.6, 2.6]]}, game, tmp / "bad")
+        raise AssertionError("built an enemy_floor that isn't level")
+    except kaemap.MapError:
+        pass
+    calls = first
     kaemap.model_actor, kaemap._verify_host = real, keep
     tag = wide["scene"]
     assert [c[:3] for c in calls] == [(f"{tag}_Blocks_{i:02d}", f"{tag}_Blocks_00" if i else None, (512, 512)) for i in range(4)]
