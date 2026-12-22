@@ -120,6 +120,7 @@ say what's wrong with it.
 - [Ragdoll, faces and voices](docs/ragdoll-and-animation.md): starting and ending Link's ragdoll, moving its bodies, playing AS commands.
 - [What sloperinaGZ found](docs/sloperina-findings.md): a summary of the practice menu's findings (save fields, pausing, physics controller, actors) in this repo's addresses, and what they open up for the mods here.
 - [Actors, items and quests](docs/actors-items-quests.md): what other projects found about enemies, chests, items in the save and quest steps, with sources and what we checked.
+- [Items and quests, how to change them](docs/items-and-quests.md): what giving an item needs, where damage, limits, prices and drops are stored, adding an item or a side quest, and what a mod leaves in the save.
 - [Community projects](docs/community.md): emulators, recomps, randomizers, other mods and tools.
 - [Map work handoff](docs/handoff/README.md): where custom maps stand, which branch has what, and the game tests to run next. Its research:
   [own models and collision](docs/custom-models.md), [entrances, minimap and area names](docs/map-entrances.md), [maps from Blender](docs/blender-import.md) (a plan).
