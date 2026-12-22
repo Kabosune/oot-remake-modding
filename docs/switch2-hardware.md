@@ -111,7 +111,7 @@ mentions this game. Its notes don't say which game its full test ran on, or that
 settle it: `2168-0002` (data abort) fits this explanation, `2168-0008` would be a forbidden system call.
 
 Three files in Core did it: `core.c:17`, `imports.c:37` (`module + 4`) and `hooks.c:38` and `45` (the check for our own patch). The
-mods' own code wasn't searched completely.
+mods' own code wasn't searched completely; Slopped Up Sloperina's was, for 0.4.2 (its version check was the only such read made on its own).
 
 ### 2. Registers lost in a system call (likely the next crash)
 
@@ -211,7 +211,8 @@ show what a console does.
   file stores, like the code padding that Core's stubs already use. It arrives in Fritchii (1.1.1, 22 December 2026: Core's log says
   `marker of this Core's .ips at main+0x484c100: found`). Not known for a console's loaders. If a loader leaves it out, a
   console has no hook points, and an emulator (where the code can be read) is not affected.
-- **Slopped Up Sloperina** switches itself off where `main`'s code can't be read: its own version check reads it.
+- **Slopped Up Sloperina 0.4.2 in the game.** Up to 0.4.1 it switched itself off where `main`'s code can't be read, because its version check read it. 0.4.2 takes the version from
+  Core instead. Module tests only: not run in an emulator or on a console.
 - **Only if a test shows that the slots can't be written**, which isn't expected: Core could export `nvnBootstrapLoader`
   and the controller functions under their own names. exlaunch-ounce's notes say `rtld` looks names up in load order and added
   modules come before `sdk`, so `main` should then be linked to Core directly. Not tried.

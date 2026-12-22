@@ -11,6 +11,18 @@ one (0.8.1, 0.8.2, ...). 1.0 comes when the basics won't need a redesign (the mo
 event and settings shapes, how mods are loaded, real hardware, the 1.0.0 symbol pack), not when
 every feature is in: after 1.0, new Cores never break older mods.
 
+## Slopped Up Sloperina 0.4.2: stays on where the game's code can't be read (22 December 2026; module tests only, not run in the game; `releases/slopped-up-sloperina.zip`)
+
+Core is unchanged (0.9.4), and nothing else in the mod changed.
+
+- **Its version check asks Core** (`kae_game_build`) instead of reading `main + 4`, which is in `main`'s execute-only code. Where that read is refused, as a
+  real Switch 2 probably does, 0.4.1 and older said "unsupported Ocarina of Time build" and switched themselves off. It didn't crash: the mod asks
+  the system before each read. It still refuses every version but 1.0.0 and 1.1.1, now by the whole build ID.
+- Its other reads of `main` were gone through: all are in read-only data or data, the code is only called. The memory viewer and the watches can be pointed at
+  code by the player; they ask first and show `??` or `-`.
+- Tests: strict console mode (`main`'s code unreadable) now runs all of Sloperina's tests, where it used to expect the mod to be off. New, in both modes: it stays off with
+  a build Core doesn't know, and with one Core knows but Sloperina doesn't.
+
 ## Core 0.9.4: the likely startup crashes on a real Switch 2 (22 December 2026; works in the game on 1.1.1, 22 December; `releases/kaegae-core.zip`)
 
 Contains 0.9.3. Mods built for 0.5 to 0.9 run as before. The reasons and the evidence: [switch2-hardware.md](../docs/switch2-hardware.md).

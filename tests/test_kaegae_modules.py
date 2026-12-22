@@ -860,98 +860,116 @@ def suite():
         print("player_move: ok (Core finds Link, the test mod saves / loads his position, levitates without falling, hides its combinations, draws its display)")
 
         # Slopped Up Sloperina: sloperinaGZ's code as a Core mod. The fake game has nothing in it (no
-        # GameData, no Link), so this shows that the module loads and links, finds the 1.1.1 build from
-        # nnMain, runs its frames on Core's frame event, opens its menu with R + right stick down, draws
-        # it through Core, hides the controller from the game while it's open, and closes it again.
+        # GameData, no Link), so this shows that the module loads and links, knows the build from
+        # Core (also where main's code can't be read: strict console mode), runs its frames on Core's
+        # frame event, opens its menu with R + right stick down, draws it through Core, hides the
+        # controller from the game while it's open, and closes it again.
         slopped = kaemod.Mod(REPO / "mods" / "slopped-up-sloperina")
-        if not CONSOLE:
-            g = Game(fakes, kaemod.build([slopped], False, tmp / "slopped"))
-            g.game("game_boot")
-            g.expect(f"mod kabosune.slopped-up-sloperina {slopped.manifest['version']} started", f"sloperinaGZ 0.0.4.2 on game {PACK['version']}")
-            A, R, RS_DOWN = 1 << 0, 1 << 7, 1 << 23
-            BACKGROUND = 0x181820
+        g = Game(fakes, kaemod.build([slopped], False, tmp / "slopped"))
+        g.game("game_boot")
+        g.expect(f"mod kabosune.slopped-up-sloperina {slopped.manifest['version']} started", f"sloperinaGZ 0.0.4.2 on game {PACK['version']}")
+        A, R, RS_DOWN = 1 << 0, 1 << 7, 1 << 23
+        BACKGROUND = 0x181820
 
-            def slopped_frame(buttons):
+        def slopped_frame(buttons):
+            g.set_controller(buttons)
+            g.frame()
+            return g.states(0)[-1][0], [r for r in g.rects() if r[4] == BACKGROUND]
+        for _ in range(3):
+            slopped_frame(0)
+        g.expect(f"running on game {PACK['version']} (on KaeGae Core")
+        assert slopped_frame(A)[0] & A                                               # menu closed: the game sees A
+        slopped_frame(R | RS_DOWN)                                                   # gz's combination opens the menu
+        seen, panels = slopped_frame(0)
+        menu = [r for r in panels if r[0] == 1280 * 35 // 1000]
+        assert menu and menu[0][3] > 100, panels                                     # the menu's panel, under the D-pad
+        assert sdk_rect_total(g) > 200, sdk_rect_total(g)                            # ... with its text
+        assert [r for r in g.rects() if r[4] == 0xE0E0E0], "no button prompts (key caps) under the menu"
+        assert slopped_frame(A)[0] == 0, "the game saw A while the menu was open"
+        slopped_frame(R | RS_DOWN)                                                   # the same again closes it
+        slopped_frame(0)
+        seen, panels = slopped_frame(A)
+        assert seen & A and not [r for r in panels if r[0] == 1280 * 35 // 1000], panels
+        assert not g.p.unresolved, g.p.unresolved
+        print(f"Slopped Up Sloperina: ok (starts on {PACK['version']}, opens and draws its menu through Core, hides the controller "
+              f"from the game while it's open; {sdk_rect_total(g)} rectangles in its last frame)")
+
+        # its shortcuts are bindings on Core's page (0.4.0): saved with their buttons, and with a key
+        # from the settings file F1 opens its menu, Backspace closes it (fixed keys inside the menu)
+        text = "[kabosune.slopped-up-sloperina]\nOpen / close the menu (key) = F1\nSave position (key) = F5\n"
+        g = Game(fakes, kaemod.build([slopped], False, tmp / "slopped"))
+        g.p.write(g.sdk.exports["sdk_file"], text.encode())
+        g.p.write(g.sdk.exports["sdk_file_len"], struct.pack("<i", len(text)))
+        g.game("game_boot")
+        for _ in range(3):
+            slopped_frame(0)
+        g.expect("settings: 2 loaded")
+        F1, BACKSPACE = 58, 42
+
+        def press_key(code):
+            g.p.write(g.sdk.exports["sdk_keys"], struct.pack("<4Q", *[(1 << (code & 63)) if i == code >> 6 else 0 for i in range(4)]))
+            seen, panels = slopped_frame(0)
+            g.p.write(g.sdk.exports["sdk_keys"], bytes(32))
+            slopped_frame(0)
+            return seen, [r for r in g.rects() if r[4] == BACKGROUND and r[0] == 1280 * 35 // 1000]
+        seen, menu = press_key(F1)
+        assert menu, "F1 didn't open the menu"
+        assert slopped_frame(A)[0] == 0, "the game saw A while the menu was open"
+        seen, menu = press_key(BACKSPACE)
+        assert not menu, "Backspace didn't close the menu at its top level"
+        assert slopped_frame(A)[0] & A
+        assert g.sdk_int("sdk_keyboard_early_reads") == 0
+        frames(MINUS | PLUS, 3)
+        frames(0, 3)
+        frames(MINUS | PLUS, 3)
+        frames(0, 3)
+        saved = sd_file(g)
+        assert "Open / close the menu = 0x800080\nOpen / close the menu (key) = F1\n" in saved, saved
+        assert "Save position = 0x2080\nSave position (key) = F5\n" in saved and "Watches: show / hide = 0x4080\n" in saved, saved
+        print("Slopped Up Sloperina's shortcuts on Core's page: ok (saved with their buttons and keys; F1 opens its menu, "
+              "Backspace closes it)")
+
+        # On Longshot, mounting the SD card stops the game: Core and Sloperina use its cache storage there,
+        # and the SD card (as before) everywhere else.
+        for longshot in (True, False):
+            g = Game(fakes, kaemod.build([slopped], False, tmp / "slopped"), longshot=longshot)
+            g.game("game_boot")
+            for _ in range(3):
+                slopped_frame(0)
+            sd, cache = g.sdk_int("sdk_sd_card_mounts") + g.sdk_int("sdk_mounts"), g.sdk_int("sdk_cache_mounts")
+            assert (sd == 0 and cache == 2 and g.sdk_int("sdk_cache_index") == 15) if longshot else (sd > 0 and cache == 0), (longshot, sd, cache)
+            if longshot:   # no stick direction bits there: R + the right stick's axis opens the menu
+                g.set_controller(R, ry=-30000)
+                g.frame()
+                g.set_controller(0)
+                g.frame()
+                assert [r for r in g.rects() if r[4] == BACKGROUND and r[0] == 1280 * 35 // 1000], "R + right stick down didn't open the menu"
+        print("Slopped Up Sloperina on Longshot: ok (its files go in the cache storage, the SD card is never mounted; R + right stick down opens its menu)")
+
+        # A game version it has no offsets for: it says so and stays off, the game runs. Once with a build
+        # Core doesn't know, and once with one only Core knows (this mod with another build ID in its table).
+        other_id = PACK["build"][:-1] + ("0" if PACK["build"][-1] != "0" else "1")
+        changed = tmp / "slopped-other-build"
+        shutil.copytree(REPO / "mods" / "slopped-up-sloperina", changed)
+        table = changed / "src" / "z64hd_builds.h"
+        text = table.read_text(encoding="utf-8")
+        assert text.count(PACK["build"]) == 1, "Sloperina's table should have this build once"
+        table.write_text(text.replace(PACK["build"], other_id), encoding="utf-8")
+        shipped = kaemod.build([slopped], False, tmp / "slopped")
+        for on, built, why in ((build_fakes(tmp / "slopped-other-main", pack=PACK, build_id=other_id), shipped, "unknown game build, doing nothing"),
+                               (fakes, kaemod.build([kaemod.Mod(changed)], False, tmp / "slopped-changed"), "unsupported Ocarina of Time build")):
+            g = Game(on, built, lazy=on is fakes)
+            g.game("game_boot")
+            g.expect(why)
+            for buttons in (0, 0, R | RS_DOWN, 0):
                 g.set_controller(buttons)
                 g.frame()
-                return g.states(0)[-1][0], [r for r in g.rects() if r[4] == BACKGROUND]
-            for _ in range(3):
-                slopped_frame(0)
-            g.expect(f"running on game {PACK['version']} (on KaeGae Core")
-            assert slopped_frame(A)[0] & A                                               # menu closed: the game sees A
-            slopped_frame(R | RS_DOWN)                                                   # gz's combination opens the menu
-            seen, panels = slopped_frame(0)
-            menu = [r for r in panels if r[0] == 1280 * 35 // 1000]
-            assert menu and menu[0][3] > 100, panels                                     # the menu's panel, under the D-pad
-            assert sdk_rect_total(g) > 200, sdk_rect_total(g)                            # ... with its text
-            assert [r for r in g.rects() if r[4] == 0xE0E0E0], "no button prompts (key caps) under the menu"
-            assert slopped_frame(A)[0] == 0, "the game saw A while the menu was open"
-            slopped_frame(R | RS_DOWN)                                                   # the same again closes it
-            slopped_frame(0)
-            seen, panels = slopped_frame(A)
-            assert seen & A and not [r for r in panels if r[0] == 1280 * 35 // 1000], panels
-            assert not g.p.unresolved, g.p.unresolved
-            print(f"Slopped Up Sloperina: ok (starts on {PACK['version']}, opens and draws its menu through Core, hides the controller "
-                  f"from the game while it's open; {sdk_rect_total(g)} rectangles in its last frame)")
-
-            # its shortcuts are bindings on Core's page (0.4.0): saved with their buttons, and with a key
-            # from the settings file F1 opens its menu, Backspace closes it (fixed keys inside the menu)
-            text = "[kabosune.slopped-up-sloperina]\nOpen / close the menu (key) = F1\nSave position (key) = F5\n"
-            g = Game(fakes, kaemod.build([slopped], False, tmp / "slopped"))
-            g.p.write(g.sdk.exports["sdk_file"], text.encode())
-            g.p.write(g.sdk.exports["sdk_file_len"], struct.pack("<i", len(text)))
-            g.game("game_boot")
-            for _ in range(3):
-                slopped_frame(0)
-            g.expect("settings: 2 loaded")
-            F1, BACKSPACE = 58, 42
-
-            def press_key(code):
-                g.p.write(g.sdk.exports["sdk_keys"], struct.pack("<4Q", *[(1 << (code & 63)) if i == code >> 6 else 0 for i in range(4)]))
-                seen, panels = slopped_frame(0)
-                g.p.write(g.sdk.exports["sdk_keys"], bytes(32))
-                slopped_frame(0)
-                return seen, [r for r in g.rects() if r[4] == BACKGROUND and r[0] == 1280 * 35 // 1000]
-            seen, menu = press_key(F1)
-            assert menu, "F1 didn't open the menu"
-            assert slopped_frame(A)[0] == 0, "the game saw A while the menu was open"
-            seen, menu = press_key(BACKSPACE)
-            assert not menu, "Backspace didn't close the menu at its top level"
-            assert slopped_frame(A)[0] & A
-            assert g.sdk_int("sdk_keyboard_early_reads") == 0
-            frames(MINUS | PLUS, 3)
-            frames(0, 3)
-            frames(MINUS | PLUS, 3)
-            frames(0, 3)
-            saved = sd_file(g)
-            assert "Open / close the menu = 0x800080\nOpen / close the menu (key) = F1\n" in saved, saved
-            assert "Save position = 0x2080\nSave position (key) = F5\n" in saved and "Watches: show / hide = 0x4080\n" in saved, saved
-            print("Slopped Up Sloperina's shortcuts on Core's page: ok (saved with their buttons and keys; F1 opens its menu, "
-                  "Backspace closes it)")
-
-            # On Longshot, mounting the SD card stops the game: Core and Sloperina use its cache storage there,
-            # and the SD card (as before) everywhere else.
-            for longshot in (True, False):
-                g = Game(fakes, kaemod.build([slopped], False, tmp / "slopped"), longshot=longshot)
-                g.game("game_boot")
-                for _ in range(3):
-                    slopped_frame(0)
-                sd, cache = g.sdk_int("sdk_sd_card_mounts") + g.sdk_int("sdk_mounts"), g.sdk_int("sdk_cache_mounts")
-                assert (sd == 0 and cache == 2 and g.sdk_int("sdk_cache_index") == 15) if longshot else (sd > 0 and cache == 0), (longshot, sd, cache)
-                if longshot:   # no stick direction bits there: R + the right stick's axis opens the menu
-                    g.set_controller(R, ry=-30000)
-                    g.frame()
-                    g.set_controller(0)
-                    g.frame()
-                    assert [r for r in g.rects() if r[4] == BACKGROUND and r[0] == 1280 * 35 // 1000], "R + right stick down didn't open the menu"
-            print("Slopped Up Sloperina on Longshot: ok (its files go in the cache storage, the SD card is never mounted; R + right stick down opens its menu)")
-        else:         # its version check reads main's code: until that changes it says so and stays off
-            g = Game(fakes, kaemod.build([slopped], False, tmp / "slopped"))
-            g.game("game_boot")
-            g.expect("unsupported Ocarina of Time build")
-            for _ in range(3):
-                frames(0)
-            print("Slopped Up Sloperina: known gap (it can't read main's code to tell the version, so it stays off)")
+            assert not g.logged(f"slopped-up-sloperina {slopped.manifest['version']} started") and not g.logged("running on game"), g.p.log
+            assert not [r for r in g.rects() if r[4] == BACKGROUND], "its menu opened on a version it doesn't know"
+            g.set_controller(A)
+            g.frame()
+            assert on is not fakes or g.states(0)[-1][0] & A, "the game doesn't see the controller"
+        print("Slopped Up Sloperina on an unsupported version: ok (off with a build Core doesn't know, and with one only Core knows)")
         # The showcase mods: Moon Jump, Speedometer and Drunk Mode, three modules next to Core, on the
         # same Link as above.
         showcase = [kaemod.Mod(REPO / "mods" / name) for name in ("moon-jump", "speedometer", "drunk-mode")]
