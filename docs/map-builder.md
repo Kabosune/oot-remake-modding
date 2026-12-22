@@ -81,6 +81,11 @@ textures. Boxes and meshes can be mixed.
 - Up to 65,535 vertices per material and map. Keep the models within about 64 m of their middle, or edges get rounded.
 - No see-through or glowing materials yet: every material uses the stone block's shader.
 
+**Status (22 Dec 2026), one game test of `maps/island.toml`** in Fritchii on 1.1.1: it loads at 60 FPS and Link stands on the
+mesh collision at the right height. The models were invisible, because the `.bfres` relocation table's own position wasn't
+updated; that is fixed (b3543b9) but **not tried in the game yet**. Also not tested: textures, slopes, walls, the way out.
+Before that run the game froze once on a black screen after a warp to the Market by mistake; the cause isn't known.
+
 How it works: each material becomes a copy of the stone block's actor with new geometry and textures
 ([`tools/kaemesh.py`](../tools/kaemesh.py)). The solid triangles become a `.bphsh` ([`tools/phsh.py`](../tools/phsh.py)) on
 the same kind of collision host as the boxes, through `PhshMesh` instead of `Box` in its `ShapeParam`.
