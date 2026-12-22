@@ -54,7 +54,7 @@ All numbers are metres. `(0, 0, 0)` is the ground under Link where he arrives, `
 |---|---|
 | `scene` | The scene's internal name (letters, digits, `_`). It should sort last in the game's scene list, e.g. `Zz_KaeGae_Arena`: see [Scene names](#scene-names). Left out, it's `Zz_` and the map's `name` |
 | `name` | The mod folder's name |
-| `[night_light]` | Lighter shade from dusk to dawn: [Dark nights](#dark-nights). Left out, the nights are Hyrule Field's |
+| `[night_light]` | Lighter shade from the late afternoon to dawn: [Dark nights](#dark-nights). Left out, the nights are Hyrule Field's. New block worlds get it from `import` |
 | `tile` | Visible blocks are cut into pieces of at most this size (default 4), so the stone texture isn't stretched far |
 | `lighting` | `"field"` (default): Hyrule Field's sky, sun, effects and shadows. `"mixed"`: its sky and sun, with the Deku Tree's other light settings (harsher, no shadows) |
 | `night_spawns` | `"stalchild"`: Hyrule Field's Stalchildren, which come out between 20:00 and 6:00. The boxes then count as soil unless the map says otherwise. Give it an `enemy_floor` too |
@@ -200,7 +200,7 @@ the same kind of collision host as the boxes, through `PhshMesh` instead of `Box
 `[blocks]` turns a Minecraft-style world into a few large models with box collision. Placing one object per block fills the game's list of
 nearby objects, and [large maps then fail to load](custom-maps.md#large-maps-the-full-list-of-nearby-objects-stops-them).
 
-**Status (22 Dec 2026): it works**, with dark nights as the known weak point. The test world ran in Fritchii v6.5 on 1.1.1 in two versions: S42, with `"mixed"` lighting and
+**Status (22 Dec 2026): it works.** The dark nights have a setting, which new worlds get: [Dark nights](#dark-nights). The test world ran in Fritchii v6.5 on 1.1.1 in two versions: S42, with `"mixed"` lighting and
 the block pictures as they are, and S46, with the settings that are now the defaults. Claude ran the tests; KaboWabo hasn't recorded seeing them.
 
 | Tried in the game | Result |
@@ -211,7 +211,7 @@ the block pictures as they are, and S46, with the settings that are now the defa
 | The way out | Works in both, although the ground there is a slope |
 | Frame rate | 60 FPS at the start and over the village; S42 also 60 m to the west |
 | Light by day | S46: right colours at 9:28, 12:11 and 15:30, real shadows. Snow, and sand in the morning, are close to white in full sun |
-| **Dusk and night** | **Dark.** In S46 the shade is close to black in places (18:49, 1:12), darker than in S42. Still playable |
+| **Dusk and night** | **Dark without `[night_light]`.** In S46 the shade is close to black in places (18:49, 1:12), darker than in S42. With it (S58) both are readable |
 | Pictures close up | S46: crisp, no wrong colours at the edges. No flicker in stills about half a second apart, so very fast flicker could have been missed |
 | Weather | S46 at noon: clear and rain are fine |
 
@@ -224,7 +224,8 @@ python3 tools/kaeblocks.py import <world.glb> <folder> --name "My World"
 python3 tools/kaemap.py build <folder>/map.toml --romfs <your dump's romfs> --out <dir>
 ```
 
-`import` reads a `.glb` exported with Mineways and writes `blocks.npz` and a `map.toml`. `--start X Z` picks the block column Link arrives on,
+`import` reads a `.glb` exported with Mineways and writes `blocks.npz` and a `map.toml`, with [`[night_light]`](#dark-nights) `ambient = 8` in it. Take those lines out for
+Hyrule Field's own nights, or to use the map together with another mod that changes `Pack/EnvPalette.pack`, such as Dark Deku Tree. `--start X Z` picks the block column Link arrives on,
 and `--scale` is the number of blocks per unit in the file. [`tools/kaeblocks.py`](../tools/kaeblocks.py) describes `blocks.npz`, so other tools can write one.
 Check the licence of a world and its textures before sharing a map made from it.
 
@@ -270,7 +271,7 @@ at = [-33, 6, 4.5]
 - The Wolfos stands on the blocks at y 6, paces, chases Link, takes hearts and can be beaten. After leaving and going in again it is back (S47).
 - It stopped at the south-west edge of `enemy_floor` and didn't touch Link one and two blocks below (S47).
 - Stalchildren rose at night on this 14.2 x 9.8 m floor, one or two at once. They come to Link, can be beaten, and once beat him. Those up at 6:27 were gone by 6:32.
-- **When they came:** the first one about 6 s into running up and down the floor, two more soon after Link moved again. About 9 s of standing still brought none; nobody stood still for longer.
+- **When they came:** the first one about 6 s into running up and down the floor, two more about 13 s after Link moved again (by the game clock, 21:33 to 22:00). About 9 s of standing still brought none; nobody stood still for longer.
 - Frame rate with enemies: 54 to 61 in the Wolfos fight in S47. In S48 at night 58 to 61 without an enemy and 44 to 58 with one or two; by day, with only the Wolfos, 38 to 60. The graphics card was at
   87 to 89 °C and slowing itself down, so these numbers don't show what the enemies cost.
 
@@ -307,14 +308,30 @@ per model. The game's own models use such a setting too, though not this exact c
 
 ### Dark nights
 
-`[night_light]` gives a map its own light from dusk to dawn. It can be set for any map and is meant for block worlds. **Seen in the game so far** (22 December 2026):
+`[night_light]` gives a map its own light from the late afternoon to dawn. It can be set for any map and is meant for block worlds: `kaeblocks.py import` writes it into the map
+file of a new one. A map file without it builds as before.
 
-- S58, `ambient = 8`, loaded on its one fresh start. At 1:14 the shade in front of Link is readable. 60 FPS on arrival.
+**Seen in the game** (22 December 2026, the test world, Claude's test runs). S58 is S46 with `ambient = 8`, starting at 17:00:
+
+| Clock | S58 against S46 (colours are red / green / blue of 255) |
+|---|---|
+| 12:11 | The same within 1 of 255 |
+| 15:30 | The same within 4 |
+| About 16:40 to 17:15 | **Both close to black in the shade**, darker than S58's dusk and night |
+| 18:50 | Shaded dirt 48/16/9 -> 92/49/37 |
+| 1:14 | Shaded dirt 9/5/5 -> 56/28/21, grass 10/21/8 -> 59/83/26. The sky is the same |
+| 16:26 to 17:39 and 5:29 to 6:53 | No jump: the biggest steps between two pictures are 5 and 3 |
+
+- It loaded on its one fresh start, and again after the way out and after reloading the save. 56 to 61 FPS on a graphics card at 87 to 89 °C.
+- Rain at night is readable, and nothing looks broken.
 - S54, `brightness = 0.7` without a `[night_light]`, helps little at night, and noon is paler.
 - The first builds, S50 (`ambient`) and S52 (`exposure`), didn't load: black screen after the door, 0 of 3 fresh starts. The likely cause is fixed (below). Builds made before the fix
   (S50 to S53) have to be built again; `verify` now refuses them.
 
-**Not known yet:** how dusk, dawn and noon look with it (the comparison of the pictures isn't done), `exposure` and `shade_exposure`, more than one load, and `[night_light]` together with enemies (S60).
+<!-- S61 RESULTS GO HERE: loads, 15:55 to 17:40, enemies with the lighter night, frame rate against S48 -->
+**S61** (S48's enemies with this light, starting at 16:00): **result still open.** So is the frame rate with and without the light.
+
+**Not checked:** `exposure`, `shade_exposure`, another `ambient` than 8, more than one fresh start of S58, snow, thunder and cloudy weather, and whether other places look the same.
 
 ```toml
 [night_light]
@@ -348,8 +365,17 @@ ambient = 8
   That this is what keeps its nights readable is concluded from the values, not measured.
 - `brightness = 0.5` then halves what is left.
 
-**How it works:** the map gets its own `WorldParam`, time tables and dusk-to-dawn palettes ([`tools/nightlight.py`](../tools/nightlight.py)). The rows from 6:00 to 16:59 still
-point at the game's palettes. The 6:00 row takes 30 minutes to blend in from the changed sunrise, so the first minutes after 6:00 may differ too. Rain and clouds get the same change.
+**How it works:** the map gets its own `WorldParam`, time tables and dusk-to-dawn palettes ([`tools/nightlight.py`](../tools/nightlight.py)).
+Rain and clouds get the same change.
+
+| Clock | What the map has |
+|---|---|
+| 6:00 to 15:59 | The game's own rows. The 6:00 row blends in from the changed sunrise, so some time after 6:00 may differ |
+| 16:00 | Its own row with `ambient` only. The sun is still up, and `exposure` would brighten what it shines on too |
+| 17:00 to 5:59 | Its own rows with all three settings |
+
+A row starts to blend in at its own time: in the pictures S58 and S46 fade alike until 17:00, and from 17:03 on S58 gets lighter. How long a blend takes in clock time
+isn't known; the rows say 30, but S58 was still getting lighter at 17:39. **The 16:00 row is new since S58**, for the gap it left from 16:40 to 17:15 (S61, not in the game yet).
 
 **Why S50 and S52 didn't load:** the game reads a `WorldParam` into memory as large as its size table entry and builds its settings in what is left. The map's own file has longer
 names, 1,132 bytes instead of Hyrule Field's 960, but had Hyrule Field's entry, 6,720. That left 5,588 bytes; every `WorldParam` of the game has 5,664 or more. Both logs show
@@ -357,8 +383,11 @@ the last setting in the file, `VolumeFogNoiseParams`, being written to address 0
 The entry now grows with the file, and `verify` checks it. The map's new files in the pack are also aligned to 8 bytes now, as all of the game's are; nothing shows that mattered.
 The game fits this: S56 (only S50's larger pack, not aligned) and S57 (only a `WorldParam` of its own, with enough room) load, and so does S58, one fresh start each.
 
-**Other places stay as they are.** This is checked in the files, not in the game. The game looks for palettes only in `Pack/EnvPalette.pack`, so the map's copies have to go in there, next to the game's 274 files. `verify` checks that
-those are all there and byte for byte the same. The pack is a shared file, though: a mod that changes it too, such as Dark Deku Tree, can't be used at the same time.
+**Other places stay as they are.** This is checked in the files; in the game they weren't compared. The game looks for palettes only in `Pack/EnvPalette.pack`, so the map's copies have to go in there, next to the game's 274 files. `verify` checks that
+those are all there and byte for byte the same.
+
+**Not together with another mod that changes `Pack/EnvPalette.pack`,** such as [Dark Deku Tree](../mods/dark-deku-tree/README.md): the pack is one shared file, so only one of the two would count.
+Switch the other mod off, or take `[night_light]` out of the map file and build again.
 
 ### How it works
 

@@ -7,8 +7,10 @@ from dusk to dawn, with other values, and of the files that lead to them:
                      (a file of its own)             (both in Pack/EnvPalette.pack, where the game looks for them)
 
 The game's own files stay as they are, byte for byte, so no other place changes; `problems` checks that. The rows from 6:00
-to 16:59 keep pointing at the game's palettes. The 6:00 row blends in over 30 minutes from the changed sunrise, though, so the
-first minutes after 6:00 may differ.
+to 15:59 keep pointing at the game's palettes. A row starts to blend in at its own time (seen in the game: S58 parts from S46 at
+17:03), so the day is the game's own until 16:00, but the 6:00 row still comes from the changed sunrise for a while.
+The 16:00 row gets `ambient` only: the shade is darkest from 16:40 to 17:15, but the sun is still up, and `exposure` would brighten
+what it shines on too.
 
 The map's `WorldParam` is longer than Hyrule Field's, so its size table entry has to grow with it: the game reads the file into
 memory of that size and builds its settings there. With Hyrule Field's own entry the last one, `VolumeFogNoiseParams`, got no
@@ -33,7 +35,8 @@ TABLES = {"BasePalette_Bluesky": "MainField_Bluesky", "BasePalette_Cloudy": "Mai
 FIRST = "MainField_Bluesky_First"                       # the clear sky of the first visit: MainField_Bluesky with a fixed sun
 ROOM = 5148             # the least any of the pack's 274 files has in the size table on top of its size
 ALIGN = 8               # the least any of the pack's 274 files is aligned to
-DAY = range(6, 17)                                      # rows that start in these hours are left alone
+DAY = range(6, 16)                                      # rows that start in these hours are left alone
+LATE = 16                                               # rows of this hour get `ambient` only
 SETTINGS = {"ambient": (1.0, 1.0, 32.0), "exposure": (0.0, 0.0, 3.0), "shade_exposure": (0.0, 0.0, 4.0)}   # default, lowest, highest
 
 
@@ -103,10 +106,13 @@ def files(game, scene, night, size_of):
         for row in data["TimeTableArray"]:
             if row["Hour"] in DAY:
                 continue
+            own = night if row["Hour"] != LATE else {**night, "exposure": 0.0, "shade_exposure": 0.0}
+            if own["ambient"] == 1 and own is not night:
+                continue
             palette = named(row["EnvPalette"])
-            path = PALETTE.format(f"{scene}_{palette}")
+            path = PALETTE.format(f"{scene}_{palette}" + ("_Late" if own is not night else ""))
             if path not in added:
-                add(path, PALETTE.format(palette), night_palette(pack, palette, night))
+                add(path, PALETTE.format(palette), night_palette(pack, palette, own))
             row["EnvPalette"] = work(path)
         add(TABLE.format(f"{scene}_{name}"), TABLE.format(name), data)
 

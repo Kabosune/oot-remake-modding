@@ -800,7 +800,10 @@ def build(m, game, out, scene=None):
         entries[bt.DEKU_BANC.replace(bt.DEKU, scene)] = bt.rstb_entry(game, bt.DEKU_BANC) + 8192   # with the "field" lines
     lighter, own_world = ({}, {}), {}
     if m.get("night_light"):
-        *lighter, own_world, banc["WorldMgrName"] = nightlight.files(game, scene, m["night_light"], bt.Rstb(game.r / bt.RSTB).get)
+        try:
+            *lighter, own_world, banc["WorldMgrName"] = nightlight.files(game, scene, m["night_light"], bt.Rstb(game.r / bt.RSTB).get)
+        except ValueError as e:                            # a scene name the game has, or files that aren't 1.1.1's
+            raise MapError(f"night_light: {e}") from e
         entries.update(lighter[1])
     box = game.byml(bt.DEKU_AABB)
     corners = [c for b in m["boxes"] for c in (b["lo"], b["hi"])] + [
@@ -1034,7 +1037,10 @@ def main():
             game, out = bt.Game(a.romfs), Path(a.out) / f"KaeGae Map - {m['name']}"
             if out.exists():
                 sys.exit(f"{out} is already there: move or delete it first")
-            build(m, game, out, scene)
+            try:
+                build(m, game, out, scene)
+            except MapError as e:
+                sys.exit(f"{a.map}: {e}")
             bad = verify(out, game)
             print(f"built {out}")
     for b in bad:

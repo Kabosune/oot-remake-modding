@@ -49,7 +49,7 @@ and the parameters by their names, whose addresses the class's parameter list (`
 so when no spot fits, the game keeps trying.
 
 **Seen in the game** (S48, 22 December 2026, on a [floor of 14.2 x 9.8 m](map-builder.md#enemies-on-a-block-world)): the first Stalchild rose about 6 s into running up and down it. About 9 s of standing
-still brought none, and two rose soon after Link moved again. So an earlier conclusion from this code, that on such a small floor none would come while he runs, was wrong. That standing still
+still brought none, and two rose about 13 s after Link moved again. So an earlier conclusion from this code, that on such a small floor none would come while he runs, was wrong. That standing still
 brought none would fit the slower timer. Why running worked wasn't looked into; turning around at the ends, where he is slow for a moment and may face the camera, is a guess.
 
 ## Fields

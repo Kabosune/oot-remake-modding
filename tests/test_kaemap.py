@@ -379,6 +379,8 @@ assert all(p.read_bytes() == (again / p.relative_to(mod)).read_bytes() for p in 
 for text, want in (("ambient = 8", (8, 0, 0)), ("exposure = 1.5\nshade_exposure = 2", (1, 1.5, 2))):
     assert tuple(layout(FLOOR + "[night_light]\n" + text)["night_light"].values()) == want
 assert layout(FLOOR)["night_light"] is None
+imported = kaemap.tomllib.loads(kaeblocks.map_text("My World", 3, 7, 4))        # a new block world has it, and says so
+assert nightlight.settings(imported["night_light"])["ambient"] == 8 and imported["blocks"]["at"] == [-3.5, -7, -4.5] and imported["scene"] == "Zz_My_World"
 for bad in ("[night_light]", "[night_light]\nambient = 1", "[night_light]\nambient = 0.5", "[night_light]\nambient = 33", "[night_light]\nambient = true",
             "[night_light]\nambient = nan", '[night_light]\nexposure = "1"', "[night_light]\nexposure = -1", "[night_light]\nshade_exposure = 5",
             "[night_light]\nbrightness = 2", "[[night_light]]\nambient = 2"):
@@ -399,17 +401,21 @@ changed = {p.relative_to(lit).as_posix() for p in lr.rglob("*") if p.is_file() a
 assert changed == {f"romfs/{x}" for x in own | {bt.RSTB, bt.DEKU_BANC.replace(bt.DEKU, dark["scene"])}}, changed
 packed = zstool.Sarc(zsmod.unzs((lr / nightlight.PACK).read_bytes(), game.dicts)[0])
 assert all(packed.read(n) == b for n, b in inside.items()), "the game's own palettes"
-assert len(list(packed.names())) == len(inside) + 2 + 3        # Night and Late, and the three time tables
+assert len(list(packed.names())) == len(inside) + 3 + 3        # Night, Late and 16:00's Noon, and the three time tables
 world_ = byml.loads((lr / nightlight.WORLD.format(dark["scene"])).read_bytes())
 first = byml.loads(packed.read(world_["ConditionEnvTimePalette"][0]["BasePalette_Bluesky"][5:].replace(".gyml", ".bgyml")))
 assert first["$parent"] == world_["BasePalette_Bluesky"] and first["IsForceMainLight"] and world_["SunriseHoure"] == 4
 for t in nightlight.TABLES:
     got = byml.loads(packed.read(world_[t][5:].replace(".gyml", ".bgyml")))["TimeTableArray"]
-    assert [nightlight.named(x["EnvPalette"]).removeprefix(dark["scene"]) for x in got] == ["_Late", "Noon", "Noon", "_Night", "_Late"], got
+    assert [nightlight.named(x["EnvPalette"]).removeprefix(dark["scene"]) for x in got] == ["_Late", "Noon", "_Noon_Late", "_Night", "_Late"], got
     assert [{**x, "EnvPalette": 0} for x in got] == [{**x, "EnvPalette": 0} for x in clock]
 for n in ("Night", "Late"):                                   # Late has its values from its parent, the game's Night
     got = byml.loads(packed.read(nightlight.PALETTE.format(f"{dark['scene']}_{n}")))
     assert (got["HemiLightIntensity"], got["ExposureValue"], got["ExposureShadowCorrect"]) == (8.0, 4.5, -2.5) and "BloomIntensity" not in got
+afternoon = byml.loads(packed.read(nightlight.PALETTE.format(f"{dark['scene']}_Noon_Late")))      # 16:00: only the light from all around
+assert afternoon == {**byml.loads(inside[nightlight.PALETTE.format("Noon")]), "HemiLightIntensity": 24.0}, afternoon
+no_ambient = nightlight.files(game, "Zz_X", {"ambient": 1.0, "exposure": 1.5, "shade_exposure": 0.0}, bt.Rstb(romfs / bt.RSTB).get)[1]
+assert len(no_ambient) == 2 + 3 + 1, no_ambient               # so without `ambient` 16:00 stays the game's
 ours, theirs = bt.Rstb(lr / bt.RSTB).get, bt.Rstb(romfs / bt.RSTB).get
 found = lambda: nightlight.problems(lr, game, world_name, ours, theirs)  # noqa: E731
 world_name = byml.loads((lr / bt.DEKU_BANC.replace(bt.DEKU, dark["scene"])).read_bytes())["WorldMgrName"]
@@ -430,15 +436,22 @@ short = nightlight.problems(lr, game, world_name, lambda n: theirs(field_path) i
 assert len(short) == 1 and "never finishes loading" in short[0], short
 # in the pack, new files start at multiples of 8 as the game's do
 assert all(at % 8 == 0 for n, (at, _) in packed.files.items() if dark["scene"] in n)
-(lr / nightlight.PACK).write_bytes(zsmod.zs(zsmod.sarc_pack(whole | {nightlight.PALETTE.format("Zz_Odd"): b"abcd"}, like=game.raw(nightlight.PACK)), 4, game.dicts))
-offs = zstool.Sarc(zsmod.unzs((lr / nightlight.PACK).read_bytes(), game.dicts)[0]).files
-assert any("not at a multiple of 8" in x for x in found()) == any(at % 8 for n, (at, _) in offs.items() if n not in inside)
+odd = zsmod.sarc_pack(whole)                                   # aligned to 4 only
+crooked = [n for n, (at, _) in zstool.Sarc(odd).files.items() if at % 8 and n not in inside]
+(lr / nightlight.PACK).write_bytes(zsmod.zs(odd, 4, game.dicts))
+assert crooked and [x for x in found() if "not at a multiple of 8" in x and any(n in x for n in crooked)] == found(), (crooked, found())
+assert len(found()) == len(crooked)
 (lr / nightlight.PACK).write_bytes(good)
 try:                                                          # a scene named like one of the game's WorldParams
     nightlight.files(game, nightlight.FIELD, dark["night_light"], theirs)
     raise AssertionError("replaced a WorldParam of the game")
 except ValueError as e:
     assert "already has" in str(e), e
+try:                                                          # and `build` says it as a map error, before it writes anything
+    kaemap.build(dark, game, tmp / "taken", nightlight.FIELD)
+    raise AssertionError("built a scene with a name of the game's")
+except kaemap.MapError as e:
+    assert "already has" in str(e) and not (tmp / "taken").exists(), e
 
 # another scene name, with or without Zz_, or another material changes that and nothing else
 import mapdiff  # noqa: E402

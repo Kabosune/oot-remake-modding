@@ -991,9 +991,10 @@ So a bigger `LoadRadius` for the hosts brings the floor back and **does not make
 | S55 | S48 with S50's `[night_light]` `ambient = 8` | not run | Has S50's fault. Replaced by S60 |
 | S56 | S46 with only S50's larger palette pack | 1 of 1 | Looks like S46 at night, as it should |
 | S57 | S46 with only a `WorldParam` of its own, a copy of Hyrule Field's | 1 of 1 | Looks like S46 at night, as it should |
-| S58 | S50 with a larger size table entry for its `WorldParam`, and the pack's new files aligned to 8 | 1 of 1 | At 1:14 the shade in front of Link is readable. 60 FPS on arrival. The comparison of the pictures with S46 isn't done yet |
+| S58 | S50 with a larger size table entry for its `WorldParam`, and the pack's new files aligned to 8 | 1 of 1, a second entry and a reload | Noon as S46 within 1 of 255. Dusk (18:50) and night (1:14) readable, no jump, rain fine, 56 to 61 FPS. Close to black in the shade from about 16:40 to 17:15, as S46. [More](../../docs/map-builder.md#dark-nights) |
 | S59 | S46 with 12 lamps above the map (`LocationalLightScenePlacement`), no new `WorldParam` or pack | not run yet | The fallback. Expected to show at night and not by day |
-| S60 | S48 with S58's `[night_light]` `ambient = 8` | not run yet | Enemies and lighter nights together |
+| S60 | S48 with S58's `[night_light]` `ambient = 8` | not run | Replaced by S61 |
+| S61 | S60 with the night light from 16:00 instead of 17:00 | not run yet | **Result goes here.** Enemies and lighter nights together, the late afternoon, and the frame rate against S48 |
 
 **Why S50 and S52 don't load** (from the logs and files; the loads of S56, S57 and S58 fit it): their `WorldParam` outgrew its size table entry, so one of its settings got no memory.
 [The details](../../docs/map-builder.md#dark-nights). `verify` passed them, and now refuses them.

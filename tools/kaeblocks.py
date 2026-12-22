@@ -286,6 +286,15 @@ def world_from_glb(path, scale):
     return world, borrowed
 
 
+def map_text(name, x, top, z):
+    """The map.toml `import` writes: Link arrives on top of block column x, z."""
+    scene = "Zz_" + re.sub(r"[^A-Za-z0-9]+", "_", name)
+    return (f'scene = "{scene}"\nname = {json.dumps(name, ensure_ascii=False)}\n\n[blocks]\nfile = "blocks.npz"\n'
+            f"at = [{-(x + 0.5)}, {-top}, {-(z + 0.5)}]      # Link arrives on block column {x}, {z}\n\n"
+            "# lighter shade from 16:00 to dawn; without these two lines the nights are close to black in the shade\n"
+            "[night_light]\nambient = 8\n")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -311,9 +320,7 @@ def main():
         out = Path(a.folder)
         out.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(out / "blocks.npz", **world)
-        scene = "Zz_" + re.sub(r"[^A-Za-z0-9]+", "_", a.name)
-        (out / "map.toml").write_text(f'scene = "{scene}"\nname = {json.dumps(a.name, ensure_ascii=False)}\n\n[blocks]\nfile = "blocks.npz"\n'
-                                      f"at = [{-(x + 0.5)}, {-top}, {-(z + 0.5)}]      # Link arrives on block column {x}, {z}\n", encoding="utf-8")
+        (out / "map.toml").write_text(map_text(a.name, x, top, z), encoding="utf-8")
         print(f"{borrowed} visible sides had no picture of their own and got their material's most common one")
     world = read(Path(a.folder) / "blocks.npz" if a.cmd == "import" else a.npz)
     g = world["grid"]
