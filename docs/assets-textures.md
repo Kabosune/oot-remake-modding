@@ -197,6 +197,13 @@ Switching the three `VolumeFog` settings off removes its mist. [Dark Deku Tree](
 also changed `AddSpecLightIntensity`, `SubCharaLightIntensity`, `VolumeFogProbeBakeLightScale` and `CubeMapAmbientColor` crashed at startup. Some of those keys had to be added, and
 which change caused it isn't known. So change values that are already there.
 
+**How exposure works** (read in the 1.1.1 `main`, file offsets): the light is multiplied by 2^-exposure (`0x3ae6d8`, `0x3af608`), so a lower `ExposureValue` is brighter. The exposure is
+`ExposureValue` + shadow in view x `ExposureShadowCorrect` + darkness of the baked light x `ExposureBakeLightCorrect` (`0x3b957c` to `0x3b9598`). With `HemiLightIsEnableExposureLink` on,
+`HemiLightIntensity` goes through it too (`0x3babc0` to `0x3bac74`). The code calls `SkyLightAdhocScale`, `SkyLightBounceScale` and `DirectionalLightBounceScale` "BakeLight" values.
+
+**Adding palettes:** the game finds them by name in `EnvPalette.pack` only and counts them itself, with room for 1,664 of each kind (`0xfb4670`). The map builder's
+[`[night_light]`](map-builder.md#dark-nights) adds its own that way (not in the game yet).
+
 ### The other layers
 
 - **`WorldMgr/WorldParam/<area>`** picks the time tables, sunrise, weather and wind. Pointing the Deku Tree at Hyrule Field's file gave it Hyrule Field's sky and daylight (seen in the game, test B52).

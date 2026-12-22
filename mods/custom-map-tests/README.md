@@ -980,6 +980,12 @@ So a bigger `LoadRadius` for the hosts brings the floor back and **does not make
 | S45 | S42 with both | 1 of 1 | Right colours from 9:28 to 15:30. Dusk and night darker than in S43 and S42. Blurry up close |
 | S46 | S45 with `sharp = true` | 1 of 1, and a second entry | As S45, and crisp. 60 FPS, clear weather and rain fine, the way out works. **Dusk and night are dark in the shade** |
 
+| S50 | S46 with `[night_light]` `ambient = 8` | not run yet | |
+| S51 | S46 with `ambient = 16` | not run yet | |
+| S52 | S46 with `exposure = 1.5` | not run yet | |
+| S53 | S46 with `shade_exposure = 2` | not run yet | |
+| S54 | S46 with `brightness = 0.7` | not run yet | Expected to be paler at midday |
+
 S46's settings are the map builder's defaults for `[blocks]` now. To build S42 again, set `lighting = "mixed"`, `brightness = 1` and `sharp = false`.
 More: `docs/map-builder.md`, "The light".
 
