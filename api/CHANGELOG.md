@@ -11,15 +11,23 @@ one (0.8.1, 0.8.2, ...). 1.0 comes when the basics won't need a redesign (the mo
 event and settings shapes, how mods are loaded, real hardware, the 1.0.0 symbol pack), not when
 every feature is in: after 1.0, new Cores never break older mods.
 
-## Core 0.9.4: the likely startup crashes on a real Switch 2 (not released; module tests only)
+## Core 0.9.4: the likely startup crashes on a real Switch 2 (22 December 2026; works in the game on 1.1.1, 22 December; `releases/kaegae-core.zip`)
 
-Contains 0.9.3. Mods built for 0.5 to 0.9 run as before. **Core and its `.ips` have to come from the same zip**, as before.
-Not run in an emulator, on Longshot or on a console yet. The reasons and the evidence: [switch2-hardware.md](../docs/switch2-hardware.md).
+Contains 0.9.3. Mods built for 0.5 to 0.9 run as before. The reasons and the evidence: [switch2-hardware.md](../docs/switch2-hardware.md).
+
+**Updating: replace the whole old KaeGae Core folder**, `subsdk1` and the `.ips` files together, and keep only one Core folder switched on. With 0.9.2 and 0.9.4
+on together nothing crashed in Fritchii (both orders), but all three hook points were off: First Person, Moon Jump and FPV Drone showed as "Unavailable", and Equip Anything
+and Mouse Grab said "On" but did nothing.
+
+**Seen in the game** (Fritchii, 1.1.1, 22 December): Core alone, then with First Person 2.0.1, Moon Jump 0.1.0, Equip Anything 1.0.1, Slopped Up Sloperina 0.4.1,
+FPV Drone 2.0.1 and Mouse Grab 0.4.1, and all of them with World Tools 0.1.1 at once. The new marker reached `main` (`marker of this Core's .ips at main+0x484c100: found`).
+**Not seen:** game 1.0.0 (module tests, and a start on the real `main` in a test, only) and a real Switch 2. Fritchii lets Core read
+`main`'s code, so that run doesn't show what a console does. Longshot: [README](../README.md#installing-on-longshot-native-pc-recomp).
 
 - **Core no longer reads `main`'s code to start.** It is marked execute-only, and a console may refuse the read. This is
   the most likely reason for the reported crash at the logo.
 - **Every system call lists all registers it may change** (`api/include/kae_svc.h`): the likely next crash. Mods that make
-  system calls need a rebuild: FPV Drone 2.0.1, Mouse Grab 0.4.1 and Slopped Up Sloperina 0.4.1 (none released yet).
+  system calls need a rebuild: FPV Drone 2.0.1, Mouse Grab 0.4.1 and Slopped Up Sloperina 0.4.1, released with this Core.
 - **The hook points know their own `.ips` where `main`'s code can't be read.** The patch leaves a 16-byte marker in the padding after
   `main`'s read-only data (`tools/kaemod.py`, `hook_marker`; `[core] hook-marker` in the packs; claimed in `registry/`). Without this Core's
   marker they stay off there. Without that check, 0.9.3's new camera hook with 0.9.2's `.ips` would have crashed the game.
@@ -34,7 +42,7 @@ Not run in an emulator, on Longshot or on a console yet. The reasons and the evi
 - Tests: a strict console mode (registers lost, `main`'s code unreadable) for all module tests, and `tests/test_kaegae_console.py`, which
   checks the built modules and starts Core on a real `main` with the right, an old, another mod's and no `.ips`.
 
-## Core 0.9.3: a safer camera hook (not released; works in Longshot v4.2.0, nightly-1801 and v4.0.0 on 1.1.1, 21-22 December; not tried in Fritchii)
+## Core 0.9.3: a safer camera hook (released only as part of 0.9.4; works in Longshot v4.2.0, nightly-1801 and v4.0.0 on 1.1.1, 21-22 December)
 
 No new API: mods don't change.
 

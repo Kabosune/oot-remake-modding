@@ -24,8 +24,14 @@ Mods are distributed as IPS32 patches that contain only new code. You need your 
 
 **Install [KaeGae Core](api/README.md) first** ([download `kaegae-core.zip`](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/kaegae-core.zip)),
 in its own folder, before any of the mods below. All of them run on it and
-do nothing without it. KaeGae has its own mod menu and button mapping system: open it with **`-` + `+`** on Switch 2 / Fritchii, or **`L + +`** (`L + Plus`) on Longshot (Longshot uses `-` + `+` for its own menu). On a real Switch 2, KaeGae
-Core may not run yet properly ([issue #2](https://github.com/Kabosune/oot-remake-modding/issues/2))
+do nothing without it. KaeGae has its own mod menu and button mapping system: open it with **`-` + `+`** on Switch 2 / Fritchii, or **`L + +`** (`L + Plus`) on Longshot (Longshot uses `-` + `+` for its own menu). In Fritchii `L` and `+` doesn't open it.
+
+**On a real Switch 2** no KaeGae Core is known to run yet ([issue #2](https://github.com/Kabosune/oot-remake-modding/issues/2)). Core 0.9.4 changes the two things that
+most likely crashed it at startup, but nobody has tried it on a console ([details](docs/switch2-hardware.md)).
+
+**Updating KaeGae Core? Replace the whole old folder.** The module (`subsdk1`) and the `.ips` files belong together, so don't copy only one of them, and
+**keep only one KaeGae Core folder switched on**. With an old and a new one on together the game still starts in Fritchii, but the mods don't work right:
+First Person, Moon Jump and FPV Drone show as "Unavailable", and Equip Anything and Mouse Grab say "On" but do nothing.
 
 | Mod | Download | What it does | Needs KaeGae Core | Status |
 |---|---|---|---|---|
@@ -33,9 +39,9 @@ Core may not run yet properly ([issue #2](https://github.com/Kabosune/oot-remake
 | [Equip Anything](mods/equip-anything/README.md) | [equip-anything.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/equip-anything.zip) | Child and adult Link can equip every item (child with the Master Sword, adult with the masks, ...); pick an equipped sword, shield or tunic again to take it off. Both are switches on the Mods menu. | Yes (Core 0.9) | 1.0.1 works in Fritchii on 1.1.1 (KaeGae Core 0.9.0, 18 Nov); 1.0.0 not tried |
 | [First Person](mods/first-person/README.md) | [first-person.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/first-person.zip) | R3 toggles a first-person view (right stick looks, left stick walks). Link is hidden by default. Settings page: FOV, eye height and forward, look speed, show Link, rebindable toggle. | Yes (Core 0.8) | 2.0.1 works in Fritchii (KaeGae Core 0.8, 12 Nov). The old 1.x without Core is on [its page](mods/first-person/README.md) |
 | [Flashlight & Lantern](mods/flashlight-lantern/README.md) | [flashlight-lantern.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/flashlight-lantern.zip) | Real dynamic lights that follow Link, made with the game's own lighting: a lantern that glows all around him like Navi, and a flashlight beam where he faces (or where the camera looks). Brightness, colour, size, beam width, glow style, and a switch to turn Navi's own light off. | Yes (Core 0.8) | 0.1.2 works in Fritchii on 1.1.1 (KaeGae Core 0.9.0, 22 Nov); 1.0.0 not tried |
-| [FPV Drone](mods/fpv-drone/README.md) | [fpv-drone.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/fpv-drone.zip) | L3 launches a noclip Free fly camera (L) or an FPV quadcopter with Mode 2 sticks: Angle (Y), Acro (X), Simple (B). R carries Link along behind the camera. Every button rebindable (and keys); FOV, speeds, rates, tilt, thrust on its settings page. | Yes (Core 0.8) | 2.0.0 works in Fritchii (KaeGae Core 0.8, 12 Nov). The old 1.x without Core is on [its page](mods/fpv-drone/README.md) |
-| [Mouse Grab](mods/mouse-grab/README.md) | [mouse-grab.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/mouse-grab.zip) | A mouse cursor that grabs Link (and other characters) as a ragdoll, to move and throw him. Settings for the gyro depth, throw strength and more. | Yes (Core 0.8.5) | 0.4.0 works in Fritchii on 1.0.0 and 1.1.1 (KaeGae Core 0.8.5, 17 Nov) |
-| [Slopped Up Sloperina](mods/slopped-up-sloperina/README.md) | [slopped-up-sloperina.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/slopped-up-sloperina.zip) | PracticeROM's sloperinaGZ practice menu ported onto KaeGae Core: warps, inventory, flags, cheats, watches, levitate, frame advance, memory viewer and more. **GPL-3.0**, unlike the rest of the repo. | Yes | 0.4.0 works in Fritchii (KaeGae Core 0.7, 12 Nov): shortcuts rebindable on Core's page, with keyboard keys. Needs Core 0.7 |
+| [FPV Drone](mods/fpv-drone/README.md) | [fpv-drone.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/fpv-drone.zip) | L3 launches a noclip Free fly camera (L) or an FPV quadcopter with Mode 2 sticks: Angle (Y), Acro (X), Simple (B). R carries Link along behind the camera. Every button rebindable (and keys); FOV, speeds, rates, tilt, thrust on its settings page. | Yes (Core 0.8) | 2.0.1 works in Fritchii on 1.1.1 (KaeGae Core 0.9.4, 22 Dec). The old 1.x without Core is on [its page](mods/fpv-drone/README.md) |
+| [Mouse Grab](mods/mouse-grab/README.md) | [mouse-grab.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/mouse-grab.zip) | A mouse cursor that grabs Link (and other characters) as a ragdoll, to move and throw him. Settings for the gyro depth, throw strength and more. | Yes (Core 0.8.5) | 0.4.1 works in Fritchii on 1.1.1 (KaeGae Core 0.9.4, 22 Dec); on 1.0.0 only 0.4.0 was tried (17 Nov). Right-click to let Link get up |
+| [Slopped Up Sloperina](mods/slopped-up-sloperina/README.md) | [slopped-up-sloperina.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/slopped-up-sloperina.zip) | PracticeROM's sloperinaGZ practice menu ported onto KaeGae Core: warps, inventory, flags, cheats, watches, levitate, frame advance, memory viewer and more. **GPL-3.0**, unlike the rest of the repo. | Yes | 0.4.1 works in Fritchii on 1.1.1 (KaeGae Core 0.9.4, 22 Dec): shortcuts rebindable on Core's page, with keyboard keys. Needs Core 0.7 |
 | [World Tools](mods/world-tools/README.md) | [world-tools.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/world-tools.zip) | A clock on screen, set the time of day (or jump to day / night, an hour on), any of the game's 12 weathers (rain, thunderstorm, snow, ...) and the wind, all from its settings page. | Yes (Core 0.8.6 or later) | 0.1.1 works in Fritchii on 1.1.1 (KaeGae Core 0.9.0, 18 Nov); 1.0.0 not tried |
 
 ### Extra mods
@@ -46,7 +52,7 @@ Dark Deku Tree is a romfs mod without Core.
 
 | Mod | Download | What it does |
 |---|---|---|
-| [Moon Jump](mods/moon-jump/README.md) | [moon-jump.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/moon-jump.zip) | Low gravity, boosted jumps, hold L + A to fly up. |
+| [Moon Jump](mods/moon-jump/README.md) | [moon-jump.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/moon-jump.zip) | Low gravity, boosted jumps, hold L + A in the air to fly up. |
 | [Speedometer](mods/speedometer/README.md) | [speedometer.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/speedometer.zip) | Link's speed as a big number and a bar, with his top speed and rise / fall. m/s, km/h or mph. |
 | [Drunk Mode](mods/drunk-mode/README.md) | [drunk-mode.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/drunk-mode.zip) | The movement stick wobbles; sticks and A / B can be mirrored, flipped or swapped. |
 | [Dark Deku Tree](mods/dark-deku-tree/README.md) | [dark-deku-tree.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/dark-deku-tree.zip) | Inside the Deku Tree with no baked light, ambient light or fog: pitch dark, for Flashlight & Lantern. **No Core needed**, but its files are built from your own dump with `python3 tools/kaegae.py build --romfs <dump>` (see its page). Works in Fritchii on 1.1.1 (22 Nov). |
@@ -63,9 +69,10 @@ switched off): `python3 tools/kaegae.py install releases/kaegae-core.zip release
 
 ### Installing on Longshot (native PC recomp)
 
-KaeGae Core and the KaeGae mods in `releases/` run on **Longshot** (v4.0.0 and v4.2.0, game version 1.1.1, build `e0f3ccfa`), except two:
+KaeGae Core 0.9.2 and the KaeGae mods ran on **Longshot** (v4.0.0 and v4.2.0, game version 1.1.1, build `e0f3ccfa`). **Core 0.9.4 and the mod builds released with it have
+not been tried on Longshot yet.** About two mods:
 
-- **Slopped Up Sloperina 0.4.0 crashes at startup** there (it asks for an SD card, which Longshot doesn't have). Fixed in 0.4.1, which isn't released yet.
+- **Slopped Up Sloperina** needs 0.4.1 there: 0.4.0 crashes at startup (it asks for an SD card, which Longshot doesn't have).
 - **Mouse Grab** starts but can't be used: Longshot doesn't give mods the mouse.
 
 To install:
@@ -105,7 +112,7 @@ say what's wrong with it.
 - [Memory map](docs/memory-map.md): which code cave and free memory each mod uses, so mods don't collide.
 - [Writing a patch](docs/writing-a-patch.md): how `tools/nxpatch.py` works and the rules for hooks.
 - [Modules](docs/modules.md): mods as their own `subsdk` module (KaeGae Core), hooking from a module, drawing, mouse and motion input.
-- [Running on a real Switch 2](docs/switch2-hardware.md): the likely reason the mods crash on a console, what to fix in Core first, and a short test plan.
+- [Running on a real Switch 2](docs/switch2-hardware.md): the likely reasons Core crashed on a console, what Core 0.9.4 changes about them, and a short test plan.
 - [Ragdoll, faces and voices](docs/ragdoll-and-animation.md): starting and ending Link's ragdoll, moving its bodies, playing AS commands.
 - [What sloperinaGZ found](docs/sloperina-findings.md): a summary of the practice menu's findings (save fields, pausing, physics controller, actors) in this repo's addresses, and what they open up for the mods here.
 - [Community projects](docs/community.md): emulators, recomps, other mods and tools.

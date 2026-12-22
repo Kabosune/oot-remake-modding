@@ -19,9 +19,9 @@ console) or **unknown**.
   registers alone, and a console's kernel probably clears them ([details](#2-registers-lost-in-a-system-call-likely-the-next-crash)).
   Fixing only the code reads would most likely have given another crash at the logo.
 - **The debug log is not the cause**, and the NSO header fix probably wasn't either. See [corrections](#corrections-to-what-we-told-the-tester).
-- **Next:** both are fixed in Core's source ([what changed](#fixes-in-cores-source-not-released-yet)), not released and not run in the
-  game or on a console. Release a Core with them, then ask for one test. The zips there now aren't worth the tester's time:
-  `no-debug-log` has both faults.
+- **Core 0.9.4 changes both** ([what changed](#fixes-in-core-094)). It works in Fritchii on 1.1.1 (22 December 2026). **Nobody has run it on a
+  console, so whether it stops the crash isn't known.** Next is [one test on a console](#4-tests-for-the-tester). The older zips in `releases/hardware-test/`
+  aren't worth the tester's time: `no-debug-log` has both faults.
 
 ## 1. kaiHEN since 28 November
 
@@ -89,7 +89,7 @@ So both kaiHEN zips are what we said they are (**confirmed**). The reasons we ga
 ## 3. What can fail on a console but pass on an emulator
 
 Numbers 1 to 4 could crash the game at startup, the most likely first. Numbers 5 to 7 come later in the game. "Core" here is
-0.9.2, the released one.
+0.9.2, the last release before the fixes.
 
 ### 1. Reading `main`'s code (likely the crash)
 
@@ -119,7 +119,7 @@ named only `x1`-`x7`, or nothing.
 | Evidence | Mark |
 |---|---|
 | Atmosphere's kernel returns from a system call with `x8`-`x17` set to 0. If the thread was switched out during the call, `v0`-`v7` and `v16`-`v31` are 0 too ([source](https://github.com/Atmosphere-NX/Atmosphere/blob/master/libraries/libmesosphere/source/arch/arm64/svc/kern_svc_handlers_asm.s), labels 5 to 7) | confirmed |
-| The released Core 0.9.2, started in the module tests on the real `main` of 1.1.1 and of 1.0.0 with those registers cleared, reads a bad address at `subsdk1+0x7bb8`. That is the setup of the Mods menu, still at startup | confirmed |
+| Core 0.9.2, started in the module tests on the real `main` of 1.1.1 and of 1.0.0 with those registers cleared, reads a bad address at `subsdk1+0x7bb8`. That is the setup of the Mods menu, still at startup | confirmed |
 | Core's memory check (`kp_readable`), its locks, FPV Drone 2.x and Mouse Grab had the same mistake | confirmed in the built modules |
 | Nintendo's Switch 2 kernel clears them too | likely |
 
@@ -176,9 +176,11 @@ stop-on-error behaviour off around the call, so the expected result is only that
 - **Distance between modules:** on a console `main` and `subsdk1` can be over 300 MB apart (issue 68), too far for a direct
   jump. Core goes through full pointers, so it isn't affected.
 
-## Fixes in Core's source (not released yet)
+## Fixes in Core 0.9.4
 
-Module tests only: none of this has run in an emulator, on Longshot or on a console.
+Seen in Fritchii on 1.1.1 (22 December 2026): the game starts, all three hook points are in place, and the mods that use them work. That shows the changes
+don't break an emulator. It doesn't show that they help on a console, because Fritchii lets Core read `main`'s code. Not tried: game 1.0.0 in the
+game (its module tests pass) and a real Switch 2.
 
 1. **Core doesn't read `main`'s code to start.** The symbol packs already hold the place of `MOD0`, which is in readable memory:
    Core checks with `svcQueryMemory` that it can be read, then looks for `MOD0` there, and `imports.c` uses the same address.
@@ -204,7 +206,8 @@ show what a console does.
 ## Still open
 
 - **Whether the marker arrives on every loader.** The padding is inside `main`'s last read-only page but past the end of what its
-  file stores, like the code padding that Core's stubs already use. Seen working: nowhere yet. If a loader leaves it out, a
+  file stores, like the code padding that Core's stubs already use. It arrives in Fritchii (1.1.1, 22 December 2026: Core's log says
+  `marker of this Core's .ips at main+0x484c100: found`). Not known for a console's loaders. If a loader leaves it out, a
   console has no hook points, and an emulator (where the code can be read) is not affected.
 - **Slopped Up Sloperina** switches itself off where `main`'s code can't be read: its own version check reads it.
 - **Only if a test shows that the slots can't be written**, which isn't expected: Core could export `nvnBootstrapLoader`
@@ -215,7 +218,7 @@ show what a console does.
 
 ## 4. Tests for the tester
 
-Ask for nothing until a Core with the fixes above is released. Then, one at a time, on 1.1.1, with no other mods for this game. On a kaiHEN build
+With Core 0.9.4 ("fixed Core" below), one at a time, on 1.1.1, with no other mods for this game and no older KaeGae Core left behind. On a kaiHEN build
 newer than 20261201.1, turn `attach` off for the game, so that a crash can only be ours. In `sdmc:/kaihen/config/kaihen.ini`:
 
 ```ini
@@ -229,7 +232,7 @@ attach = 0
 | | | **Game runs, no menu:** loading works. The import slots weren't changed: not found, or not writable. Find out which before having Core export the functions itself ("Still open"). No step 2 needed |
 | | | **Crash at the logo:** note the error code, do step 2 |
 | | | **Crash later, or when the menu opens:** drawing. Note the error code and stop |
-| **2. Fixed load-only** (only after a crash at the logo) | Start the game | **Runs:** the crash is in what Core does at startup. **Crashes:** the console doesn't accept the module itself |
+| **2. Fixed load-only** (only after a crash at the logo; not built yet, the one in `releases/hardware-test/` is older) | Start the game | **Runs:** the crash is in what Core does at startup. **Crashes:** the console doesn't accept the module itself |
 | **3. Fixed Core with its hooks, and First Person 2.x** | Press R3 in the game | Shows whether the hook points work. It needs a loader that applies Core's `.ips`, or a `main` the tester patches with it from their own dump: all of the patch, with its marker. In steps 1 and 2 the hook points are off |
 
 In the best case that is two starts of the game. The error code on the crash screen is worth more than another test.

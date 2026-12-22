@@ -14,7 +14,7 @@ who patches what, and a small core module that mods call instead of patching the
   `kaegae install` do (levels 1 and 2). The registry itself is [`registry/`](../registry/).
 - [CHANGELOG.md](CHANGELOG.md): what changed between drafts and API versions.
 
-## Status (12 November 2026)
+## Status (22 December 2026)
 
 | Part | State |
 |---|---|
@@ -38,7 +38,7 @@ who patches what, and a small core module that mods call instead of patching the
 | Core 0.9.0: the pouch (`kae_on_pouch_equip`, `kae_pouch_unequip`, hook point `Pouch.Equip`) | Works in the game on 1.1.1 (18 November, Fritchii v6.1) with Equip Anything 1.0.1; on 1.0.0 the module tests and the patch check against the real main pass, not tried in the game. [CHANGELOG.md](CHANGELOG.md) |
 | Core 0.9.1: the NSO0 header fix for kaiHEN (Switch 2), Core's and the game's versions on the About tab | Works in the game on 1.1.1 (29 November, Fritchii); 1.0.0 not tried. On Switch 2 only the kaiHEN load tests in `releases/hardware-test/` so far ([issue #2](https://github.com/Kabosune/oot-remake-modding/issues/2)). [CHANGELOG.md](CHANGELOG.md) |
 | Core 0.9.2: Longshot v4.0.0 compatibility (`-fno-jump-tables`, relocated `Camera.View` hook, dynamic PLT stubs, alias-region memory check, cache storage settings, `L + Plus` menu chord) | Works in Longshot v4.0.0 on 1.1.1 (`E0F3CCFA`, 6 December) with Speedometer, First Person and the Mods menu; Switch 2 / Fritchii unchanged. [CHANGELOG.md](CHANGELOG.md) |
-| Core 0.9.4 (with 0.9.3): the likely Switch 2 startup crashes, a safer camera hook, a check of `main`'s full build ID | **Not released, module tests only** (0.9.3's camera hook alone ran in Longshot). Needs a round in Fritchii first, then a console. [CHANGELOG.md](CHANGELOG.md), [switch2-hardware.md](../docs/switch2-hardware.md) |
+| Core 0.9.4 (with 0.9.3): the likely Switch 2 startup crashes, a safer camera hook, a check of `main`'s full build ID | Works in the game on 1.1.1 (22 December, Fritchii): all three hook points, with First Person, FPV Drone 2.0.1, Moon Jump, Equip Anything, Mouse Grab 0.4.1 and Slopped Up Sloperina 0.4.1. On 1.0.0 it passes the module tests and starts on the real `main` in a test, not tried in the game. **Not tried on a real Switch 2**, so whether it fixes the crash there isn't known. [CHANGELOG.md](CHANGELOG.md), [switch2-hardware.md](../docs/switch2-hardware.md) |
 
 ## Writing a mod
 
@@ -145,7 +145,7 @@ python3 tests/test_kaegae_unit.py       # Core's logic, built for the PC
 python3 tests/test_kaegae_modules.py    # the shipped modules in Unicorn with a fake game and system
 python3 tests/test_kaegae_console.py    # system calls and headers in the built modules (add your main.bin to start Core on it)
 python3 tests/test_kaegae_symbols.py    # the symbol pack and symbols/<build>.ld agree
-python3 tests/test_kaegae_hooks.py main.bin releases/kaegae-test.zip    # the hook stub on your real main
+python3 tests/test_kaegae_hooks.py main.bin releases/kaegae-core.zip    # the hook stubs on your real main
 ```
 
 The first four need no game files. `--log` on the second prints the log of a full run.
@@ -154,10 +154,15 @@ The first four need no game files. `--log` on the second prints the log of a ful
 
 Install `releases/kaegae-core.zip` and any mod built on it (Moon Jump or Speedometer show
 something right away), close and reopen the emulator, start the game. Core's
-log starts with `kaegae: Core 0.8.5 loaded, game 1.1.1, main at ...` (or `game 1.0.0`), then each mod's own lines
+log starts with `kaegae: Core 0.9.4 loaded, game 1.1.1, main at ...` (or `game 1.0.0`), then each mod's own lines
 (`kaegae [its.id]: ...`); while the emulator runs, the log is `eden_log.busy.txt`. The Mods menu (`-` and `+` together on Switch 2 / Fritchii, or **`L + +`** on Longshot v4.0.0) lists every mod Core found, with the
 reason next to any it switched off. Close the emulator before changing mod folders: it locks a
 mod's exefs files while it runs.
+
+**When you update Core, replace its whole folder**, `subsdk1` and the `.ips` files together, and keep only one Core folder switched on.
+Core's log says `hook point in place: ...` three times when all is well, and `hook point ... off: something else patches that place in main`
+when an old Core's `.ips` is still there. Tried in Fritchii (22 December, 0.9.2 and 0.9.4 together, in both orders): no crash, but First Person, Moon Jump and
+FPV Drone show as "Unavailable", and Equip Anything and Mouse Grab say "On" and do nothing.
 
 On **Longshot v4.0.0** (1.1.1 `e0f3ccfa`), install each mod by copying only its `exefs/` folder
 into the profile's `mods/<Mod Name>/` folder (**omit** KaeGae's `mod.toml` so Longshot does not

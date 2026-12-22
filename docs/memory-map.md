@@ -55,13 +55,13 @@ write or run it, so it is only good for constants that a patch adds.
 
 | Range (module offset) | Used by |
 |---|---|
-| `0x484C100..0x484C110` (1.0.0: `0x47E8300..0x47E8310`) | KaeGae Core 0.9.4: `KAEGAEHK` and 8 bytes of a hash of its hook stubs. Core looks for it where it can't read `main`'s code ([switch2-hardware.md](switch2-hardware.md#fixes-in-cores-source-not-released-yet)) |
+| `0x484C100..0x484C110` (1.0.0: `0x47E8300..0x47E8310`) | KaeGae Core 0.9.4: `KAEGAEHK` and 8 bytes of a hash of its hook stubs. Core looks for it where it can't read `main`'s code ([switch2-hardware.md](switch2-hardware.md#fixes-in-core-094)) |
 | everything else | free |
 
 How it was found (both versions, own dumps, 22 December 2026): `main`'s `MOD0` header gives the end of the note and the start of the
 relocated part. All bytes between them are zero, no `adrp` pair in `.text` and no relocation points there. The NSO header
-says the stored read-only segment ends exactly at the note, so this is page rounding, as the code cave is. That an `.ips`
-reaches it is only tested with our own patcher, not yet in an emulator, on Longshot or on a console.
+says the stored read-only segment ends exactly at the note, so this is page rounding, as the code cave is. An `.ips`
+reaches it in Fritchii (seen in Core 0.9.4's log on 1.1.1, 22 December 2026) and with our own patcher; on a console that isn't known.
 
 ## Free writable memory: `.bss` tail `0x4E9A4C8..0x4EA0000` (~23 KB, zeroed at boot)
 
