@@ -37,7 +37,7 @@ All game input goes through the emulator's scripted input (TAS), so no controlle
 
 That is frame, buttons, left stick, right stick. Sticks go from -32767 to 32767, up and forward positive. Join buttons with `;`, as in
 `KEY_ZL;KEY_DUP`. Frames that aren't listed have nothing pressed. Hold a tap for 6 frames and let go for 14; Slopped Up Sloperina's
-menu repeats a button held for 12.
+menu repeats a button held for 12, and at about 45 FPS it sometimes counted a 6-frame tap twice; 3 frames were reliable there.
 
 Before each step, check that nobody has used the mouse or keyboard since your last one (`GetLastInputInfo`), and that the window in
 front belongs to your process.
@@ -61,10 +61,10 @@ front belongs to your process.
    automatically, so check the row before pressing A. In the game, the load question starts on Cancel.
 4. Wait until the position shows; the screen can stay black for more than 18 seconds. Then hold forward until Link is through the door.
 5. **Loaded:** position near 0.22, 101.00, 14.08, hearts and item icon on screen, and a short walk changes the position.
-   **Improper loading:** black, no control. **Freeze:** "Game: 0 FPS", and `Hang report` or repeated `Pulse: 0 frames` in the log.
+   **Improper loading:** black, no control. The pause menu isn't drawn then and has Save above Load, so restart the copy. **Freeze:** "Game: 0 FPS", and `Hang report` or repeated `Pulse: 0 frames` in the log.
 6. When testing the way out, let go of the stick as the screen fades. Holding it walks Link straight back in.
 7. Close your copy, read its log for new kinds of errors, and compare the real folders again.
 
 Harmless in the log, seen in good runs too: `ReportUnmappedRead`, `aes_util`, `Cannot decrypt`, `GPU split owner`, `Unmapped Write64`.
 
-**Not tried:** a locked or sleeping screen, and any of this from Orca.
+**Not tried:** a locked or sleeping screen.

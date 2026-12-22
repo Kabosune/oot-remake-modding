@@ -1,0 +1,287 @@
+"""tools/kaemap.py: the layout checks, then a whole build and `verify` against a made-up dump. No game files.
+
+    python3 tests/test_kaemap.py
+
+The made-up dump has the files the builder reads, with just enough in them. It shows that the builder and `verify`
+agree and that `verify` notices each known mistake, not that the game loads the result.
+"""
+import shutil
+import struct
+import sys
+import tempfile
+import zlib
+from pathlib import Path
+
+import numpy as np
+import zstandard
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import byml  # noqa: E402
+import kaemap  # noqa: E402
+import navmesh  # noqa: E402
+import zsmod  # noqa: E402
+
+bt = kaemap.bt
+tmp = Path(tempfile.mkdtemp())
+
+
+# ---------------------------------------------------------------- the layout
+
+def layout(text):
+    p = tmp / "m.toml"
+    p.write_text('scene = "KaeGae_Test"\n' + text)
+    return kaemap.load_map(p)
+
+
+def box(lo, hi, more=""):
+    return f"[[box]]\nfrom = {lo}\nto = {hi}\n{more}\n"
+
+
+FLOOR = box([-5, -1, -5], [5, 0, 5])
+
+
+def problems(text):
+    return " / ".join(kaemap.check_map(layout(text))[0])
+
+
+assert problems(FLOOR) == ""
+assert "nothing solid under Link" in problems(box([1, -1, 1], [5, 0, 5]))
+assert "inside a solid box" in problems(FLOOR + box([-1, 0, -1], [1, 1, 1]))
+assert "visible blocks, over" in problems("tile = 0.2\n" + FLOOR)
+assert "overlap" in kaemap.check_map(layout(FLOOR + box([1, -0.5, 1], [2, 1, 2])))[1][0]
+for bad in ("nonsense = 1\n" + FLOOR, box([0, 0, 0], [0, 1, 1]), FLOOR.replace("from", "form"), "[[stairs]]\nfrom = [0,0,0]\nto = [1,1,1]"):
+    try:
+        layout(bad)
+    except kaemap.MapError:
+        continue
+    raise AssertionError(f"accepted: {bad}")
+# scene names: Zz_ sorts last, another one gets a warning but still works, and a map without one gets Zz_ and its name
+late = lambda text: any("doesn't sort after" in w for w in kaemap.check_map(kaemap.load_map(text))[1])  # noqa: E731
+(tmp / "named.toml").write_text('name = "My Map"\n' + FLOOR)
+assert kaemap.load_map(tmp / "named.toml")["scene"] == "Zz_My_Map" and not late(tmp / "named.toml")
+layout(FLOOR)
+assert late(tmp / "m.toml")
+# what the boxes count as: wood, soil for Stalchildren, or the map's own choice
+night = 'night_spawns = "stalchild"\n'
+assert [kaemap.box_material(layout(t + FLOOR)) for t in ("", night, night + 'box_material = "Material_Grass"\n')] == [
+    "Material_Wood_Thick", "Material_Soil", "Material_Grass"]
+refuses = lambda t: any("don't rise" in w for w in kaemap.check_map(layout(t + FLOOR))[1])  # noqa: E731
+assert not refuses(night) and refuses(night + 'box_material = "Material_Stone"\n') and not refuses("")
+# a mirrored box on the axis stays one box; stairs climb the way `up` says
+assert len(layout(box([-1, 0, 0], [1, 1, 1], 'mirror = "x"'))["boxes"]) == 1
+steps = layout("[[stairs]]\nfrom = [0, 0, -4]\nto = [1, 1, 0]\nsteps = 4\nup = '-z'")["boxes"]
+assert [(s["lo"][2], s["hi"][1]) for s in steps] == [(-1, 0.25), (-2, 0.5), (-3, 0.75), (-4, 1.0)]
+# walking: 1 m up is a wall, stairs lead onto it
+ledge = box([-5, 0, -9], [5, 1, -5])
+flat = kaemap.walkable([(b["lo"], b["hi"]) for b in layout(FLOOR + ledge)["boxes"]])
+assert flat[:2] == (100.0, 140.0) and not flat[2], flat
+stair = "[[stairs]]\nfrom = [-1, 0, -5]\nto = [1, 1, -3]\nsteps = 4\nup = '-z'\n"
+up = kaemap.walkable([(b["lo"], b["hi"]) for b in layout(FLOOR + ledge + stair)["boxes"]])
+assert up[0] == up[1], up
+enemy = lambda at: f"[[enemy]]\nactor = 'Enemy_X'\nat = {at}\n"  # noqa: E731
+assert problems(FLOOR + enemy([2, 0, -2])) == ""
+assert "no solid ground" in problems(FLOOR + enemy([9, 0, 0])) and "no solid ground" in problems(FLOOR + enemy([2, 3, 2]))
+assert "inside a solid box" in problems(FLOOR + box([2, 0, 2], [4, 3, 4]) + enemy([3, 0, 3]))
+ground = lambda lo, hi: f"enemy_floor = {{from = {lo}, to = {hi}}}\n" + FLOOR  # noqa: E731
+assert problems(ground([-4.6, -4.6], [4.6, 4.6])) == "" and "past the ground" in problems(ground([-4, -4], [6, 4]))
+# the gap-closing blocks: behind the box's faces, but into the box next door
+wall = box([5, -1, -5], [6, 3, 5])
+near = lambda got, want: np.allclose(sorted(got), sorted(want))  # noqa: E731
+slab, post = [kaemap.fillers(layout("tile = 20\n" + FLOOR + w)) for w in ("", wall)]
+assert near(slab, [((-4.9, -0.9, -4.9), (4.9, -0.1, 4.9))]), slab
+assert near(post, [((-4.9, -0.9, -4.9), (5.3, -0.1, 4.9)), ((5.1, -0.9, -4.9), (5.9, 2.9, 4.9))]), post
+# and cut between the tiles' joints: tiles meet at x 0, fillers at -2.5 and 2.5
+assert sorted({round(lo[0], 6) for lo, _ in kaemap.fillers(layout("tile = 5\n" + FLOOR))}) == [-4.9, -2.5, 2.5]
+# collision is split into hosts the game accepts
+many = [((x, 0, z), (x + 1, 1, z + 1)) for x in range(60) for z in range(60)]
+parts = kaemap.host_parts(many)
+assert sum(map(len, parts)) == 3600 and max(map(len, parts)) <= kaemap.HOST_BOXES
+arena = kaemap.load_map(ROOT / "maps" / "arena.toml")
+assert kaemap.check_map(arena)[:2] == ([], []), kaemap.check_map(arena)
+
+
+# ---------------------------------------------------------------- a made-up dump
+
+romfs = tmp / "romfs"
+samples = [f"sample {i} Actors Gyaml Translate {i * 7919}".encode() * 4 for i in range(400)]
+raw_dicts = {i: zstandard.train_dictionary(2048, samples, dict_id=i).as_bytes() for i in (1, 3, 4)}
+dicts = {i: zstandard.ZstdCompressionDict(d) for i, d in raw_dicts.items()}
+sizes = {}
+
+
+def put(rel, obj, did=1):
+    raw = obj if isinstance(obj, bytes) else byml.dumps(obj)
+    p = romfs / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(zsmod.zs(raw, did, dicts, 3) if rel.endswith(".zs") else raw)
+    sizes[rel.removesuffix(".zs")] = len(raw) + 6000
+
+
+def actor(gyaml, n, **dynamic):
+    return {"Gyaml": gyaml, "Hash": byml.U64(n), "Translate": [0.0, 100.0, 0.0], "Dynamic": dynamic}
+
+
+DOOR = "FieldAndDungeonEntranceEventRequestActor"
+BANC = f"Work/Banc/Scene/{bt.DEKU}/{bt.DEKU}.bcett.json"
+put("Pack/ZsDic.pack.zs", zsmod.sarc_pack({f"{i}.zsdic": d for i, d in raw_dicts.items()}), 0)
+pair = [{"Id": byml.U64(5), "Path": "Door"}, {"Id": byml.U64(6), "Path": "Area"}]
+other = [{"Id": byml.U64(2), "Path": "Enemy"}, {"Id": byml.U64(7), "Path": "Area"}]
+groups = {k: [{"Hash": byml.U64(900), "References": other}, {"Hash": byml.U64(901), "References": pair}]
+          for k in ("AiGroups", "FarDeleteGroups", "SimultaneousGroups")} | {"PlgGdTable": [1]}
+put(bt.DEKU_S, {"FilePath": BANC, "PhiveHeader": {"PlacementGroups": [1]}, **groups, "Actors": [
+    actor(g, i + 1) for i, g in enumerate(["StartPos", "Enemy_X", "DestinationAnchor", "MapIconEntranceAnchor", DOOR, "Area", "Area"])]}, 3)
+put(bt.DEKU_D, {"FilePath": BANC, "Actors": [actor("Land_X", 99)]}, 3)
+put(bt.KOKIRI, {"FilePath": "x", "Actors": [actor(DOOR, 5, NextBancParamNameChild="Other", NextBancParamNameAdult="Other"),
+                                            actor(DOOR, 6, NextBancParamNameChild=bt.DEKU, NextBancParamNameAdult=bt.DEKU)]}, 3)
+put(bt.DEKU_BANC, {"Banc": {"Main": BANC}, "FoliageScene": "x", "IsEnableBakeLight": True, "WorldMgrName": "x"})
+put(kaemap.FIELD_BANC, {"RenderingMode": byml.U32(7), "EnvSetName": "Field", "SceneShadowSetting": {"A": True}, "Other": 1})
+sage = bytearray(b"\xAA" * navmesh.SIZE)
+sage[navmesh.ITEMS - 4:navmesh.ITEMS] = b"ITEM"
+for i, (at, _, count, _) in navmesh.LAYOUT.items():
+    struct.pack_into("<2I", sage, navmesh.ITEMS + 12 * i + 4, at - navmesh.DATA, count)
+put(navmesh.SAGE_ROOM, bytes(sage))
+put(bt.DEKU_AABB, {k: {"X": 0.0, "Y": 0.0, "Z": 0.0} for k in ("Min", "Max")})
+for rel in [bt.EMPTY_COMPOUND, bt.SMALL_VSTATS, bt.DEKU_VSTATS, bt.DEKU_COMPOUND, f"Bake/Probe/Scene/{bt.DEKU}/meta.bkprmb.zs"]:
+    put(rel, b"data " + rel.encode())
+for rel in bt.DEKU_SCENE_FILES:
+    put(rel, b"scene " + rel.encode())
+for rel in bt.BANC_KEYED:
+    put(rel, {bt.DEKU: [1], "Other": [2]} if "GmdReset" not in rel else {"Other": [2]})
+put(bt.GAMEBANCINFO, [{"__RowId": n, "BancMain": "x"} for n in ("Alpha", bt.DEKU, "Zeta")])
+for rel in (bt.ACTORINFO, bt.GAMEACTORINFO):
+    put(rel, [{"__RowId": n, "InstanceHeapSize": 100} for n in ("Alpha", "Enemy_X", bt.CUBE, bt.FLAG)])
+control = f"Phive/ControllerSetParam/{bt.FLAG}.phive__ControllerSetParam.bgyml"
+physics = f"Component/Physics/{bt.FLAG}.engine__component__PhysicsParam.bgyml"
+flag = {f"Actor/{bt.FLAG}.engine__actor__ActorParam.bgyml": {"Components": {"PhysicsRef": "?" + physics}},
+        physics: {"ControllerSetPath": "Work/" + control.replace(".bgyml", ".gyml")},
+        control: {"ShapeNamePathAry": [{"Name": "Physical", "FilePath": "Work/" + bt.FLAG_SHAPE.replace(".bgyml", ".gyml")}]},
+        bt.FLAG_SHAPE: {"AutoCalc": {"Min": bt.f3(0, 0, 0), "Max": bt.f3(1, 4, 1)}, "Polytope": [{"Vertices": [1, 2, 3, 4]}]}}
+put(bt.FLAG_PACK, zsmod.sarc_pack({k: byml.dumps(v) for k, v in flag.items()}), 4)
+put(bt.TBOX_PACK, zsmod.sarc_pack({bt.TBOX_SHAPE: byml.dumps({"Box": [{"MaterialPresets": ["x"]}]})}), 4)
+rows = sorted((zlib.crc32(p.encode()), s) for p, s in sizes.items())
+table = romfs / bt.RSTB
+table.parent.mkdir(parents=True, exist_ok=True)
+table.write_bytes(zstandard.compress(b"RESTBL" + struct.pack("<IIII", 1, 160, len(rows), 0) +
+                                     b"".join(struct.pack("<II", *r) for r in rows)))
+
+
+# ---------------------------------------------------------------- build it, read it back, then break it
+
+game = bt.Game(romfs)
+mod = tmp / "mod"
+kaemap.build(arena, game, mod)
+assert kaemap.verify(mod, game) == [], kaemap.verify(mod, game)
+scene = arena["scene"]
+new = lambda rel: rel.replace(bt.DEKU, scene)  # noqa: E731
+r = mod / "romfs"
+static = byml.read(r / new(bt.DEKU_S), game.dicts)
+assert "Enemy_X" not in {a["Gyaml"] for a in static["Actors"]}
+assert [a["Hash"] for a in static["Actors"] if a["Gyaml"] == "Area"] == [6], "only the exit's own trigger area"
+assert [g["Hash"] for g in static["AiGroups"]] == [901] and static["PlgGdTable"] == []
+assert not (r / bt.DEKU_S).exists(), "the real Deku Tree must stay untouched"
+# the collision ends up where the map says: host position + box offset = Link's arrival + the map's coordinates
+import zstool  # noqa: E402
+host = next(a for a in static["Actors"] if "_Host_" in a["Gyaml"])
+pack = zstool.Sarc(zsmod.unzs((r / f"Pack/Actor/{host['Gyaml']}.pack.zs").read_bytes(), game.dicts)[0])
+shape = byml.loads(pack.read(next(n for n in pack.names() if "ShapeParam" in n)))
+for b, want in zip(shape["Box"], (b for b in arena["boxes"] if b["solid"]), strict=True):
+    for i, k in enumerate("XYZ"):
+        mid = host["Translate"][i] + b["OffsetTranslation"][k] - bt.SPAWN[i]
+        assert abs(mid - b["HalfExtents"][k] - want["lo"][i]) < 1e-3 and abs(mid + b["HalfExtents"][k] - want["hi"][i]) < 1e-3
+again = tmp / "again"
+kaemap.build(arena, game, again)
+assert all(p.read_bytes() == (again / p.relative_to(mod)).read_bytes() for p in mod.rglob("*") if p.is_file()), "same map, same mod"
+
+# another scene name, with or without Zz_, or another material changes that and nothing else
+import mapdiff  # noqa: E402
+small = layout(FLOOR + box([5, -1, -5], [6, 3, 5]))
+old = small["scene"]
+base, last, prefixed, soil = (tmp / n for n in ("base", "last", "prefixed", "soil"))
+kaemap.build(small, game, base)
+kaemap.build(small, game, last, "Zz_" + old)
+kaemap.build({**small, "scene": "Zz_" + old}, game, prefixed)
+kaemap.build({**small, "night_spawns": "stalchild"}, game, soil)
+assert kaemap.verify(last, game) == [] and kaemap.verify(soil, game) == []
+assert byml.read(last / "romfs" / bt.GAMEBANCINFO, game.dicts)[-1]["__RowId"] == "Zz_" + old
+assert all(p.read_bytes() == (prefixed / p.relative_to(last)).read_bytes() for p in (last / "romfs").rglob("*") if p.is_file())
+for p in (p for p in base.rglob("*.zs") if "ResourceSizeTable" not in p.name):
+    a = zsmod.unzs(p.read_bytes(), game.dicts)[0]
+    rel = p.relative_to(base).as_posix()
+    b = zsmod.unzs((last / mapdiff.rename(rel, old, "Zz_" + old)).read_bytes(), game.dicts)[0]
+    assert mapdiff.compare(a, b, old, "Zz_" + old) == [], rel
+    changed = mapdiff.compare(a, zsmod.unzs((soil / rel).read_bytes(), game.dicts)[0], "", "")
+    assert all("MaterialPresets" in x and x.endswith("-> 'Material_Soil'") for x in changed), changed
+    assert len(changed) == (2 if "_Host_" in rel else 0), rel
+
+
+field = byml.loads((r / new(bt.DEKU_BANC)).read_bytes())
+assert field["EnvSetName"] == "Field" and field["RenderingMode"] == 7 and "Other" not in field
+assert "EnemyAutoPlacementParams" not in field
+haunted = tmp / "haunted"
+foe = {"actor": "Enemy_X", "at": [2.0, 0.0, -5.0], "yaw": 180.0}
+kaemap.build({**arena, "night_spawns": "stalchild", "enemies": [foe], "enemy_floor": [[-12, -27], [12, 3]]}, game, haunted)
+assert kaemap.verify(haunted, game) == [], kaemap.verify(haunted, game)
+spawner = byml.loads((haunted / "romfs" / new(bt.DEKU_BANC)).read_bytes())["EnemyAutoPlacementParams"]
+assert spawner == kaemap.SPAWNERS["stalchild"]
+placed = [a for a in byml.read(haunted / "romfs" / new(bt.DEKU_S), game.dicts)["Actors"] if a["Gyaml"] == "Enemy_X"]
+assert len(placed) == 1 and np.allclose(placed[0]["Translate"], np.add(bt.SPAWN, foe["at"]))
+mesh = zsmod.unzs((haunted / "romfs" / new(kaemap.NAVMESH)).read_bytes(), game.dicts)[0]
+at = navmesh.LAYOUT[navmesh.VERTICES][0]
+corners = np.frombuffer(mesh, "<f4", 16, at).reshape(4, 4)[:, :3] - np.float32(bt.SPAWN)
+assert np.allclose(corners, [(12, 0, -27), (12, 0, 3), (-12, 0, 3), (-12, 0, -27)], atol=1e-4), corners
+edges = np.frombuffer(mesh, "<i4", 24, navmesh.LAYOUT[navmesh.EDGES][0]).reshape(4, 6)
+assert all(edges[k][1] == edges[(k + 1) % 4][0] for k in range(4)), "the edges must go round the face"
+assert len(mesh) == navmesh.SIZE and struct.unpack_from("<I", mesh, navmesh.ITEMS + 12 * navmesh.EDGES + 8)[0] == 4
+try:
+    navmesh.flat(bytes(navmesh.SIZE), (0, 0), (1, 1), 0)
+    raise AssertionError("accepted another version's file")
+except ValueError:
+    pass
+mixed = tmp / "mixed"
+kaemap.build({**arena, "lighting": "mixed"}, game, mixed)
+assert kaemap.verify(mixed, game) == []
+assert "EnvSetName" not in byml.loads((mixed / "romfs" / new(bt.DEKU_BANC)).read_bytes())
+
+
+def broken(rel, change, expect):
+    """Change one file of the good mod; verify must name the problem, and be clean again after."""
+    p = r / rel
+    good = p.read_bytes()
+    if change is None:
+        p.unlink()
+    else:
+        obj = byml.loads(zsmod.unzs(good, game.dicts)[0])
+        change(obj)
+        byml.write(obj, p, byml.frame_dict_id(p) if rel.endswith(".zs") else None, game.dicts)
+    found = " / ".join(kaemap.verify(mod, game))
+    p.write_bytes(good)
+    assert expect in found, f"{rel}: expected {expect!r}, got {found!r}"
+
+
+def drop(gyaml):
+    return lambda t: t.update(Actors=[a for a in t["Actors"] if gyaml not in a["Gyaml"]])
+
+
+broken(new(bt.DEKU_S), lambda t: t.update(FilePath=BANC), "FilePath")
+broken(new(bt.DEKU_S), drop("DestinationAnchor"), "no DestinationAnchor placed")
+broken(new(bt.DEKU_S), lambda t: t.update(AiGroups=[]), "no way out")
+broken(new(bt.DEKU_S), drop("Area"), "no way out")
+broken(new(bt.DEKU_S), drop("_Host_"), "no collision hosts")
+broken(new(bt.DEKU_S), lambda t: t["Actors"].append(t["Actors"][0]), "share a Hash")
+broken(new(bt.DEKU_D), lambda t: t["Actors"].append(actor("Typo_Actor", 12345)), "Typo_Actor: a new actor without a pack")
+broken(bt.GAMEBANCINFO, lambda t: t.reverse(), "not sorted")
+broken(bt.GAMEBANCINFO, lambda t: t.__delitem__(slice(None)), "no row for")
+broken(bt.STARTPOS, lambda t: t.pop(scene), "no entry for")
+broken(bt.KOKIRI, drop(DOOR), "no door in Kokiri Forest")
+broken(f"Pack/Actor/{host['Gyaml']}.pack.zs", None, "a new actor without a pack")
+broken(new(bt.DEKU_AABB), None, "missing")
+size_table = r / bt.RSTB
+good = size_table.read_bytes()
+shutil.copy(romfs / bt.RSTB, size_table)              # the game's own table: nothing new has an entry
+found = " / ".join(kaemap.verify(mod, game))
+size_table.write_bytes(good)
+assert "crash, S1 / S2" in found and "crash, B5" in found
+assert kaemap.verify(mod, game) == []
+shutil.rmtree(tmp)
+print("kaemap: ok")
