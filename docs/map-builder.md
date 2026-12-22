@@ -30,7 +30,8 @@ python3 tools/kaemap.py build   maps/arena.toml --romfs <your dump's romfs> --ou
 python3 tools/kaemap.py verify  "<dir>/KaeGae Map - Arena" --romfs <your dump's romfs>
 ```
 
-Needs Python 3.11 and `pip install zstandard numpy` (`pillow` too for `preview`). `build` makes `KaeGae Map - <name>/romfs/`;
+Needs Python 3.11 and `pip install zstandard numpy` (`pillow` too for `preview`; `pillow astc-encoder-py` for maps with
+their own models). `build` makes `KaeGae Map - <name>/romfs/`;
 that folder goes into the emulator's `load/0400486024DEC000/`. Fritchii lists a new mod switched off, so
 switch it on in the game's Add-Ons. Use one map at a time, and no other mod with its own
 resource size table.
@@ -55,8 +56,34 @@ The way out is always in the same place: behind Link, about 3 to 9 m from where 
 Walking in there takes him back to Kokiri Forest. Leave level floor (y 0) there, up to z 9.5; the arena has a doorway
 and a passage.
 
-Every block is the game's 1 m stone block (`Land_SacredForest_Prop_A_06`), scaled. Enemies, chests and other textures aren't
+Every box is drawn with the game's 1 m stone block (`Land_SacredForest_Prop_A_06`), scaled. Enemies and chests aren't
 supported yet.
+
+## Your own models
+
+`[[mesh]]` brings in an OBJ file (from Blender or a script; metres, Y up) and `[[material]]` says how each of its materials
+looks. Collision follows the triangles, so slopes, ramps and round shapes work like the model looks.
+[`maps/island.toml`](../maps/island.toml) is an example; run `python3 maps/island/make.py` first, which makes its models and
+textures. Boxes and meshes can be mixed.
+
+| Setting | Meaning |
+|---|---|
+| `[[mesh]]` `file` | The OBJ, from the map file's folder. Its `usemtl` names pick the materials |
+| `at` | Moves it: `[x, y, z]` |
+| `visible`, `solid` | `solid = false` for leaves and far scenery; `visible = false` for a simpler collision model of its own |
+| `[[material]]` `name` | Up to 16 letters or digits, as in the OBJ |
+| `albedo` | The colour picture (stored at 512 x 512) |
+| `normal` | A normal map, green up (OpenGL style; stored at 768 x 768). Left out: flat |
+| `roughness` | A grey picture (stored at 512 x 512), or a number from 0 (mirror) to 1 (matt). Default 0.8 |
+| `surface` | What Link walks on: `dirt`, `grass`, `sand`, `snow`, `stone` (default), `metal`, `wood`, `ice` |
+
+- Textures repeat outside 0 to 1. Faces are one-sided: seen from their front (counter-clockwise) only.
+- Up to 65,535 vertices per material and map. Keep the models within about 64 m of their middle, or edges get rounded.
+- No see-through or glowing materials yet: every material uses the stone block's shader.
+
+How it works: each material becomes a copy of the stone block's actor with new geometry and textures
+([`tools/kaemesh.py`](../tools/kaemesh.py)). The solid triangles become a `.bphsh` ([`tools/phsh.py`](../tools/phsh.py)) on
+the same kind of collision host as the boxes, through `PhshMesh` instead of `Box` in its `ShapeParam`.
 
 ## What is checked without the game
 
