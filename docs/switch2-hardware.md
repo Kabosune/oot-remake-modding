@@ -174,8 +174,8 @@ Module tests only: none of this has run in an emulator, on Longshot or on a cons
    Core checks with `svcQueryMemory` that it can be read, then looks for `MOD0` there, and `imports.c` uses the same address.
 2. **Hook points stay on when the code can't be read.** `hooks.c` then fills its slot without checking the patch and says so in the
    log. An earlier version of this page said to leave the hook point off; that would have switched off all seven mods that use
-   one (First Person 2, FPV Drone 2, Equip Anything, Flashlight & Lantern, Mouse Grab, Moon Jump, Speedometer) on every console. The
-   slot is Core's own memory, and without the patch nothing reads it. The price: on a console Core can't notice a missing `.ips`, or
+   one (First Person 2, FPV Drone 2, Equip Anything, Flashlight & Lantern, Mouse Grab, Moon Jump, Speedometer) on every console, and Adventure Log
+   would have lost its distance count. The slot is Core's own memory, and without the patch nothing reads it. The price: on a console Core can't notice a missing `.ips`, or
    one from another Core version. **Always install Core's module and its `.ips` from the same zip.**
 3. **Complete register lists** for every system call in Core, the SDK, FPV Drone 2.x and Mouse Grab (`api/include/kae_svc.h`).
    Mods built as their own module need a rebuild to get theirs.
