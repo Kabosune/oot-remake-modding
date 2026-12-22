@@ -48,8 +48,8 @@ entry points), which are the argument names of those actions and queries.
 
 A standard BFEVFL reader (the `evfl` Python package) reads all 914 scripts without error: 74,631 events in
 all. `tools/evflags.py` lists the flags they set (`EventTriggerSetGameDataBool` / `...Int`) and check
-(`...IsGameDataBool` / `...Int`): 2,423 names, of which 1,329 are both set and checked by scripts, 533 only set
-and 561 only checked (those are set or read by code or by other data, not by a script). The table gives
+(`...IsGameDataBool` / `...Int`): 2,422 names, of which 1,329 are both set and checked by scripts, 533 only set
+and 560 only checked (those are set or read by code or by other data, not by a script). The table gives
 each flag with the scripts that set it and those that check it.
 
 Flag names are grouped by place or person (`HaveTalked*` 404, `Npc*` 361, `MiniGame*` 197, `KakarikoVillage*`

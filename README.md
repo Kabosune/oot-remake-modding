@@ -103,7 +103,7 @@ say what's wrong with it.
 - [Custom maps](docs/custom-maps.md): every file a scene is made of (Inside the Deku Tree as the example), format versions, and the ways in.
 - [Map builder](docs/map-builder.md): make a map of your own from a small text file, and what is checked before you start the game.
 - [Field enemy spawning](docs/enemy-spawning.md): Stalchildren, Leevers and Guay come from ten loose data files (counts, intervals, strong versions).
-- [Event flows](docs/event-flow.md): the 914 cutscene and dialogue scripts (BFEVFL), what actions and flag checks they use, and a table of all 2,423 story flags.
+- [Event flows](docs/event-flow.md): the 914 cutscene and dialogue scripts (BFEVFL), what actions and flag checks they use, and a table of all 2,422 story flags.
 - [Audio, text, menus and cutscenes](docs/assets-audio-text-ui.md): where each is stored, what can be changed today and with which tools, and what's still unknown.
 - [Tuning data](docs/tuning.md): Link's movement, damage, healing, Epona, songs and the scene / item tables as data files; the script node catalogue; leftover debug modes; how enum hashes work.
 - [Models, skeletons, animations and cloth](docs/assets-models.md): how an actor finds its model and clips, what can be swapped or imported today, and with which tools.
@@ -119,6 +119,7 @@ say what's wrong with it.
 - [Running on a real Switch 2](docs/switch2-hardware.md): the likely reasons Core crashed on a console, what Core 0.9.4 changes about them, and a short test plan.
 - [Ragdoll, faces and voices](docs/ragdoll-and-animation.md): starting and ending Link's ragdoll, moving its bodies, playing AS commands.
 - [What sloperinaGZ found](docs/sloperina-findings.md): a summary of the practice menu's findings (save fields, pausing, physics controller, actors) in this repo's addresses, and what they open up for the mods here.
+- [Enemies and characters](docs/enemies-characters.md): which file holds health, damage, weaknesses, drops and schedules, which enemies work on their own, bosses, and how to add a changed copy.
 - [Actors, items and quests](docs/actors-items-quests.md): what other projects found about enemies, chests, items in the save and quest steps, with sources and what we checked.
 - [Items and quests, how to change them](docs/items-and-quests.md): what giving an item needs, where damage, limits, prices and drops are stored, adding an item or a side quest, and what a mod leaves in the save.
 - [Community projects](docs/community.md): emulators, recomps, randomizers, other mods and tools.

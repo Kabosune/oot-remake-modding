@@ -42,6 +42,8 @@ From Squadala's `docs/objects.md`. The author says the list, the life chain and 
 
 ## Enemies
 
+Health, weaknesses, drops, characters, bosses and adding your own: [Enemies and characters](enemies-characters.md).
+
 **How an enemy thinks** (Squadala, author: files). It has two parts. A brain
 (`<Enemy>.brain.root.ainb`) picks a phase: fight, wait, go home. A scheduler (`BSA/SchedulerParam/<Enemy>`) turns
 the phase into a container, whose AI asks for **action verbs**: the moves.
@@ -121,7 +123,7 @@ Traps for anyone giving items (OOTRR, author: in game):
 
 - **Setting a quest's step by writing the save isn't enough.** The game keeps every quest's stage in `ChallengeMgr`, and characters'
   schedules ask that. sloperinaGZ found the function that sets it: [details](sloperina-findings.md#quests-and-events).
-- **Flags by script:** our [event flow page](event-flow.md) has 2,423 flags with the scripts that use them. ootrr's `data/flag_names.tsv` has
+- **Flags by script:** our [event flow page](event-flow.md) has 2,422 flags with the scripts that use them. ootrr's `data/flag_names.tsv` has
   about 4,000 names, and its DevTools show who reads and writes each one. We haven't compared the two lists.
 - **A new conversation or quest needs new files**: an event flow, its text, and rows in the tables that name them. Longshot has an open
   pull request that builds these from plain data ([3794](https://git.magicbean.dev/MagicBeanDev/Longshot/pulls/3794)).
