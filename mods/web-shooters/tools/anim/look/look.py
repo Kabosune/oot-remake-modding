@@ -4,6 +4,7 @@ skeleton, and draw.c draws the player's own model files with it. The pictures sh
 
     python look.py <romfs folder> <work folder> sheet [age, group or clip ...]        contact sheets: every clip from four sides, web drawn in
     python look.py <romfs folder> <work folder> strip <flight> <from s> <seconds> [child|adult]      a piece of a flight, frame by frame
+    python look.py <romfs folder> <work folder> glance <age> <clip>                                  the look at the camera, seen by the camera
     python look.py <romfs folder> <work folder> one <age> <clip> <time> <view> <file.png>            one large picture
 
 With --src <folder> --name <name> it is another version of src/ (for before and after); its pictures go to <work folder>/pictures-<name>.
@@ -53,8 +54,9 @@ def build(work, src=MOD / "src"):
     made_from = [q for d in (Path(src), HERE, REPO / "tests/web-shooters", REPO / "api/include") for q in d.glob("*.[ch]")]
     if out.exists() and out.stat().st_mtime > max(q.stat().st_mtime for q in made_from):
         return ctypes.CDLL(str(out))
+    more = ["-DHAS_CAMERA"] if "void web_anim_camera(" in (src / "anim.c").read_text(encoding="utf8") else []
     new = out.with_name(f"{os.getpid()}-{out.name}")
-    subprocess.run(["clang", "-shared", "-O2", "-std=gnu11", "-w", *([] if sys.platform == "win32" else ["-fPIC", "-lm"]), f"-I{REPO / 'api/include'}", f"-I{src}", f"-I{REPO / 'tests/web-shooters'}", f"-I{HERE}",
+    subprocess.run(["clang", "-shared", "-O2", "-std=gnu11", "-w", *more, *([] if sys.platform == "win32" else ["-fPIC", "-lm"]), f"-I{REPO / 'api/include'}", f"-I{src}", f"-I{REPO / 'tests/web-shooters'}", f"-I{HERE}",
                     f'-DANIM_C="{(Path(src) / "anim.c").as_posix()}"', *(str(HERE / f) for f in ("look_anim.c", "look_fly.c", "draw.c")), str(Path(src) / "swing.c"), str(Path(src) / "clips_data.c"), "-o", str(new)], check=True)
     try:
         os.replace(new, out)                                # several of these may be running
@@ -187,15 +189,18 @@ class Link:
                                    pos=f[3:6].astype(float), vel=f[6:9].astype(float), fwd=f[9:12].astype(float), up=f[12:15].astype(float))))
         return frames
 
-    def play(self, frames):
+    def play(self, frames, each=lambda: None):
         """The worlds of every frame of a flight; Link's actor stands upright and looks where he flies, as in the game."""
         self.begin()
-        worlds = []
+        worlds, behind = [], None
         for o, f in frames:
             flat = np.array([f["fwd"][0], 0, f["fwd"][2]])
             z = flat / max(np.linalg.norm(flat), 1e-6)
             f["root"] = np.stack([np.cross([0, 1, 0], z), [0, 1, 0], z, f["pos"]], 1)
+            behind = z if behind is None else behind + (z - behind) * .05                  # a camera that follows him
+            self.lib.look_camera(*(F(x) for x in f["pos"] - behind * 5 + [0, 2.2, 0]))
             worlds.append(self.step(o, root=f["root"]))
+            each()
         return worlds
 
     # ---- what the game adds after the pose ----
@@ -424,6 +429,33 @@ def strip(link, which, start, seconds, out, every=2, size=(200, 270), view=("sid
     return out
 
 
+def glance(link, clip, out, angles=(180, 140, 90, 20), every=8, frames=150, size=(210, 260), closer=1.9):
+    """The look at the camera, seen by that camera: a row for each place of it (degrees round him, 0 = in front)."""
+    from PIL import Image, ImageDraw
+    pick = range(6, frames, every)
+    img = Image.new("RGB", (size[0] * len(pick), (size[1] + 16) * len(angles)), "white")
+    d, jobs = ImageDraw.Draw(img), []
+    for r, a in enumerate(angles):
+        link.settle(clip, 0, web=web_for(link, clip), hand=int(two_hands(clip)))
+        eye = np.array([math.sin(math.radians(a)) * 4, 2.2, math.cos(math.radians(a)) * 4])
+        link.lib.look_camera(*(F(x) for x in eye))
+        for k in range(frames):
+            W = link.step(link.out(clip, k / 60, web=web_for(link, clip), hand=int(two_hands(clip))))
+            if k in pick:
+                jobs.append((r, pick.index(k), k, a, W))
+
+    def one(j):
+        r, c, k, a, W = j
+        return j, link.picture(W, a, size, web_for(link, clip), two_hands(clip), pitch=12, span=closer * link.hip, middle=W[link.ix["Spine_2"], :, 3] + [0, .18 * link.hip, 0])
+    with ThreadPoolExecutor(8) as pool:
+        for (r, c, k, a, _), im in pool.map(one, jobs):
+            img.paste(im, (c * size[0], r * (size[1] + 16) + 16))
+            d.text((c * size[0] + 4, r * (size[1] + 16) + 2), f"{link.age} {clip} {k / 60:.2f}s camera at {a}", fill=(0, 0, 0))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out)
+    return out
+
+
 def groups():
     g = {"one-hand": [n for n in NAMES if n[0] == "a" and n[1] in "12345"], "two-hands": [n for n in NAMES if n[0] == "b"], "throw-low-hang": ["up1", "down1", "up2", "down2", "castskid", "equip", "low", "hang"],
          "ground": [n for n in NAMES if n[:2] in ("gl", "gr")], "release": [n for n in NAMES if n[0] == "r"], "air": ["fallinto", "fallloop", "freefall", "wall"], "skid": [n for n in NAMES if n[:2] in ("m_", "f_")]}
@@ -457,6 +489,9 @@ def main():
     elif what == "strip":
         link = Link(romfs, work, more[3] if len(more) > 3 else "child", build(cache, a.src))
         print(strip(link, int(more[0]), float(more[1]), float(more[2]), folder / f"{link.age}-flight{more[0]}-{more[1]}s.png"))
+    elif what == "glance":                                  # more: age, clip
+        link = Link(romfs, work, more[0], build(cache, a.src))
+        print(glance(link, more[1], folder / f"{more[0]}-glance-{more[1]}.png"))
     elif what == "one":
         link = Link(romfs, work, more[0], build(cache, a.src))
         W, web = still(link, more[1], float(more[2]))

@@ -37,6 +37,20 @@ API void look_step(int unit, float dt, const WebOut *out, const float *root, flo
     memcpy(worlds, u->world, sizeof(Mtx) * (size_t)u->bones);
 }
 API void look_hands(float *at) { for (int h = 0; h < 2; h++) web_anim_hand(h, (V3 *)(at + h * 3)); }
+API void look_camera(float x, float y, float z) {      // where the picture is taken from
+#ifdef HAS_CAMERA
+    web_anim_camera((V3){ x, y, z });
+#else
+    (void)x, (void)y, (void)z;                       // an older anim.c
+#endif
+}
+API float look_glance(void) {                          // how far he looks round to the camera, 0..1
+#ifdef HAS_CAMERA
+    return play.f.look[1];
+#else
+    return 0;
+#endif
+}
 API int look_out_size(void) { return (int)sizeof(WebOut); }
 API void look_make(WebOut *o, int clip, float phase, float time, float blend, int loop, int holds, const float *fwd, const float *up, int strand, int hand, const float *to) {
     memset(o, 0, sizeof *o);

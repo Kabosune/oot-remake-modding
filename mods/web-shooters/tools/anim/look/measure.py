@@ -55,7 +55,7 @@ class Meter:
 
         def part(m, i):
             if m["place"]:
-                return "shield" if m["place"] == "shield" else None
+                return m["place"] if m["place"] in ("shield", "sword") else None
             n, up = link.names[i], above[i]
             for s in "LR":
                 if "Arm_2_" + s in up:
@@ -117,6 +117,18 @@ class Meter:
         arms = arms[arms[:, 2] > eyes[:, 2].min()]
         near = np.linalg.norm(eyes[:, None, :2] - arms[None, :, :2], axis=2).min(1) < .035 * self.l.hip if len(arms) else np.zeros(1)
         return r, float(near.mean())
+
+    def head_in_gear(self, W):
+        """how deep hair, face or the brim of the hat is in the shield or sword, hip heights (the hat's tail is cloth, the game moves that)"""
+        whole, self.l.meshes = self.l.meshes, self.meshes
+        try:
+            s = self.l.skinned(self.l.finish(W))
+        finally:
+            self.l.meshes = whole
+        P, N = np.concatenate([x[1] for x in s]), np.concatenate([x[2] for x in s])
+        N = N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+        head = self.names == "head"
+        return max([float(self.under(P[g], P[head], N[head]).max()) for g in (self.names == "shield", self.names == "sword") if g.any()], default=0)
 
     def joints(self, W):
         q = matq(W[self.bones])
@@ -183,7 +195,9 @@ def flight(link, meter, which):
     ix, bones = link.ix, [link.ix[j] for j in JOINTS]
     off, left, turn, kick, body, bodykick, joints, touch, eyes = {1: [], 2: []}, [], {}, {}, [], [], {}, {}, []
     frames = link.flight(which)
-    worlds = link.play(frames)
+    looks, look_glance = [], link.lib.look_glance
+    look_glance.restype = F
+    worlds = link.play(frames, lambda: looks.append(look_glance()))
     q = np.array([matq(W[bones]) for W in worlds])                        # frames x joints
     local = q.copy()
     for j, p in enumerate(PARENT):
@@ -223,7 +237,43 @@ def flight(link, meter, which):
                 touch.setdefault(n, []).append((v, at))
             if f["web"] is not None and (f["hand"] == 1 or two_hands(f["clip"])):
                 eyes.append((e * 100, at))
-    return {"one hand": off[1], "two hands": off[2], "left": left, "body turn": body, "body kick": bodykick, "eyes": eyes, "turn": turn, "kick": kick, "joints": joints, "touch": touch}
+    glance, start = [], None
+    for k, v in enumerate(looks + [0]):
+        if v > .05 and start is None:
+            start = k
+        elif v <= .05 and start is not None:
+            glance.append((round(max(looks[start:k]), 2), f"{frames[start][1]['clip']}, flight {which} at {start / 60:.2f} s, {(k - start) / 60:.2f} s long"))
+            start = None
+    return {"glance": glance, "seconds": [(len(frames) / 60, "")], "one hand": off[1], "two hands": off[2], "left": left, "body turn": body, "body kick": bodykick, "eyes": eyes, "turn": turn, "kick": kick, "joints": joints, "touch": touch}
+
+
+def glances(link, meter):
+    """The look at the camera from eight sides, one hand on the web and hanging: is his head or hair in the shield or sword, is the neck all right."""
+    r = {}
+    for clip in ("a5", "hang"):
+        before = 0
+        for a in (None, *range(0, 360, 45)):                                # None: the same moments without a camera, so without the look
+            web = np.array([0, link.hip * 12, 0])
+            link.settle(clip, 0, web=web, hand=int(two_hands(clip)))
+            if a is not None:
+                link.lib.look_camera(F(math.sin(math.radians(a)) * 4), F(2.2), F(math.cos(math.radians(a)) * 4))
+            most, face, neck = 0, 180, 0
+            for k in range(130):
+                W = link.step(link.out(clip, k / 60, web=web, hand=int(two_hands(clip))))
+                if k % 10 == 0:
+                    v = meter.head_in_gear(W)
+                    most = max(most, v)
+                    if a is None:
+                        continue
+                    neck = max(neck, meter.joints(W)["neck"])
+                    ahead = np.array(rig.qr(qmul(matq(W[link.ix["Head"]]), qconj(meter.B[IX["Head"]])), (0, 0, 1)))
+                    to = np.array([math.sin(math.radians(a)) * 4, 2.2, math.cos(math.radians(a)) * 4]) - W[link.ix["Head"], :, 3]
+                    face = min(face, angle(ahead, to))
+            if a is None:
+                before = most
+                continue
+            r[f"{clip} camera at {a}"] = [round(before * link.hip * 100, 1), round(most * link.hip * 100, 1), round(neck), round(face)]
+    return r
 
 
 def joined(parts, k):
@@ -234,7 +284,7 @@ def joined(parts, k):
 
 def flights(parts):
     r = {k: joined(parts, k) for k in parts[0]}
-    return dict(off={k: spread(r[k]) for k in ("one hand", "two hands")}, left=spread(r["left"]), body=dict(turn=spread(r["body turn"]), kick=spread(r["body kick"])), turn={k: spread(v) for k, v in r["turn"].items()},
+    return dict(glance=r["glance"], seconds=sum(x for x, _ in r["seconds"]), off={k: spread(r[k]) for k in ("one hand", "two hands")}, left=spread(r["left"]), body=dict(turn=spread(r["body turn"]), kick=spread(r["body kick"])), turn={k: spread(v) for k, v in r["turn"].items()},
                 kick={k: spread(v) for k, v in r["kick"].items()}, joints=ranges(r["joints"]), touch=touches(r["touch"]), eyes=spread(r["eyes"]))
 
 
@@ -282,6 +332,8 @@ def job(j):
     if what == "strands":
         return age, what, strands(link)
     meter = Meter(link)
+    if what == "glance":
+        return age, what, glances(link, meter)
     if what == "rest":
         return age, what, meter.contact(link.rest)[0]
     return age, what, clips(link, meter, CLIPS[int(what[1])::4]) if str(what)[0] == "c" else flight(link, meter, what)
@@ -297,6 +349,10 @@ def table(r):
             for q in k:
                 v = v[q]
             print(f"  {n:52} {age:6} {s(v)}")
+    for age in AGES:
+        f = r[age]["flights"]
+        print(f"looks at the camera, {age}: {len(f['glance'])} in {f['seconds']:.0f} s of flights; " + "; ".join(f"{v:g} in {at}" for v, at in f["glance"]))
+        print("  head or hair in shield or sword without / with the look, cm; neck, degrees; face off the camera at best, degrees: " + "; ".join(f"{k}: {v[0]:g} / {v[1]:g}, {v[2]}, {v[3]}" for k, v in r[age]["glance"].items()))
     for what in ("turn", "kick"):
         print(f"joints, {what} per frame, worst first")
         for age in AGES:
@@ -330,7 +386,7 @@ def main():
     for age in AGES:
         r[age] = dict(hip=look.Link(a.romfs, a.work, age, ctypes.CDLL(lib)).hip)
     with ProcessPoolExecutor(max(2, (os.cpu_count() or 4) - 4), max_tasks_per_child=1) as pool:
-        for age, what, v in pool.map(job, [(a.romfs, a.work, age, lib, what) for what in ("c0", "c1", "c2", "c3", *range(10), "strands", "rest") for age in AGES]):
+        for age, what, v in pool.map(job, [(a.romfs, a.work, age, lib, what) for what in ("c0", "c1", "c2", "c3", *range(10), "strands", "rest", "glance") for age in AGES]):
             r[age][what] = v
     for age in AGES:
         r[age]["flights"] = flights([r[age].pop(k) for k in range(10)])
