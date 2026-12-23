@@ -154,6 +154,7 @@ typedef struct {
     Quat lean;                          // fwd / up as a turn, evened out
     float look[4], look_yaw, look_pitch;    // the look at the camera: eyes, head, chest and hips, 0..1; where it is, radians, + = to his left, down
     float look_free;                    // 1: nothing holds his hips, the whole of him turns to the camera (hanging on his web)
+    bool calm;                          // Animations: Minimal
     float dip, floor;                   // how far his hips sink into a landing, in their own height; how much his feet are kept on the floor, 0..1
     float twist;                        // turned round towards a web beside or behind him, radians, + = to his left
     V3 sway;                            // where legs and the free arm are thrown by a change of speed, 0..1 long
@@ -443,9 +444,10 @@ static void advance(const WebOut *out, float dt) {
         play.to = to;
         f->anchor = add(to, mul(play.slip, smooth(play.slip_left / SLIP)));
     }
-    for (int h = 0; h < 2; h++) play.reach[h] = toward(play.reach[h], on && (h == 0 || two), dt / (minimal ? on ? .2f : .35f : !on ? .18f : two ? .3f : .1f));
+    for (int h = 0; h < 2; h++) play.reach[h] = toward(play.reach[h], on && (h == 0 || two), dt / (minimal ? on ? .2f : .4f : !on ? .18f : two ? .3f : .1f));
     if (on) f->both = play.reach[0] <= 0 && play.reach[1] <= 0 ? two : toward(f->both, two, dt / .2f);
 
+    f->calm = minimal;
     f->rest = minimal ? 1 : toward(f->rest, clip == WEB_CLIP_hang, dt / .3f);
     f->pose = play.now;
     play.borrow = toward(play.borrow, on && two && !two_hands(clip), dt / .3f);
@@ -823,6 +825,13 @@ static void put_pose(Body *b, const Frame *f, const Mtx *root, float size) {
         if (k) {                                             // the second hand is below the first one, seen along the strand
             float over = dot(sub(goal, mul(qrot(out_of, sub(c.p[J_WRIST_R], at)), 1 / hip)), line) + .04f;
             if (over > 0) goal = sub(goal, mul(line, over * f->both));
+        }
+        if (f->calm) {                                       // Minimal: up to the web and down again in front of him, not the short way behind his back
+            V3 from = mul(qrot(out_of, sub(s, at)), 1 / hip), up = sub(goal, from), hang = sub(mul(qrot(out_of, sub(c.p[a1 + 4], at)), 1 / hip), from);
+            float a = len(up), b = len(hang), w = how, bow = (1 - dot(up, hang) / (a * b + 1e-5f)) * w * (1 - w);
+            V3 way = add(add(mul(up, w * w / (a + 1e-5f)), mul(hang, (1 - w) * (1 - w) / (b + 1e-5f))), (V3){ side * .5f * bow, 0, bow * 1.2f });
+            goal = add(from, mul(unit3(way, (V3){ 0, 0, 1 }), mix(b, a, w)));
+            how = smooth(clampf(w * 4, 0, 1));
         }
         V3 ball = { 0, .1f, 0 }, off = sub(goal, ball);      // wherever that is: not in his head
         float room = HEAD[f->age].r * 1.28f, l = len(off);
