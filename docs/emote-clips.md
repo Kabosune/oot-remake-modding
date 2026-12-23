@@ -1,11 +1,11 @@
 # Emote clips: Fortnite-style dances as neutral data
 
-How the two public GTA VI emote mods store and get their dances, and [tools/emoteclip.py](../tools/emoteclip.py), which turns one clip you
-already have into plain JSON that a mod for Link can use. Written 23 December 2026. This page covers the data only: playing a clip on
-Link is separate work, and **nothing here has been seen in the game**.
+How the two public GTA VI emote mods store and get their dances, and two tools: [tools/emoteclip.py](../tools/emoteclip.py) turns one clip you
+already have into plain JSON, [tools/emotepack.py](../tools/emotepack.py) turns a folder of dances and songs into a pack for the Emotes mod. Written 23 December 2026. This page covers the data only: playing a clip on
+Link is separate work, and what this page measures was measured in the files, not in the game.
 
-**No clips are in this repo, and none may be added.** Emotes, their music and icons belong to Epic Games, and a converted copy is still theirs. The
-licences of the mods below cover their code, not the dances. The test clips are made by hand in the test. This tool is MIT, like the repo.
+**No clips are in this repo, and none may be added.** The emotes and icons belong to Epic Games and the songs to their labels or Epic; a converted copy is still theirs. The
+licences of the mods below cover their code, not the dances. The test clips and songs are made by the tests. These tools are MIT, like the repo.
 
 ## Short answer
 
@@ -75,6 +75,45 @@ facing +Z, left on +X, metres.
 - **Bone lengths and the places of spine and fingers are ordinary human proportions we made up** (thigh + shin 0.86 m, `--leg` changes it). The rotations don't depend on them.
 - `root_translation` is the hips. For Link, scale its movement by his leg length / 0.86.
 
+## Packs: dances with their songs
+
+[tools/emotepack.py](../tools/emotepack.py) turns a folder of your own dances and songs into one folder for the Emotes mod.
+
+```
+python3 tools/emotepack.py <your folder> <pack folder>
+```
+
+**Your folder** has an `emotes.txt`, one emote a line in wheel order (8 a page), and the files:
+
+```
+# id         | name on the wheel | options
+floss        | Floss             | fit=16:3
+takethel     | Take the L
+mydance      | My Dance          | volume=80
+```
+
+- **Dance:** `<id>.vian`, or `<id>.json` in the format above.
+- **Song:** `<id>.wav` (repeats whole), or `<id>-intro.wav` and `<id>-loop.wav`. No song is fine. Only `.wav`: convert other files first.
+- **From VI-Emotes:** unpack its release and put `emotes.txt` in the `scripts` folder. The tool finds `vi_emotes/poses/<id>.vian` and `vi_emotes/rdr/<id>/intro.wav` and `loop.wav`
+  there. The ids are the file names in `poses`.
+
+**The pack** has `<id>.kemote` (the dance as the mod reads it), `<id>.wav` and `list.txt`. The mod's own converter, `mods/emotes/tools/bake.py`, makes the `.kemote` files; a checkout
+without it gets `.json` files, which the mod can't read. A line of `list.txt`:
+
+```
+floss | Floss | music=floss.wav | loop=0.000000-25.200000
+```
+
+`loop` is the part of the song that repeats, in seconds; what comes before it plays once. `volume` is a percentage.
+
+**What it does to a song:** 48 kHz, 16-bit, stereo, all songs about equally loud (-17 dB on average, peaks at most -1 dB). Songs that were compressed once often end in 10 to 20 ms of silence, which
+ticks at every repeat; that gap is filled from the sound on both sides.
+
+**Keeping time.** The mod reads the dance's time from the song's own play position. For that to hold after many repeats, the song's loop has to be a whole number of dance loops, so the tool
+changes the **dance's** speed a little, never the song's. Up to 1 % it does that alone. Beyond that it stops and asks for `fit=dance loops:song loops`, because only
+listening tells which one is on the beat. The Floss needs it: its song (8.4 s) isn't a whole number of dances (1.6 s). `fit=16:3` plays the dance 1.6 % faster; the beats
+measured in the song repeat every 0.525 s, which is that speed and not the original one.
+
 ## What was checked
 
 **Measured on the real Floss** (VI-Emotes 2.0.1, `floss.vian`, kept off the repo):
@@ -97,6 +136,18 @@ one held near the head, which is how we remember Take the L. That is from memory
 **All 209 files:** 143 are version 4 and convert, 14 of them walking versions. 22 have a sudden turn (45 degrees more than twice the steps around it), mostly
 fingers and hands. It could be a fast move or a fault in the source; nobody has looked at them.
 
+**Eight dances with their songs**, all from the same release and kept off the repo: Floss, Take the L, Billy Bounce, Gangnam Style, The Macarena, The Robot, The Renegade and Bye Bye Bye.
+
+| | Result |
+|---|---|
+| Dance | All pass the checks above: no jumps, loops close, left and right in place, feet at the floor (Take the L, Gangnam Style and The Macarena hop). The hips move at most 35 cm along the floor in either direction |
+| Look | Stick figures of each were looked at, twelve moments a dance. All eight are recognisable |
+| Song loop | 2, 4 or 16 whole dance loops each, less than a sample off after 1000 repeats (worked out, not played) |
+| Speed of the dance | Unchanged for six (Bye Bye Bye by less than 0.001 %), Floss +1.6 %, The Robot -0.3 % |
+| Place where the song repeats | five had a silent gap of 9 to 19 ms, filled. At the repeat the wave jumps less than it does inside the song, in all eight |
+
+**Nobody has listened to them.** The beat was measured for the Floss only. For the others we take it from the lengths: song and dance loops of the release already match.
+
 ## What carries over and what doesn't
 
 | Carries over | Doesn't, or needs work |
@@ -105,16 +156,16 @@ fingers and hands. It could be a fast move or a fault in the source; nobody has 
 | Hip movement, scaled by leg length | Foot contact: VI-Emotes also moves the feet onto the floor while playing, the clip alone doesn't |
 | Intro and loop point | 7 spine bones and 5 bones per palm: a skeleton with fewer has to take the total turn, not each part |
 | Walking versions (as a separate clip) | Walking speed is in the mod's own list, not in the clip |
-| | Faces, props, cloth, and the music, which is separate files |
+| Music, from its own files (see [Packs](#packs-dances-with-their-songs)) | Faces, props, cloth |
 | | Group emotes: each part is a clip, but placing the partners is the mod's job |
 
 ## What a player would need
 
-1. **Without Fortnite:** download VI-Emotes themselves and point the tool at a `.vian`. Works today for 120 emotes. We can't ship or host the clips.
+1. **Without Fortnite:** download VI-Emotes themselves and make a pack from it. Works today for 120 emotes. We can't ship or host the clips.
 2. **With their own Fortnite:** export `.psa` files with GTA-6-Emotes' exporter or FModel. `emoteclip.py` doesn't read `.psa` yet. It would be the better source: real bone
    lengths, a full rest pose and the loop points in the montage. Not started, because there was no real file to test against.
 
-A mod can be released with an empty emote folder and this tool, never with the dances.
+A mod can be released with an empty emote folder and these tools, never with the dances or songs.
 
 ## Credits
 
