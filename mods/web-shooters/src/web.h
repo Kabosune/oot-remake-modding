@@ -52,6 +52,7 @@ void web_core_step(const WebIn *in, WebOut *out);
 bool web_anim_init(void);
 void web_anim_apply(uint64_t link_actor, const WebOut *out);  // after the game posed him, before he is drawn
 bool web_anim_hand(int hand, V3 *world);                      // where the web leaves the wrist
+bool web_anim_elbow(int hand, V3 *world);
 
 // ---- webs, web shooters, effects (strand.c) and sounds (sound.c) ----
 bool web_strand_init(void);

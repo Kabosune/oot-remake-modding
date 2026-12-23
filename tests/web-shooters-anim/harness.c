@@ -99,6 +99,7 @@ API void t_apply(float dt, int clip, float phase, float time, float blend, int l
     web_anim_apply((uint64_t)(uintptr_t)&actor, &o);
 }
 API int t_hand(int hand, float *at) { return web_anim_hand(hand, (V3 *)at); }
+API int t_elbow(int hand, float *at) { return web_anim_elbow(hand, (V3 *)at); }
 API int t_state(void) { return way; }
 API int t_asked(char *out) { strcpy(out, asked_for); return asked; }
 API int t_clip(const char *name, float *seconds, int *loops, int *keys) {

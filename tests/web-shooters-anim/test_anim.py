@@ -290,6 +290,7 @@ def check_reach(g):
                 at = (F * 3)()
                 for h in (0, 1):
                     assert g.lib.t_hand(h, at) and norm(sub(tuple(at), g.at("Wrist_" + "RL"[h]))) < .1 * hip
+                    assert g.lib.t_elbow(h, at) and norm(sub(tuple(at), g.at("Arm_2_" + "RL"[h]))) < 1e-4
                 if both:                                            # the left hand holds the same strand
                     d = sub(g.at("Wrist_L"), wr)
                     line = unit(sub(to, wr))
@@ -394,7 +395,7 @@ def check_leaves_the_game_alone(g):
         for k in range(30):
             g.step("a3", 0, game=9, apply=False)
         assert eq(), "the mod is switched off: his own animation again"
-        assert not g.lib.t_hand(0, (F * 3)())
+        assert not g.lib.t_hand(0, (F * 3)()) and not g.lib.t_elbow(0, (F * 3)())
     done("the game's own pose is untouched without a clip, after a fade, when the mod stops, and in the legs while he puts them on")
 
 

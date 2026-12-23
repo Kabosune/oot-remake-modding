@@ -277,7 +277,7 @@ static struct { void *unit; int age, root, bone[WEB_JOINTS], finger[WEB_FINGERS]
 static Frame frames[3];
 static int newest = -1;                 // the last one finished
 static uint32_t unseen;                 // calc() calls since the last web_anim_apply
-static struct { V3 at[2]; uint32_t count; } hands;
+static struct { V3 at[2], elbow[2]; uint32_t count; } hands;        // of the last calc()
 static struct { Mtx theirs, ours; bool set; } kept[WEB_JOINTS + WEB_FINGERS];           // to tell the game's pose from ours
 
 static void *ptr_at(void *p, int offset) {
@@ -468,6 +468,8 @@ static void calc(void *unit, const Mtx *root, const V3 *scale) {
             get_world(unit, &w, body.bone[h ? J_WRIST_L : J_WRIST_R]);
             V3 along = { w.m[0][0], w.m[1][0], w.m[2][0] };
             hands.at[h] = add(mpos(&w), mul(along, (h ? .06f : -.06f) * web_anim_fit[frames[n].age].hip));
+            get_world(unit, &w, body.bone[h ? J_ARM2_L : J_ARM2_R]);
+            hands.elbow[h] = mpos(&w);
         }
         __atomic_fetch_add(&hands.count, 1, __ATOMIC_RELEASE);
     }
@@ -587,8 +589,15 @@ void web_anim_apply(uint64_t link_actor, const WebOut *out) {
     sequencer(actor, out->clip);
 }
 
+// Both are written when the model is worked out, after Link has moved: read before that (player_move), they are a frame old.
+static bool hands_known(void) { return way == BONES && body.unit && __atomic_load_n(&hands.count, __ATOMIC_ACQUIRE) && unseen < 20; }
 bool web_anim_hand(int hand, V3 *world) {
-    if (way != BONES || !body.unit || !__atomic_load_n(&hands.count, __ATOMIC_ACQUIRE) || unseen >= 20) return false;
+    if (!hands_known()) return false;
     *world = hands.at[hand == 1];
+    return true;
+}
+bool web_anim_elbow(int hand, V3 *world) {
+    if (!hands_known()) return false;
+    *world = hands.elbow[hand == 1];
     return true;
 }
