@@ -171,11 +171,13 @@ EXPORT void *sdk_other_hook(const char *name) {
     return nvnBootstrapLoader(name);
 }
 
-// ---- files: the SD card holds one file, the settings file, in memory ----
+// ---- files: the SD card holds the settings file, in memory, and one more file that can only be read ----
 #ifndef OLD_SDK   // the old system has no file functions at all
 typedef struct { void *handle; } file_t;
 EXPORT char sdk_file[16384];
 EXPORT int sdk_file_len = -1;            // -1: no file yet
+EXPORT char sdk_extra[65536], sdk_extra_path[96];      // the other file; a test fills in both
+EXPORT int sdk_extra_len = -1;
 EXPORT int sdk_mounts, sdk_writes, sdk_auto_abort = 1, sdk_mount_result;
 static const char settings_path[] = "kaesd:/kaegae/settings.txt";
 EXPORT uint32_t _ZN2nn2fs19MountSdCardForDebugEPKc(const char *name) { (void)name; sdk_mounts++; return (uint32_t)sdk_mount_result; }
@@ -189,6 +191,10 @@ EXPORT uint32_t _ZN2nn2fs10CreateFileEPKcl(const char *path, long size) {
     return 0;
 }
 EXPORT uint32_t _ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci(file_t *out, const char *path, int mode) {
+    if (sdk_extra_len >= 0 && same(path, sdk_extra_path)) {
+        out->handle = (void *)2;
+        return 0;
+    }
     if (!same(path, settings_path) || sdk_file_len < 0)
         return 0x202;   // path not found
     (void)mode;
@@ -196,10 +202,11 @@ EXPORT uint32_t _ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci(file_t *out, const cha
     return 0;
 }
 EXPORT uint32_t _ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvm(unsigned long *got, file_t f, long at, void *to, unsigned long size) {
-    (void)f;
+    const char *from = f.handle == (void *)2 ? sdk_extra : sdk_file;
+    long len = f.handle == (void *)2 ? sdk_extra_len : sdk_file_len;
     unsigned long n = 0;
-    for (; n < size && at + (long)n < sdk_file_len; n++)
-        ((char *)to)[n] = sdk_file[at + n];
+    for (; n < size && at + (long)n < len; n++)
+        ((char *)to)[n] = from[at + n];
     *got = n;
     return 0;
 }

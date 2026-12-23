@@ -64,7 +64,7 @@ class World:
     MODEL, GSYS, UNITS, ENTRY = (0x40036000 + i * 0x100 for i in range(4))
     UNIT = 0x40037000                                           # and 0x1000 on: the next Link's
 
-    def __init__(self, fakes, files, rays, settings="", child=False):
+    def __init__(self, fakes, files, rays, settings="", child=False, mod="kabosune.web-shooters", before=None):
         pack = tm.PACK
         self.g = g = tm.Game(fakes, files)
         main, vt = tm.MAIN_BASE, lambda n: tm.MAIN_BASE + pack["vtable"][n]["offset"]
@@ -111,7 +111,7 @@ class World:
         self.behind = False                                                  # his model a frame behind him, as the real game has it
         self.dt = 1 / 30
         if settings:
-            text = f"[kabosune.web-shooters]\n{settings}"
+            text = f"[{mod}]\n{settings}"
             g.p.write(g.sdk.exports["sdk_file"], text.encode())
             g.p.write(g.sdk.exports["sdk_file_len"], struct.pack("<i", len(text)))
         self.pos = [0.0, 0.0, 0.0]
@@ -119,6 +119,8 @@ class World:
         self.follow = None                                                   # a camera that stays this far from his model
         self.eye, self.back = (0.0, 2.0, 5.0), (0.0, 0.0, 1.0)              # behind him, looking along -z
         self.box(0, (-200, -1, -200), (200, 0, 200))                         # the floor
+        if before:
+            before(self)                                                     # the last moment before the mods start
         g.game("game_boot")
 
     def q(self, *pairs):

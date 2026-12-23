@@ -11,6 +11,11 @@ one (0.8.1, 0.8.2, ...). 1.0 comes when the basics won't need a redesign (the mo
 event and settings shapes, how mods are loaded, real hardware, the 1.0.0 symbol pack), not when
 every feature is in: after 1.0, new Cores never break older mods.
 
+## Emotes 0.2.0: a prototype (23 December 2026; works in Fritchii on 1.1.1; no download)
+
+[Emotes](../mods/emotes/README.md) (`kabosune.emotes`) plays one emote on Link's own bones, on the released Core 0.9.4. No animation comes with it. Core doesn't change.
+In the game: child and adult Link, his feet stay put, and he goes back to normal when he moves, fights, is hurt or a menu opens. Known flaw: it also starts while he holds a bomb.
+
 ## Web Shooters 0.1.1: a new mod (22 December 2026; works in Fritchii on 1.1.1; `releases/web-shooters.zip`)
 
 [Web Shooters](../mods/web-shooters/README.md) (`kabosune.web-shooters`): Spider-Man's web shooters with Fortnite's way of swinging, a port of dreddsy's GTA-6-Webshooters, GPL-3.0.

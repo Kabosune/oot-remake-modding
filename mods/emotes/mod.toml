@@ -1,0 +1,31 @@
+# Emotes' manifest: a core mod (no patches of its own; it runs on KaeGae Core). A prototype: one emote, not released.
+manifest = 1
+
+id       = "kabosune.emotes"
+name     = "Emotes"
+version  = "0.2.0"
+authors  = ["KaboWabo/Kabosune"]
+license  = "MIT"
+homepage = "https://github.com/Kabosune/oot-remake-modding"
+
+[game]
+title  = "0400486024DEC000"
+
+[input]
+play = "L+X"
+
+[core]
+api     = "0.8"
+sources = ["src/*.c"]
+events  = ["frame", "input", "player_move"]
+symbols = ["global:EventMgrPtr", "field:Actor.components", "function:ModelUnitFindBone", "function:ModelUnitSetLocal", "function:ModelUnitGetLocal",
+           "function:ModelUnitGetWorld", "function:ModelUnitCalcWorld"]
+
+[core.imports]                # system functions the mod imports itself, and which module exports them
+_ZN2nn2os13GetSystemTickEv = "sdk"
+_ZN2nn2os22GetSystemTickFrequencyEv = "sdk"
+_ZN2nn2fs19MountSdCardForDebugEPKc = "sdk"
+_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci = "sdk"
+_ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvm = "sdk"
+_ZN2nn2fs9CloseFileENS0_10FileHandleE = "sdk"
+_ZN2nn2fs19SetEnabledAutoAbortEb = "sdk"
