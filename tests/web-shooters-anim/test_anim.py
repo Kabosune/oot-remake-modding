@@ -270,7 +270,7 @@ def check_tilt(g):
 
 def check_reach(g):
     """The body leans along the web in the game, so the strand is never far from his own up. The arm gives way for his head: with
-    two hands both are held in front of the face, so there it is well off the line."""
+    two hands both are held in front of his hat or forehead, so there it is well off the line."""
     rnd = random.Random(3)
     off, miss = {False: [], True: []}, []
     for age in (0, 1):

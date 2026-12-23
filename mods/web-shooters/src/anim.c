@@ -67,15 +67,6 @@ static inline Quat qmix(Quat a, Quat b, float t) {      // the short way
     float s = qdot(a, b) < 0 ? -t : t, r = 1 - t;
     return qunit((Quat){ a.x * r + b.x * s, a.y * r + b.y * s, a.z * r + b.z * s, a.w * r + b.w * s });
 }
-static inline Quat qbetween(V3 a, V3 b) {               // unit vectors; the smallest turn from a to b
-    V3 c = cross(a, b);
-    float w = 1 + dot(a, b);
-    if (w < 1e-4f) {
-        c = __builtin_fabsf(a.x) < .8f ? cross(a, (V3){ 1, 0, 0 }) : cross(a, (V3){ 0, 1, 0 });
-        w = 0;
-    }
-    return qunit((Quat){ c.x, c.y, c.z, w });
-}
 
 typedef struct { float m[3][4]; } Mtx;                  // the game's 3x4: rows, the 4th column is the place
 static Quat mquat(const Mtx *t) {                       // without the scale
@@ -159,6 +150,9 @@ typedef struct {
     float reach[2];                     // how much each arm follows the strand; [0] right, [1] left, as in WebStrand
     float both;                         // how much the other hand holds it too
     V3 anchor;
+    Quat lean;                          // fwd / up as a turn, evened out
+    float dt;
+    uint32_t number;
 } Frame;
 
 static struct {
@@ -169,7 +163,9 @@ static struct {
     V3 to;                              // the end of the strand
     V3 slip;                            // a new strand: from its end to where the arm still points; it fades to nothing
     float slip_left;
-    float blend, left;                  // the running cross-fade: its length, what is left of it
+    float fade[WEB_JOINTS], since;      // the running cross-fade: its length for every joint, and how long it has been going
+    float blend, left;                  // the same for the rest: its length, what is left of it
+    V3 lean_v;                          // how fast f.lean turns
     Pose off, now;                      // off: what the last pose had more than the new clip when it began; it fades to nothing
     Frame f;
 } play = { .clip = -1 };
@@ -182,7 +178,31 @@ static float dt_since_last(void) {
     return clampf(dt, 0, .1f);
 }
 
+// The core may turn him round from one frame to the next (letting go, a wall). A body has weight: it follows like a damped spring,
+// about 1 / LEAN s behind. Turns are twice the sine of half the angle here, which is as good and needs no trigonometry.
+#define LEAN 26.f
+static V3 way_from(Quat to, Quat from) {                // the turn from `to` to `from`
+    Quat d = qmul(from, qconj(to));
+    return mul((V3){ d.x, d.y, d.z }, d.w < 0 ? -2 : 2);
+}
+static Quat way_on(V3 e, Quat to) {
+    float l = len(e);
+    if (l > 1.99f) e = mul(e, 1.99f / l), l = 1.99f;
+    return qunit(qmul((Quat){ e.x / 2, e.y / 2, e.z / 2, root2(1 - l * l / 4) }, to));
+}
+static void lean_on(Frame *f, float dt) {
+    V3 up = unit3(f->up, (V3){ 0, 1, 0 }), side = unit3(cross(up, f->fwd), qrot(f->lean, (V3){ 1, 0, 0 })), ahead = cross(side, up);
+    Mtx m = { { { side.x, up.x, ahead.x, 0 }, { side.y, up.y, ahead.y, 0 }, { side.z, up.z, ahead.z, 0 } } };
+    Quat to = mquat(&m);
+    if (play.tilt <= 0) { f->lean = to, play.lean_v = (V3){ 0, 0, 0 }; return; }
+    float x = LEAN * dt, k = 1 / (1 + x + .48f * x * x + .235f * x * x * x);
+    V3 e = way_from(to, f->lean), t = mul(add(play.lean_v, mul(e, LEAN)), dt);
+    play.lean_v = mul(sub(play.lean_v, mul(t, LEAN)), k);
+    f->lean = way_on(mul(add(e, t), k), to);
+}
+
 #define SLIP .2f
+#define QUICK 7.f                       // of a cross-fade: about 9 degrees a frame at 60, at its fastest half as much again
 static bool two_hands(int clip) { return (clip >= WEB_CLIP_b1 && clip <= WEB_CLIP_b5r) || clip == WEB_CLIP_up2 || clip == WEB_CLIP_down2 || clip == WEB_CLIP_hang; }
 
 static void advance(const WebOut *out, float dt) {
@@ -194,17 +214,26 @@ static void advance(const WebOut *out, float dt) {
         clip_pose(clip, out->clip_phase * SECONDS[clip], &next);
         if (clip != play.clip || out->clip_time < play.clip_time - .001f) {      // another clip, or the same one again
             if (shown) {
-                for (int j = 0; j < WEB_JOINTS; j++) play.off.j[j] = qmul(play.now.j[j], qconj(next.j[j]));
+                for (int j = 0; j < WEB_JOINTS; j++) {
+                    play.off.j[j] = qmul(play.now.j[j], qconj(next.j[j]));
+                    float turn = len(way_from(play.now.j[j], next.j[j]));       // a long way round takes longer (a somersault cut short)
+                    play.fade[j] = turn / QUICK > blend ? turn / QUICK : blend;
+                }
+                play.since = 0;
                 play.off.move = sub(play.now.move, next.move);
                 for (int h = 0; h < 2; h++) play.off.grip[h] = play.now.grip[h] - next.grip[h];
                 play.blend = play.left = blend;
             } else {
-                play.left = 0;                                                   // from the game's own pose: the ramps below do it
+                play.left = 0, play.since = 9;                                   // from the game's own pose: the ramps below do it
             }
         }
         play.left = play.left > dt ? play.left - dt : 0;
+        play.since += dt;
         float k = play.left > 0 ? smooth(play.left / play.blend) : 0;
-        for (int j = 0; j < WEB_JOINTS; j++) play.now.j[j] = k > 0 ? qunit(qmul(qmix(ONE, play.off.j[j], k), next.j[j])) : next.j[j];
+        for (int j = 0; j < WEB_JOINTS; j++) {
+            float k = play.since < play.fade[j] ? smooth(1 - play.since / play.fade[j]) : 0;
+            play.now.j[j] = k > 0 ? qunit(qmul(qmix(ONE, play.off.j[j], k), next.j[j])) : next.j[j];
+        }
         play.now.move = add(next.move, mul(play.off.move, k));
         for (int h = 0; h < 2; h++) play.now.grip[h] = clampf(next.grip[h] + play.off.grip[h] * k, 0, 1);
         play.clip_time = out->clip_time;
@@ -212,6 +241,7 @@ static void advance(const WebOut *out, float dt) {
     play.clip = clip;
     play.upper = toward(play.upper, clip >= 0, dt / blend);
     play.lower = toward(play.lower, clip >= 0 && !web_anim_clip[clip].upper, dt / blend);
+    if (out->holds_link) play.f.fwd = out->fwd, play.f.up = out->up, lean_on(&play.f, dt);
     play.tilt = toward(play.tilt, clip >= 0 && out->holds_link, dt / .2f);
     bool on = clip >= 0 && out->strand[0].on && !out->strand[0].loose;
     bool two = two_hands(clip) || out->strand[0].hand == 1;                      // hand 1: both hold it, the right one is the upper one
@@ -236,7 +266,7 @@ static void advance(const WebOut *out, float dt) {
     f->pose.grip[0] = mix(play.now.grip[0], play.now.grip[1], smooth(play.borrow));
     f->upper = smooth(play.upper), f->lower = smooth(play.lower), f->tilt = smooth(play.tilt);
     for (int h = 0; h < 2; h++) f->reach[h] = smooth(play.reach[h]);
-    if (out->holds_link) f->fwd = out->fwd, f->up = out->up;
+    f->dt = dt, f->number++;
 }
 
 // ---------------------------------------------------------------- Link's unit
@@ -270,10 +300,12 @@ static int64_t at_components = -1;
 static uintptr_t want[5];
 
 static enum { NOT_READY, BONES, SEQUENCER, NOTHING } way;
+enum { ARM = J_WRIST_R - J_ARM1_L + 1 };
 struct Body {
     void *unit, *names, *skeleton;
     int age, root, bone[WEB_JOINTS], finger[WEB_FINGERS];
     struct { Mtx theirs, ours; bool set; } kept[WEB_JOINTS + WEB_FINGERS];   // to tell the game's pose from ours; calc() only
+    struct { Quat was[ARM], now[ARM]; uint32_t number; bool set; } arm;       // the arms of the last two frames; calc() only
 };
 static Body bodies[3];                  // the newest and the ones before it
 static Body *body;                      // Link's, or 0
@@ -334,7 +366,14 @@ static void bone_back(Body *b, int slot, int bone) {
     b->kept[slot].set = false;
 }
 
-#define HEAD_R .2f                      // his head with hair and a wrist beside it, in heights of the hips
+// Where hands can be round his head, in heights of the hips, from the head's joint: x his left, y up, z ahead, as his chest is turned.
+// Measured on the two models: the child's head is big and his arms only just get past it, so his numbers are his own.
+// r, top: half as wide as hair and hat with a wrist beside it, and as high. hold: right and left wrist with both hands on a strand.
+// back: how far those may go back over the head with the strand.
+static const struct { float r, top; V3 hold[2]; float back; } HEAD[2] = {
+    { .22f, .45f, { { -.10f, .26f, .21f }, { .11f, .20f, .22f } }, .25f },     // child
+    { .17f, .30f, { { -.08f, .34f, .09f }, { .07f, .25f, .14f } }, .6f },      // adult
+};
 typedef struct { Quat q[WEB_JOINTS]; V3 p[WEB_JOINTS]; Quat lq[WEB_JOINTS]; V3 lp[WEB_JOINTS]; Quat q0; V3 p0; float size; } Chain;
 
 static void chain_from(Chain *c, int from) {
@@ -346,36 +385,79 @@ static void chain_from(Chain *c, int from) {
     }
 }
 
-// Two-bone reach: bends the elbow to the right length and turns the arm so the wrist is at `goal`, or on the way to it as far as
-// the arm goes. The elbow stays on the side the clip has it.
-static void reach(Chain *c, const WebAnimFit *fit, int right, V3 goal, float how) {
+// Two-bone reach: the wrist goes to `goal`, or as far towards it as the arm is long, the elbow to the side of `out`.
+// Built from nothing, not turned on from the clip's arm: so the arm can't be wrung, whatever the clip does.
+static void reach(Chain *c, const WebAnimFit *fit, int right, V3 goal, V3 out, V3 line, float how) {
     int a1 = J_ARM1_L + right, a2 = J_ARM2_L + right, wr = J_WRIST_L + right;
     float a = len(c->lp[a2]) * c->size, b = len(c->lp[wr]) * c->size;
-    V3 s = c->p[a1], way_to = sub(goal, s);
-    float d = clampf(len(way_to), __builtin_fabsf(a - b) + .15f * (a < b ? a : b), (a + b) * .995f);
     if (a < 1e-4f || b < 1e-4f) return;
-    float cosine = clampf((d * d - a * a - b * b) / (2 * a * b), -1, 1);    // of the bend: 1 = straight
-    float ch = root2((1 + cosine) / 2), sh = root2((1 - cosine) / 2);
-    Quat bend = { 0, right ? sh : -sh, 0, ch };                              // the elbow's hinge, as in rig.py
+    V3 s = c->p[a1], way_to = sub(goal, s), dir = unit3(way_to, (V3){ 0, 1, 0 });
+    float d = clampf(len(way_to), __builtin_fabsf(a - b) + .15f * (a < b ? a : b), (a + b) * .995f);
+    float along = (a * a - b * b + d * d) / (2 * d), high = root2(a * a - along * along);
+    V3 aside = unit3(sub(out, mul(dir, dot(out, dir))), cross(dir, (V3){ 0, 0, 1 }));
+    V3 x = unit3(add(mul(dir, along), mul(aside, high)), dir), fore = unit3(sub(mul(dir, d), mul(x, a)), dir);
+    // in the T pose the arm points to his side (x), and the elbow bends it ahead (z)
+    float cosine = clampf(dot(x, fore), -1, 1), ch = root2((1 + cosine) / 2), sh = root2((1 - cosine) / 2);
+    V3 z = unit3(sub(fore, mul(x, cosine)), mul(aside, -1));
+    if (right) x = mul(x, -1);
+    V3 y = cross(z, x);
+    Mtx m = { { { x.x, y.x, z.x, 0 }, { x.y, y.y, z.y, 0 }, { x.z, y.z, z.z, 0 } } };
+    Quat upper = mquat(&m), bend = { 0, right ? sh : -sh, 0, ch };
+    c->lq[a1] = qmix(c->lq[a1], qunit(qmul(qconj(c->q[web_anim_parent[a1]]), qmul(upper, fit->b[a1]))), how);
     c->lq[a2] = qmix(c->lq[a2], qunit(qmul(qmul(fit->a[a2], bend), fit->b[a2])), how);
-    chain_from(c, a1);
-    V3 is = unit3(sub(c->p[wr], s), (V3){ 0, 1, 0 }), to = unit3(way_to, is);
-    Quat turn = qmix(ONE, qbetween(is, to), how);
-    c->lq[a1] = qunit(qmul(qconj(c->q[web_anim_parent[a1]]), qmul(turn, c->q[a1])));
+    // the fist: turned so that the strand runs out on the thumb's side, as far as a forearm turns
+    Quat arm = qmul(upper, bend);
+    V3 l = qrot(qconj(arm), line);
+    float m2 = root2(l.y * l.y + l.z * l.z);
+    if (m2 > .15f && l.y > 0) {
+        float co = clampf(l.z / m2, -.85f, 1), w = how * smooth(clampf((m2 - .15f) / .4f, 0, 1)) * (l.z > 0 ? 1 : clampf(l.y / m2 * 3, 0, 1));
+        Quat roll = { -root2((1 - co) / 2), 0, 0, root2((1 + co) / 2) };
+        c->lq[wr] = qmix(c->lq[wr], qunit(qmul(qmul(fit->a[wr], roll), fit->b[wr])), w);
+    }
     chain_from(c, a1);
 }
 
-// Keeps a wrist out of his face and hair: near the head it goes round to `side` (-1 right, 1 left) and to the front.
+// Keeps the web hand out of his face and hair: near the head it goes round to `side` (-1 right, 1 left) and to the front.
 // From the far side there is no way round: there the arm lets go of the line (*how) and stays where the clip has it.
-static V3 clear_of_head(const Chain *c, const WebAnimFit *fit, float hip, V3 at, float side, float front, float *how) {
-    Quat q = qmul(c->q[J_HEAD], qconj(fit->b[J_HEAD]));                      // turns x left, y up, z ahead into the world
-    V3 o = qrot(qconj(q), sub(at, c->p[J_HEAD]));
-    float r = HEAD_R * hip, high = o.y / hip;
-    float out = root2(o.x * o.x + o.z * o.z);
-    float level = smooth(clampf((high + .3f) / .2f, 0, 1)) * smooth(clampf((.75f - high) / .2f, 0, 1));
+// `o` and what it gives back: as in HEAD.
+static V3 clear_of_head(int age, V3 o, float side, float front, float *how) {
+    float r = HEAD[age].r, out = root2(o.x * o.x + o.z * o.z);
+    float level = smooth(clampf((o.y + .3f) / .2f, 0, 1)) * smooth(clampf((HEAD[age].top + .3f - o.y) / .2f, 0, 1));
     float w = level * smooth(clampf((1.6f * r - out) / (.9f * r), 0, 1));
     if (out > .75f * r) *how *= 1 - level * smooth(clampf((out / r - .75f) / .25f, 0, 1)) * smooth(clampf(-.25f - (o.x * side + o.z * front) / out * 2.5f, 0, 1));
-    return add(at, qrot(q, (V3){ (side * r * 1.1f - o.x) * w, 0, (front * r * 1.1f - o.z) * w }));
+    return add(o, (V3){ (side * r * 1.1f - o.x) * w, 0, (front * r * 1.1f - o.z) * w });
+}
+
+// Both hands on it: in front of his hat or forehead, where they leave his eyes free. A strand well ahead of him is held out ahead.
+static V3 both_hold(int age, int left, V3 line, float arm) {
+    V3 at = HEAD[age].hold[left], chest = { 0, -.15f, 0 }, from = sub(at, chest);
+    float f = root2(line.y * line.y + line.z * line.z), ahead = line.z <= 0 ? 0 : line.y <= 0 ? 1 : smooth(clampf((line.z / (f + 1e-5f) - .64f) / .3f, 0, 1));
+    V3 far = add(mul(line, arm * (left ? .72f : .9f)), (V3){ left ? .05f : -.05f, 0, 0 });
+    from.x += line.x * .35f;
+    if (line.z < 0) from.z += line.z * .47f * HEAD[age].back;
+    return add(chest, add(mul(from, 1 - ahead), mul(far, ahead)));
+}
+
+// The arms from one frame to the next: a little behind while they follow a strand, and never faster than an arm can be
+static void arms_on(Body *b, Chain *c, const Frame *f, const float how[2]) {
+    if (b->arm.number != f->number) {
+        b->arm.set = b->arm.set && f->number - b->arm.number == 1;
+        for (int i = 0; i < ARM; i++) b->arm.was[i] = b->arm.now[i];
+        b->arm.number = f->number;
+    }
+    for (int i = 0; i < ARM; i++) {
+        Quat to = c->lq[J_ARM1_L + i];
+        if (b->arm.set) {
+            float x = f->dt / .03f, w = mix(1, 1 - 1 / (1 + x + .48f * x * x), how[!(i & 1)]);
+            V3 e = way_from(to, b->arm.was[i]);
+            float l = len(e), most = (i < 4 ? 20 : 12) * f->dt;      // radians, near enough: 19 degrees in 1/60 s, the hand 11
+            if (l * w > most) w = most / l;
+            to = qmix(b->arm.was[i], to, w);
+        }
+        c->lq[J_ARM1_L + i] = b->arm.now[i] = to;
+    }
+    b->arm.set = true;
+    chain_from(c, J_ARM1_L);
 }
 
 static void put_pose(Body *b, const Frame *f, const Mtx *root, float size) {
@@ -399,10 +481,7 @@ static void put_pose(Body *b, const Frame *f, const Mtx *root, float size) {
         Quat ours = qmul(qmul(fit->a[j], f->pose.j[j]), fit->b[j]);
         c.lp[j] = mpos(&m[j]);
         if (j == J_ROOT) {                               // the whole body: leaning with the web, about the hips
-            V3 up = unit3(f->up, (V3){ 0, 1, 0 }), side = unit3(cross(up, f->fwd), qrot(c.q0, (V3){ 1, 0, 0 }));
-            V3 ahead = cross(side, up);
-            Mtx lean = { { { side.x, up.x, ahead.x, 0 }, { side.y, up.y, ahead.y, 0 }, { side.z, up.z, ahead.z, 0 } } };
-            Quat fix = qmix(ONE, qmul(qconj(c.q0), mquat(&lean)), f->tilt);
+            Quat fix = qmix(ONE, qmul(qconj(c.q0), f->lean), f->tilt);
             ours = qmul(fix, ours);
             V3 p = add((V3){ 0, fit->hip, 0 }, qrot(fix, mul(f->pose.move, fit->hip)));
             c.lp[j] = add(mul(c.lp[j], 1 - w), mul(p, w));
@@ -411,33 +490,39 @@ static void put_pose(Body *b, const Frame *f, const Mtx *root, float size) {
     }
     chain_from(&c, 0);
 
-    float hand_w[2] = { f->reach[0] * f->upper, f->reach[1] * f->upper };    // right, left
+    float hand_w[2] = { f->reach[0] * f->upper, f->reach[1] * f->upper }, used[2] = { 0, 0 };    // right, left
     float hip = fit->hip * c.size;
-    V3 grip = { 0, 0, 0 };
+    Quat chest = qmul(c.q[J_SPINE2], qconj(fit->b[J_SPINE2])), out_of = qconj(chest);   // turns x left, y up, z ahead into the world
     for (int k = 0; k < 2; k++) {
         int right = !k;                                      // joints come left, right; the right arm first
-        float how = hand_w[right ? 0 : 1];
+        float how = hand_w[k];
         if (how <= 0) continue;
         int a1 = J_ARM1_L + right;
-        float arm = (len(c.lp[a1 + 2]) + len(c.lp[a1 + 4])) * c.size;
+        float arm = (len(c.lp[a1 + 2]) + len(c.lp[a1 + 4])) * c.size, side = right ? -1 : 1;
         V3 s = c.p[a1], to = sub(f->anchor, s);
         float far = len(to);
         how *= clampf(far / arm * 2 - 1, 0, 1);          // too near to point at
         if (how <= 0) continue;
-        V3 goal, dir = mul(to, 1 / far);
-        if (k && hand_w[right ? 1 : 0] > 0) {            // the second hand takes the same strand, a hand's width below the first
-            V3 line = unit3(sub(f->anchor, grip), dir);
-            goal = clear_of_head(&c, fit, hip, sub(grip, mul(line, arm * .3f)), right ? -.2f : .2f, .98f, &how);
-        } else {
-            goal = add(s, mul(dir, mix(clampf(len(sub(c.p[a1 + 4], s)), arm * .8f, arm), arm * .97f, .5f)));
-            goal = clear_of_head(&c, fit, hip, goal, (right ? -1 : 1) * mix(.9f, -.1f, f->both), mix(.44f, 1, f->both), &how);
+        V3 dir = mul(to, 1 / far), line = qrot(out_of, dir), at = c.p[J_HEAD];
+        V3 one = mul(qrot(out_of, sub(add(s, mul(dir, arm * .97f)), at)), 1 / hip);
+        float one_how = how;
+        one = clear_of_head(f->age, one, side * .97f, .22f, &one_how);
+        V3 goal = add(one, mul(sub(both_hold(f->age, k, line, arm / hip), one), k ? 1 : f->both));
+        how = k ? how : mix(one_how, how, f->both);
+        // behind his back or under him: let go of the line a little instead of twisting round
+        how *= clampf((line.z + line.y * .6f + .85f) / .5f, 0, 1);
+        V3 elbow = { side, -.8f * clampf(line.z, 0, 1), mix(-.45f, -.1f, f->both) };
+        if (k) {                                             // the second hand is below the first one, seen along the strand
+            float over = dot(sub(goal, mul(qrot(out_of, sub(c.p[J_WRIST_R], at)), 1 / hip)), line) + .04f;
+            if (over > 0) goal = sub(goal, mul(line, over * f->both));
         }
-        // straight against the clip (the web is behind his back or under him): let go of the line a little instead of twisting round
-        V3 is = unit3(sub(c.p[a1 + 4], s), dir);
-        how *= clampf((dot(is, dir) + .8f) / .5f, 0, 1);
-        reach(&c, fit, right, goal, how);
-        if (!k) grip = c.p[a1 + 4];
+        V3 ball = { 0, .1f, 0 }, off = sub(goal, ball);      // wherever that is: not in his head
+        float room = HEAD[f->age].r * 1.28f, l = len(off);
+        if (l < room) goal = add(ball, mul(unit3(off, (V3){ 0, 0, 1 }), room));
+        reach(&c, fit, right, add(at, qrot(chest, mul(goal, hip))), qrot(chest, elbow), dir, how);
+        used[k] = how;
     }
+    arms_on(b, &c, f, used);
 
     for (int j = 0; j < WEB_JOINTS; j++) bone_set(b, j, b->bone[j], c.lq[j], c.lp[j]);
 
@@ -469,6 +554,7 @@ static void calc(void *unit, const Mtx *root, const V3 *scale) {
         if (here && (f.upper > 0 || f.lower > 0)) {
             put_pose(b, &f, root, scale ? scale->x : 1);
         } else {
+            b->arm.set = false;
             for (int j = 0; j < WEB_JOINTS; j++) bone_back(b, j, b->bone[j]);
             for (int i = 0; i < WEB_FINGERS; i++) bone_back(b, WEB_JOINTS + i, b->finger[i]);
         }
@@ -555,6 +641,7 @@ static bool take_unit(void *actor) {                      // finds Link's body a
         for (int i = 0; i < WEB_JOINTS; i++) b->bone[i] = bone[i];
         for (int i = 0; i < WEB_FINGERS; i++) b->finger[i] = find_bone(unit, &web_anim_finger[i]);
         for (int i = 0; i < LEN(b->kept); i++) b->kept[i].set = false;
+        b->arm.set = false;
         b->age = thigh > (web_anim_fit[0].thigh + web_anim_fit[1].thigh) / 2;
         play.upper = play.lower = play.tilt = play.left = play.reach[0] = play.reach[1] = 0;
         play.clip = -1;

@@ -92,15 +92,15 @@ def moves(seconds, *keys, rate=10, ground=False, upper=False):
 # ---------------------------------------------------------------- swinging on one hand (the right), five places on the arc
 WEB = dict(aR=(164, 72, 10, 0), gR=(1,), wR=(-8, 0))                      # the web arm; the strand decides its last few degrees
 ARC1 = {
-    1: P(WEB, spine=(-14, -6, 0), head=(16, 8, 0), aL=(48, 120, 28, 0), lL=(-22, 8, 62, 45, 5), lR=(-6, 6, 88, 40, 5)),    # just caught it: chest out, legs behind
+    1: P(WEB, spine=(-14, -6, 0), head=(16, 8, 0), aL=(50, 106, 30, 0), lL=(-22, 8, 62, 45, 5), lR=(-6, 6, 88, 40, 5)),    # just caught it: chest out, legs behind
     2: P(WEB, spine=(-6, -12, 3), head=(8, 10, 0), aL=(62, 100, 22, 0), lL=(-14, 8, 30, 50, 5), lR=(48, 8, 82, 35, 8)),    # dropping in: right knee leads
-    3: P(WEB, spine=(-16, -8, 0), head=(6, 6, 0), aL=(38, 145, 12, 0), lL=(-20, 6, 18, 60, 5), lR=(-10, 5, 34, 60, 5)),    # the bottom, flat out: one long line
+    3: P(WEB, spine=(-16, -8, 0), head=(6, 6, 0), aL=(46, 116, 14, 0), lL=(-20, 6, 18, 60, 5), lR=(-10, 5, 34, 60, 5)),    # the bottom, flat out: one long line
     4: P(WEB, spine=(14, -10, 0), head=(-4, 8, 0), aL=(74, 60, 20, 0), lL=(72, 10, 22, 45, 5), lR=(48, 8, 40, 45, 5)),     # up the far side: legs kicked ahead
     5: P(WEB, spine=(20, 10, -4), head=(-8, -14, 0), aL=(92, 84, 24, 0), lL=(96, 16, 102, 35, 8), lR=(58, 12, 96, 40, 8)),  # the top: knees up, looking for the next one
 }
 # leaning into a turn: the hips swing out, the inside leg folds, the free arm balances
 LEAN_L = dict(root=(0, 10, -20), spine=(2, 8, 12), head=(0, 12, 6), lL=(8, 6, 18), lR=(-4, 16, -8), aL=(22, -8, 0))
-LEAN_R = dict(root=(0, -10, 20), spine=(2, -8, -12), head=(0, -12, -6), lR=(8, 6, 18), lL=(-4, 16, -8), aL=(34, 6, -6))
+LEAN_R = dict(root=(0, -10, 20), spine=(2, -8, -12), head=(0, -12, -6), lR=(8, 6, 18), lL=(-4, 16, -8), aL=(34, -2, -6))
 
 
 def swing1(p):
@@ -114,8 +114,8 @@ ARC2 = {
     1: P(WEB2, spine=(-18, 0, 0), head=(18, 0, 0), lL=(-20, 6, 76, 45, 5), lR=(-24, 6, 58, 45, 5)),
     2: P(WEB2, spine=(-4, 6, 0), head=(10, -4, 0), lL=(42, 8, 78, 40, 8), lR=(-16, 6, 36, 50, 5)),
     3: P(WEB2, spine=(-18, 0, 0), head=(8, 0, 0), lL=(-14, 5, 20, 62, 5), lR=(-20, 5, 26, 62, 5)),
-    4: P(WEB2, spine=(16, 0, 0), head=(-4, 0, 0), lL=(80, 14, 12, 50, 8), lR=(72, 14, 18, 50, 8)),
-    5: P(WEB2, spine=(22, 0, 0), head=(-6, 0, 0), lL=(104, 24, 108, 30, 12), lR=(98, 24, 112, 30, 12)),
+    4: P(WEB2, spine=(10, 0, 0), head=(-8, 0, 0), lL=(80, 14, 12, 50, 8), lR=(72, 14, 18, 50, 8)),
+    5: P(WEB2, spine=(14, 0, 0), head=(-10, 0, 0), lL=(104, 24, 108, 30, 12), lR=(98, 24, 112, 30, 12)),
 }
 LEAN2_L = {k: v for k, v in LEAN_L.items() if k != "aL"}
 LEAN2_R = {k: v for k, v in LEAN_R.items() if k != "aL"}
@@ -152,14 +152,14 @@ CLIPS["down2"] = moves(.5, (0, P(AIR, spine=(0, 0, 0), aL=(84, 74, 116, 0), aR=(
 # ---------------------------------------------------------------- low over the ground, and hanging still
 CLIPS["low"] = loop(4.2, P(WEB, root=(-24, 0, 0), spine=(24, -8, 0), head=(4, 8, 0), aL=(60, 100, 26, 0), lL=(100, 8, 34, 40, 5), lR=(86, 8, 62, 35, 5)),
                     ("root", (4, 6, 4), 1, 0), ("spine", (4, 4, 3), 2, .2), ("aL", (9, 14, 8), 1, .3), ("aL", (4, 0, 6), 3, 0), ("lL", (6, 2, 14, 5), 2, 0), ("lR", (6, 2, 14, 5), 2, .45), ("head", (3, 9, 2), 1, .4))
-CLIPS["hang"] = loop(3.2, P(aR=(158, 40, 14, 0), aL=(128, 16, 62, 0), gR=(1,), gL=(1,), spine=(6, -4, 0), head=(4, 8, 0), lL=(38, 4, 76, 35, 0), lR=(10, 4, 24, 50, 0)),
+CLIPS["hang"] = loop(3.2, P(aR=(158, 40, 14, 0), aL=(128, 16, 62, 0), gR=(1,), gL=(1,), spine=(2, -4, 0), head=(-4, 8, 0), lL=(38, 4, 76, 35, 0), lR=(10, 4, 24, 50, 0)),
                      ("root", (3, 7, 3), 1, 0), ("spine", (3, 3, 2), 1, .25), ("head", (4, 16, 2), 1, .5), ("lL", (5, 1, 7, 6), 1, .3), ("lR", (6, 1, 5, 6), 1, .6), ("aL", (0, 0, 4), 2, 0), ("aR", (0, 0, 4), 2, .5))
 # skimming the street on the inside of a turn: legs reach ahead, pass under, trail
 GROUND = {
     1: P(WEB, root=(-10, 14, -26), spine=(4, 6, 12), head=(4, -8, 8), aL=(46, 88, 16, 0), lL=(62, 14, 30, 5, 5), lR=(34, 10, 74, 25, 5)),
     2: P(WEB, root=(-16, 10, -30), spine=(12, 4, 14), head=(2, -6, 8), aL=(40, 78, 12, 0), lL=(78, 14, 58, 10, 5), lR=(58, 10, 84, 15, 5)),
     3: P(WEB, root=(-8, 6, -28), spine=(8, 0, 12), head=(4, -4, 8), aL=(44, 104, 14, 0), lL=(48, 16, 96, 20, 5), lR=(76, 10, 92, 20, 5)),
-    4: P(WEB, root=(4, 0, -22), spine=(-6, -4, 10), head=(8, 0, 6), aL=(60, 116, 18, 0), lL=(4, 12, 74, 40, 5), lR=(44, 10, 66, 35, 5)),
+    4: P(WEB, root=(4, 0, -22), spine=(-6, -4, 10), head=(8, 0, 6), aL=(60, 100, 20, 0), lL=(4, 12, 74, 40, 5), lR=(44, 10, 66, 35, 5)),
 }
 for k, p in GROUND.items():
     m = flip(p)                                            # to the other side, but the web stays in the right hand
@@ -209,7 +209,7 @@ CLIPS["fallinto"] = moves(1.1, (0, DOWN), (.35, P(FALL, root=(-6, 0, 0), spine=(
                           (.75, P(FALL, root=(12, 0, 0), aL=(108, 82, 36, 0), aR=(104, 80, 40, 0))), (1.1, FALL), rate=8)
 CLIPS["fallloop"] = loop(2.4, FALL, ("root", (3, 5, 4), 1, .5), ("spine", (3, 4, 3), 1, .5), ("aL", (13, 7, 10), 2, 0), ("aR", (13, 7, 10), 2, .4), ("lL", (14, 2, 13, 6), 2, 0), ("lR", (14, 2, 13, 6), 2, .5),
                          ("head", (3, 8, 2), 1, .5), rate=6)
-CLIPS["freefall"] = loop(1.6, P(root=(74, 0, 0), spine=(-16, 0, 0), head=(-34, 0, 0), aL=(34, 118, 12, 0), aR=(34, 118, 12, 0), gL=(.1,), gR=(.1,), lL=(-8, 8, 22, 58, 5), lR=(-14, 8, 30, 58, 5)),   # diving, arms swept back
+CLIPS["freefall"] = loop(1.6, P(root=(74, 0, 0), spine=(-16, 0, 0), head=(-34, 0, 0), aL=(40, 104, 14, 0), aR=(40, 104, 14, 0), gL=(.1,), gR=(.1,), lL=(-8, 8, 22, 58, 5), lR=(-14, 8, 30, 58, 5)),   # diving, arms swept back
                          ("root", (3, 0, 7), 1, 0), ("spine", (2, 3, 3), 2, .2), ("aL", (6, 5, 5), 2, 0), ("aR", (6, 5, 5), 2, .5), ("lL", (6, 1, 9, 3), 2, 0), ("lR", (6, 1, 9, 3), 2, .5), rate=8)
 CLIPS["wall"] = moves(.6, (0, P(spine=(6, 0, 0), aL=(98, 30, 14, 0), aR=(102, 30, 14, 0), wL=(-50, 0), wR=(-50, 0), gL=(0,), gR=(0,), lL=(78, 16, 48, -15, 8), lR=(56, 14, 46, -10, 8))),            # hands and feet take the hit, then push off
                       (.16, P(root=(6, 0, 0), spine=(22, 0, 0), head=(-14, 0, 0), aL=(84, 44, 96, 0), aR=(88, 44, 96, 0), wL=(-55, 0), wR=(-55, 0), gL=(0,), gR=(0,), lL=(104, 22, 118, -10, 10), lR=(82, 20, 112, -5, 10))),
@@ -248,6 +248,9 @@ CLIPS["castskid"] = moves(.8, (0, P(SKID["fast"], aR=(60, 80, 110, 0), gR=(.8,))
                           (.4, P(SKID["fast"], spine=(16, -4, 0), aR=(146, 44, 18, 0), gR=(1,))), (.8, P(SKID["fast"], root=(-14, -8, 0), spine=(8, 0, 0), aR=(158, 60, 12, 0), gR=(1,), lL=(40, 8, 16, -5, 5), lR=(56, 12, 96, 22, 8))), ground=True)
 
 # ---------------------------------------------------------------- putting the web shooters on: right hand to left wrist, the other way round, flick both
-CLIPS["equip"] = moves(1.4, (0, P()), (.25, P(spine=(8, 6, 0), head=(22, 10, 0), aL=(44, 14, 88, 0), aR=(52, 2, 104, 0), gL=(.8,), gR=(.3,))), (.42, P(spine=(8, 8, 0), head=(24, 10, 0), aL=(46, 12, 92, 0), aR=(54, -4, 112, 0), gL=(.9,), gR=(.8,))),
-                       (.68, P(spine=(8, -6, 0), head=(22, -10, 0), aR=(44, 14, 88, 0), aL=(52, 2, 104, 0), gR=(.8,), gL=(.3,))), (.85, P(spine=(8, -8, 0), head=(24, -10, 0), aR=(46, 12, 92, 0), aL=(54, -4, 112, 0), gR=(.9,), gL=(.8,))),
+GRIP = dict(aL=(34, -13, 75, 41), aR=(17, 29, 106, 43))                    # the left forearm level in front of him, the right hand round its wrist
+GRIP_R = dict(aL=GRIP["aR"], aR=GRIP["aL"])
+CLIPS["equip"] = moves(1.4, (0, P()), (.25, P(GRIP, spine=(8, 6, 0), head=(18, 8, 0), gL=(.8,), gR=(.3,))), (.42, P(GRIP, spine=(10, 8, 0), head=(20, 8, 0), gL=(.9,), gR=(.8,))),
+                       (.55, P(spine=(6, 0, 0), head=(16, 0, 0), aL=(34, 34, 84, 20), aR=(34, 34, 84, 20), gL=(.5,), gR=(.5,))),
+                       (.68, P(GRIP_R, spine=(8, -6, 0), head=(18, -8, 0), gR=(.8,), gL=(.3,))), (.85, P(GRIP_R, spine=(10, -8, 0), head=(20, -8, 0), gR=(.9,), gL=(.8,))),
                        (1.08, P(spine=(-4, 0, 0), head=(4, 0, 0), aL=(58, 34, 22, 0), aR=(58, 34, 22, 0), wL=(-40, 0), wR=(-40, 0), gL=(0,), gR=(0,))), (1.4, P()), upper=True)
