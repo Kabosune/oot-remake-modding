@@ -105,6 +105,30 @@ night light from 16:00, and **works**: 3 of 3 fresh starts, enemies by day and n
 Link doesn't feel the invisible one. [Results](../map-builder.md#enemies-on-slopes). **Next:** such ramps over the 1 m steps of a block world. Several steps in a row, corners, narrow ramps and other
 enemies haven't been tried.
 
+### Unfinished: enemies on block hills (branch `Kabosune/feat-block-hills`, 22 December 2026)
+
+Nothing of this has been in the game. `[enemy_hills]` in a map file (empty for the whole map, or `from = [x, z]`, `to = [x, z]`) lets enemies walk on the ground of boxes and blocks and over 1 m steps.
+
+- `tools/navfile.py` writes walking meshes of any size. From their own numbers and two small template files it rebuilds 77 of the game's 77 single-scene meshes byte for byte. **How the game counts the cost of
+  a route link isn't known;** ours is the distance. That is a guess.
+- `tools/blockwalk.py` finds the ground, at least two blocks wide because the Wolfos's body has a radius of 1 m, and makes the faces and the ramps only enemies touch.
+- `maps/hills/make.py` makes the maps K1 (H6 with a mesh from the new writer, 36 faces, 3 route groups) and K2 (a block hill with corners, a path two blocks wide and one that is narrower).
+
+| Build | Faces | Mesh | Ramp bodies | Ground wide enough | Largest joined piece |
+|---|---|---|---|---|---|
+| K1 | 36 | 11 KB | 1 | | |
+| K2 | 70 | 20 KB | 1 | 986 of 1,176 m2 | 986 m2 |
+| K3: S61 with `from = [-46, -10]`, `to = [-2, 30]` | 760 | 157 KB | 1 | 1,641 of 2,032 m2 | 1,256 m2 (62 %), the Wolfos's |
+| K4: S61, whole map | 11,808 | 2.4 MB | 8 | 21,964 of 27,170 m2 | 12,956 m2 (48 %). The Wolfos's has 2,927 m2 (11 %) |
+
+All four built once and pass `verify`. A separate read-back of the finished files found the mesh at the height of the block or ramp under it at every point tried. **Open:**
+
+1. The read-back found walls closer than 0.4 m to the mesh at 1 of 2,280 points in K3 and 37 of 35,424 in K4. Find out why.
+2. Tests for `navfile.py`, `blockwalk.py` and `[enemy_hills]` on small made-up maps; `docs/map-builder.md`.
+3. Stalchildren: whether the spawner's ray hits a body that only touches enemies wasn't found in the code. If it doesn't, one could rise under a ramp. With `night_spawns` the ramps count as soil, in case it does.
+4. K4's memory: 24 collision hosts, where 16 have been tried, and a mesh six times the Deku Tree's. Whether that is safe isn't known.
+5. Build the four again, then the run plan for the tester. Order: K1, K2, K3, K4.
+
 The test world is "High quality minecraft world" by SOLDMARS on Sketchfab (CC-BY-4.0). It isn't in the repo; ask KaboWabo for theirs.
 
 ## After that

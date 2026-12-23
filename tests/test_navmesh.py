@@ -94,7 +94,13 @@ refused([[(0, 0, 0), (0, 4, 0), (4, 4, 0), (4, 0, 0)]], "face up")
 refused([[(0, 0, 0), (1, 0, 0)]], "3 corners")
 refused([floor, floor], "overlap")
 refused([floor, quad(-1, 1, -14, 0, -12, 1)], "needs a corner of its own")
-refused([quad(-4, 4, 2 * k, 0, 2 * k + 2, 0) for k in range(13)], "there is room for")
+many = [quad(-4, 4, 2 * k, 0, 2 * k + 2, 0) for k in range(13)]
+assert len(nm.join(many)[1]) == 13 and not nm.fits(*nm.join(many)) and nm.fits(*nm.join(many[:12]))
+try:
+    nm.build(bytes(nm.SIZE), many)
+    raise AssertionError("13 faces in SageRoom's file")
+except ValueError as e:
+    assert "there is room for" in str(e), e
 nm.build(sage, [quad(-4, 4, 2 * k, 0, 2 * k + 2, 0) for k in range(12)])
 # a narrow ramp on a wide floor: the floor gets corners where the ramp's are
 wide = [(-9, 0, -14), (-1, 0, -14), (1, 0, -14), (9, 0, -14), (9, 0, -25), (-9, 0, -25)]

@@ -29,9 +29,11 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "mods" / "custom-map-tests")]
 import build_tests as bt  # noqa: E402  (the parts of the map tests that are known to work in the game)
+import blockwalk  # noqa: E402
 import byml  # noqa: E402
 import kaeblocks  # noqa: E402
 import kaemesh  # noqa: E402
+import navfile  # noqa: E402
 import navmesh  # noqa: E402
 import nightlight  # noqa: E402
 import phsh  # noqa: E402
@@ -242,6 +244,52 @@ def _enemy_ramps(m):
     return out
 
 
+def _enemy_hills(m, boxes, meshes, blocks):
+    """`[enemy_hills]` -> {"area": [[x, z], [x, z]] or None, "ground": blockwalk.Ground, "at": where its grid's corner lies,
+    "points", "faces": the walking mesh, "ramps": triangles}, in metres from Link's arrival. None without the setting."""
+    e = m.get("enemy_hills")
+    if e is None:
+        return None
+    if any(m.get(k) is not None for k in ("enemy_floor", "enemy_faces", "enemy_ramp")):
+        raise MapError("enemy_hills finds its own ground and ramps: leave enemy_floor, enemy_faces and enemy_ramp out")
+    if any(x["solid"] for x in meshes):
+        raise MapError("enemy_hills only knows boxes and blocks, not solid models")
+    area = None
+    try:
+        if set(e) - {"from", "to"} or len(e) == 1:
+            raise TypeError
+        if e:
+            area = [[float(v) for v in e[k]] for k in ("from", "to")]
+            if [len(v) for v in area] != [2, 2] or not np.isfinite(area).all() or any(a >= b for a, b in zip(*area)):
+                raise TypeError
+    except (TypeError, ValueError):
+        raise MapError("enemy_hills is empty (the whole map) or has from = [x, z] and to = [x, z], the lower numbers in from") from None
+    off = np.array(blocks["at"]) % 1 if blocks else np.zeros(3)
+    full, touched, corner = blockwalk.voxels([(np.subtract(b["lo"], off), np.subtract(b["hi"], off)) for b in boxes if b["solid"]])
+    at = corner + off
+    inside = None
+    if area:
+        x, z = (at[i] + 0.5 + np.arange(full.shape[i]) for i in (0, 2))
+        inside = ((x > area[0][0]) & (x < area[1][0]))[:, None] & ((z > area[0][1]) & (z < area[1][1]))[None]
+    ground = blockwalk.Ground(full, touched, inside)
+    ground.drop_small()
+    if not ground.keep.any():
+        raise MapError(f"enemy_hills: no ground there of {blockwalk.SMALLEST} blocks or more that is two blocks wide and has {blockwalk.ROOM} m free above it")
+    points, faces = blockwalk.faces(ground)
+    return {"area": area, "ground": ground, "at": at, "points": np.array(points) + at, "faces": faces, "ramps": blockwalk.ramps(ground) + at}
+
+
+def hill_height(hills, x, y, z):
+    """The height enemies stand at at x, z, within 1.5 m of y -> (height, is it a slope?), or None where they can't walk."""
+    ground, (bx, by, bz) = hills["ground"], np.array([x, y, z]) - hills["at"]
+    column = np.flatnonzero(ground.keep & (ground.cells[:, 0] == np.floor(bx)) & (ground.cells[:, 2] == np.floor(bz)))
+    for i in column:
+        h = blockwalk.slope_at(ground, i, bx % 1, bz % 1)
+        if abs(h - by) <= 1.5:
+            return float(h + hills["at"][1]), bool(ground.raised[i].any())
+    return None
+
+
 def ramp_top(ramp):
     """An enemy_ramp's slope as two triangles facing up."""
     lo, hi, axis = ramp["lo"], ramp["hi"], "xyz".index(ramp["up"][1])
@@ -283,9 +331,10 @@ def box_material(m):
 def load_map(path):
     """-> {"scene", "name", "tile", "boxes": [{"lo", "hi", "visible", "solid"}], "materials", "meshes",
     "night_spawns", "enemies": [{"actor", "at", "yaw"}], "enemy_floor": [[x, z], [x, z]] or None,
-    "enemy_faces": [[(x, y, z), ...], ...] or None, "enemy_ramps": [{"lo", "hi", "up"}]}, all in metres from Link's arrival."""
+    "enemy_faces": [[(x, y, z), ...], ...] or None, "enemy_ramps": [{"lo", "hi", "up"}],
+    "enemy_hills": see _enemy_hills}, all in metres from Link's arrival."""
     m = tomllib.loads(Path(path).read_text(encoding="utf-8"))
-    unknown = set(m) - {"scene", "name", "tile", "lighting", "night_spawns", "enemy", "enemy_floor", "enemy_faces", "enemy_ramp", "box", "stairs",
+    unknown = set(m) - {"scene", "name", "tile", "lighting", "night_spawns", "enemy", "enemy_floor", "enemy_faces", "enemy_ramp", "enemy_hills", "box", "stairs",
                         "box_material", "mesh", "material", "blocks", "night_light"}
     if unknown:
         raise MapError(f"unknown setting: {', '.join(sorted(unknown))}")
@@ -344,6 +393,7 @@ def load_map(path):
             raise MapError("enemy_floor needs from = [x, z] and to = [x, z], the lower numbers in from") from None
     return {"box_material": m.get("box_material"), "night_spawns": m.get("night_spawns"), "enemies": _enemies(m), "enemy_floor": ground,
             "enemy_faces": _enemy_faces(m), "enemy_ramps": _enemy_ramps(m),
+            "enemy_hills": _enemy_hills(m, boxes, meshes, blocks),
             "scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "field"), "night_light": night_light, "boxes": boxes,
             "materials": materials, "meshes": meshes, "blocks": blocks}
 
@@ -658,6 +708,12 @@ def check_map(m):
             warnings.append(f"{e['actor']} at {e['at']} stands outside enemy_floor: it can't find its way there")
         if m.get("enemy_faces") and not any(h is not None and abs(y - h) <= 1 for h in (face_height(f, x, z) for f in m["enemy_faces"])):
             warnings.append(f"{e['actor']} at {e['at']} stands outside enemy_faces: it can't find its way there")
+        if m.get("enemy_hills"):
+            here = hill_height(m["enemy_hills"], x, y, z)
+            if here is None:
+                warnings.append(f"{e['actor']} at {e['at']} stands outside enemy_hills: it can't find its way there")
+            elif here[1]:
+                warnings.append(f"{e['actor']} at {e['at']} stands on a slope for enemies, which is at y {here[0]:.2f} there: move it to level ground")
     if m.get("enemy_faces"):
         errors += faces_ground(solid, tris, m["enemy_ramps"], m["enemy_faces"])
     if m["enemy_floor"] and m.get("blocks"):
@@ -668,9 +724,9 @@ def check_map(m):
             warnings.append(f"blocks stand within {WALL_ROOM} m of enemy_floor: enemies may push against them")
     elif m["enemy_floor"]:
         errors += enemy_ground(solid, tris, *m["enemy_floor"])
-    elif not m.get("enemy_faces") and (m["night_spawns"] or m["enemies"]):
+    elif not m.get("enemy_faces") and not m.get("enemy_hills") and (m["night_spawns"] or m["enemies"]):
         warnings.append("no enemy_floor: enemies would use the Deku Tree's walking routes, which don't fit this map")
-    hidden = enemy_ramp_triangles(m)
+    hidden = enemy_ramp_triangles(m) if not m.get("enemy_hills") else m["enemy_hills"]["ramps"]
     near = most_nearby(m, blocks, SCENE_OBJECTS + len(parts) + (len(mesh_parts(tris)) if len(tris) else 0) + len(m["enemies"])
                        + (len(mesh_parts(hidden)) if len(hidden) else 0) + len(models(m)) + len(block_models(m)))
     if near > MANY_NEARBY:
@@ -715,6 +771,12 @@ def check_map(m):
         if m["enemy_floor"] and level is not None:
             (x0, z0), (x1, z1) = m["enemy_floor"]
             facts.append(f"enemy_floor: level ground at y {level:g}, {x1 - x0:g} x {z1 - z0:g} m")
+    if m.get("enemy_hills"):
+        g = m["enemy_hills"]["ground"]
+        size = np.bincount(g.pieces()[g.keep])
+        facts.append(f"enemy_hills: {int(g.keep.sum())} of {len(g.cells)} m2 of ground are wide enough for enemies, in {int((size > 0).sum())} piece(s), "
+                     f"the largest {size.max()} m2; {len(m['enemy_hills']['faces'])} faces, {len(hidden)} triangles of ramps on "
+                     f"{len(mesh_parts(hidden)) if len(hidden) else 0} host(s)")
     if walk:
         facts.append(f"Link can walk to {walk[0]:.0f} of {walk[1]:.0f} m2 of floor (the rest, such as wall tops, "
                      "needs climbing or jumping)")
@@ -831,6 +893,13 @@ def model_actor(game, name, look, part, shared=None, sharp=False):
     return files, entries, like, row
 
 
+def walking_mesh(game, vertices, loops):
+    """The .bphnm: SageRoom's file if there is room in it (as seen to work in H1 to H6), else one of our own size."""
+    if navmesh.fits(vertices, loops):
+        return navmesh.write(game.raw(navmesh.SAGE_ROOM), vertices, loops)
+    return navfile.build(game.raw(navmesh.SAGE_ROOM), game.raw(navfile.LINKED), vertices, loops)
+
+
 def build(m, game, out, scene=None):
     """The map as a mod in `out` (romfs/...): S22's scene, with this map's boxes and models instead of the Minecraft
     blocks. `scene` renames only the scene. The placement hashes and the names of the hosts and models come from the map
@@ -873,10 +942,14 @@ def build(m, game, out, scene=None):
     for i, ix in enumerate(mesh_parts(tris) if len(tris) else []):
         name = f"{tag}_Mesh_{i:02d}"
         st["Actors"].append(bt.placed(name, np.add(bt.SPAWN, add_mesh(name, tris[ix], surface[ix]))))
-    hidden, late = enemy_ramp_triangles(m), []
+    hidden, late, under = enemy_ramp_triangles(m), [], "wood"
+    if m.get("enemy_hills"):
+        hidden = m["enemy_hills"]["ramps"]
+        if m["night_spawns"]:                              # Stalchildren don't rise where the ground is wood, if the game's ray hits these at all
+            under = "dirt"
     for i, ix in enumerate(mesh_parts(hidden) if len(hidden) else []):
         name = f"{tag}_EnemyRamp_{i:02d}"
-        late.append((name, add_mesh(name, hidden[ix], np.full(len(ix), SURFACES["wood"]), ENEMY_BODY)))
+        late.append((name, add_mesh(name, hidden[ix], np.full(len(ix), SURFACES[under]), ENEMY_BODY)))
     files.update(bt.host_rows(game, names, bt.FLAG_HEAP + 2 * 1024 * 1024))
     blocks = tiles(m) + fillers(m)
     dy["Actors"] += [bt.cube_actor(lo, hi, bt.SPAWN) for lo, hi in blocks]
@@ -953,7 +1026,11 @@ def build(m, game, out, scene=None):
                                                   byml.frame_dict_id(game.r / navmesh.SAGE_ROOM))
     if m.get("enemy_faces"):
         faces = [[tuple(np.add(bt.SPAWN, p)) for p in f] for f in m["enemy_faces"]]
-        files[NAVMESH.replace(bt.DEKU, scene)] = navmesh.build(game.raw(navmesh.SAGE_ROOM), faces), byml.frame_dict_id(game.r / navmesh.SAGE_ROOM)
+        files[NAVMESH.replace(bt.DEKU, scene)] = walking_mesh(game, *navmesh.join(faces)), byml.frame_dict_id(game.r / navmesh.SAGE_ROOM)
+    if m.get("enemy_hills"):
+        h = m["enemy_hills"]
+        files[NAVMESH.replace(bt.DEKU, scene)] = (navfile.build(game.raw(navmesh.SAGE_ROOM), game.raw(navfile.LINKED), h["points"] + bt.SPAWN, h["faces"]),
+                                                  byml.frame_dict_id(game.r / navmesh.SAGE_ROOM))
     triangles = f" and {len(tris)} triangles" if m["meshes"] else ""
     made = f", {len(made)} models" if made else ""
     bt.write_mod(out, files, game, [f"{m['name']}: {len(solid)} collision boxes{triangles} on {len(names)} hosts, "
@@ -993,8 +1070,10 @@ def verify(mod, game):
     if main != f"Work/Banc/Scene/{scene}/{scene}.bcett.json":
         bad.append(f"the scene settings' Banc.Main is {main}")
     walk = zsmod.unzs((r / new(NAVMESH)).read_bytes(), game.dicts)[0] if (r / new(NAVMESH)).is_file() else b""
-    if len(walk) == navmesh.SIZE:                          # one of ours, not a copy of the Deku Tree's
-        bad += [f"the walking mesh: {x}" for x in navmesh.problems(walk)]
+    if walk and (len(walk) == navmesh.SIZE or walk != game.raw(NAVMESH)):          # one of ours, not a copy of the Deku Tree's
+        bad += [f"the walking mesh: {x}" for x in (navmesh if len(walk) == navmesh.SIZE else navfile).problems(walk)]
+        if rstb.get(new(NAVMESH)) < len(walk) + navfile.MARGIN:
+            bad.append(f"the walking mesh: size table entry {rstb.get(new(NAVMESH))}, needs {len(walk) + navfile.MARGIN} (the game's own have 304 to 328 on top)")
     actors = []
     for rel in (new(bt.DEKU_S), new(bt.DEKU_D)):
         table = read(rel)

@@ -78,7 +78,7 @@ def face_problems(points):
 
 def join(faces):
     """Faces as lists of (x, y, z) -> (vertices, [vertex numbers of each face]). Corners at the same place become one.
-    A face listed clockwise is turned round. ValueError if they don't make one joined mesh that fits SageRoom's file."""
+    A face listed clockwise is turned round. ValueError if they don't make one joined mesh."""
     vertices, number, loops = [], {}, []
     for k, face in enumerate(faces, 1):
         face = [tuple(float(v) for v in p) for p in face]
@@ -111,13 +111,15 @@ def join(faces):
             if i not in (a, b) and 0 < t < 1 and math.dist(v, [p[j] + t * d[j] for j in range(3)]) < 0.01:
                 raise ValueError(f"face {k} needs a corner of its own at {tuple(round(x, 3) for x in v)}, where another face's corner "
                                  "touches its edge")
-    if len(faces) > MAX_FACES or len(edges) > MAX_EDGES or len(vertices) > MAX_VERTICES:
-        raise ValueError(f"{len(faces)} faces, {len(edges)} edges and {len(vertices)} corners: there is room for "
-                         f"{MAX_FACES}, {MAX_EDGES} and {MAX_VERTICES}")
     if len(reached(loops)) < len(loops):
         lost = min(set(range(len(loops))) - reached(loops)) + 1
         raise ValueError(f"face {lost} isn't joined to face 1: joined faces share an edge, corner for corner")
     return vertices, loops
+
+
+def fits(vertices, loops):
+    """Is there room for them in SageRoom's file? If not, navfile.py writes one of any size."""
+    return len(loops) <= MAX_FACES and sum(map(len, loops)) <= MAX_EDGES and len(vertices) <= MAX_VERTICES
 
 
 def reached(loops):
@@ -163,7 +165,7 @@ def _tree(boxes, lo, hi):
     return bytes(out)
 
 
-def _write(sage_room, vertices, loops):
+def write(sage_room, vertices, loops):
     b = bytearray(sage_room)
     if len(b) != SIZE or b[ITEMS - 4:ITEMS] != b"ITEM":
         raise ValueError("SageRoom's navmesh isn't the one from game version 1.1.1")
@@ -202,13 +204,17 @@ def _write(sage_room, vertices, loops):
 
 def build(sage_room, faces):
     """SageRoom's unpacked .bphnm -> the same file with these joined faces, lists of (x, y, z) in world metres."""
-    return _write(sage_room, *join(faces))
+    vertices, loops = join(faces)
+    if not fits(vertices, loops):
+        raise ValueError(f"{len(loops)} faces, {sum(map(len, loops))} edges and {len(vertices)} corners: there is room for "
+                         f"{MAX_FACES}, {MAX_EDGES} and {MAX_VERTICES}")
+    return write(sage_room, vertices, loops)
 
 
 def flat(sage_room, lo, hi, y):
     """SageRoom's unpacked .bphnm -> the same file with one level face from lo (x, z) to hi (x, z), world metres."""
     (x0, z0), (x1, z1) = lo, hi
-    return _write(sage_room, [(x1, y, z0), (x1, y, z1), (x0, y, z1), (x0, y, z0)], [[2, 1, 0, 3]])
+    return write(sage_room, [(x1, y, z0), (x1, y, z1), (x0, y, z1), (x0, y, z0)], [[2, 1, 0, 3]])
 
 
 # ---------------------------------------------------------------- reading back
