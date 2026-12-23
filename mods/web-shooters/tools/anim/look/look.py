@@ -15,6 +15,7 @@ only turned along with the thighs and the cap hangs stiffly, so whether they cut
 import argparse
 import ctypes
 import math
+import os
 import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -46,13 +47,19 @@ ip = lambda a: a.ctypes.data_as(ctypes.POINTER(ctypes.c_int))            # noqa:
 
 
 def build(work, src=MOD / "src"):
+    src = Path(src).resolve()
     out = Path(work) / ("look.dll" if sys.platform == "win32" else "look.so")
     out.parent.mkdir(parents=True, exist_ok=True)
     made_from = [q for d in (Path(src), HERE, REPO / "tests/web-shooters", REPO / "api/include") for q in d.glob("*.[ch]")]
     if out.exists() and out.stat().st_mtime > max(q.stat().st_mtime for q in made_from):
         return ctypes.CDLL(str(out))
+    new = out.with_name(f"{os.getpid()}-{out.name}")
     subprocess.run(["clang", "-shared", "-O2", "-std=gnu11", "-w", *([] if sys.platform == "win32" else ["-fPIC", "-lm"]), f"-I{REPO / 'api/include'}", f"-I{src}", f"-I{REPO / 'tests/web-shooters'}", f"-I{HERE}",
-                    f'-DANIM_C="{(Path(src) / "anim.c").as_posix()}"', *(str(HERE / f) for f in ("look_anim.c", "look_fly.c", "draw.c")), str(Path(src) / "swing.c"), str(Path(src) / "clips_data.c"), "-o", str(out)], check=True)
+                    f'-DANIM_C="{(Path(src) / "anim.c").as_posix()}"', *(str(HERE / f) for f in ("look_anim.c", "look_fly.c", "draw.c")), str(Path(src) / "swing.c"), str(Path(src) / "clips_data.c"), "-o", str(new)], check=True)
+    try:
+        os.replace(new, out)                                # several of these may be running
+    except PermissionError:
+        return ctypes.CDLL(str(new))
     return ctypes.CDLL(str(out))
 
 

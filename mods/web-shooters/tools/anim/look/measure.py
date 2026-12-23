@@ -28,7 +28,7 @@ import rig
 from look import AGES, CLIPS, NAMES, F, fp, matq, qconj, qmul, two_hands
 from rig import IX, JOINTS, PARENT
 
-RANGE = {"elbow": (-3, 150), "elbow sideways": (0, 15), "arm across": (0, 50), "arm behind": (0, 65), "arm twist": (-100, 100), "wrist": (0, 75), "knee": (-3, 150), "knee sideways": (0, 12),
+RANGE = {"elbow": (-3, 150), "elbow sideways": (0, 15), "arm across": (0, 50), "arm behind": (0, 65), "arm twist": (-100, 100), "wrist": (0, 75), "forearm turn": (0, 155), "knee": (-3, 150), "knee sideways": (0, 12),
          "hip back": (0, 45), "hip forward": (0, 130), "hip apart": (0, 65), "neck": (0, 80), "back": (0, 80)}
 STRAND_CLIPS = ("a1", "a2l", "a3", "a4r", "a5", "low", "gl2", "gr3", "up1", "b1", "b3l", "b5", "up2", "hang", "castskid")
 TOUCH = .02                                                 # hip heights; less is cloth and rounding
@@ -139,7 +139,9 @@ class Meter:
                 most("arm behind", math.degrees(math.asin(np.clip(-d[2], 0, 1))))
             t = math.degrees(2 * math.atan2(arm[0] * x, arm[3]))
             most("arm twist", (t + 180) % 360 - 180)
-            most("wrist", float(turned(J[IX["Wrist_" + s]], np.array([0, 0, 0, 1.]))))
+            w = J[IX["Wrist_" + s]]
+            most("wrist", math.degrees(2 * math.acos(min(1, math.hypot(w[0], w[3])))))      # without the turn about the forearm
+            most("forearm turn", math.degrees(2 * math.atan2(abs(w[0]), abs(w[3]))))
             k = np.array(rig.qr(J[IX["Leg_2_" + s]], (0, -1, 0)))
             most("knee", math.degrees(math.atan2(-k[2], -k[1])))
             most("knee sideways", abs(math.degrees(math.asin(np.clip(k[0], -1, 1)))))
@@ -196,9 +198,9 @@ def flight(link, meter, which):
             both = f["hand"] == 1 or two_hands(f["clip"])
             off[2 if both else 1].append((angle(W[ix["Wrist_R"], :, 3] - s, f["web"] - s), at))
             if both:
-                r = W[ix["Wrist_R"], :, 3]
+                r = W[ix["Finger_C_1_R"], :, 3]
                 line = (f["web"] - r) / np.linalg.norm(f["web"] - r)
-                d = W[ix["Wrist_L"], :, 3] - r
+                d = W[ix["Finger_C_1_L"], :, 3] - r
                 left.append((float(np.linalg.norm(d - line * (d @ line)) / link.hip * 100), at))
         if k > 1 and all(frames[i][1]["clip"] for i in (k, k - 1, k - 2)):
             def move(a):
@@ -289,7 +291,7 @@ def table(r):
     s = lambda v, u="": f"{v[0]:g} / {v[1]:g} / {v[2]:g}{u} ({v[3]})" if v else "-"      # noqa: E731
     print("median / 95 % / worst (where)")
     for n, k in (("strands, one hand off the line", ("strands", "one hand")), ("strands, two hands", ("strands", "two hands")), ("flights, one hand off the line", ("flights", "off", "one hand")), ("flights, two hands", ("flights", "off", "two hands")),
-                 ("flights, left hand beside the web, % of hip height", ("flights", "left")), ("flights, eyes covered, two hands on the web, %", ("flights", "eyes")), ("body turn per frame", ("flights", "body", "turn")), ("body kick per frame", ("flights", "body", "kick"))):
+                 ("flights, left fist beside the web, % of hip height", ("flights", "left")), ("flights, eyes covered, two hands on the web, %", ("flights", "eyes")), ("body turn per frame", ("flights", "body", "turn")), ("body kick per frame", ("flights", "body", "kick"))):
         for age in AGES:
             v = r[age]
             for q in k:
