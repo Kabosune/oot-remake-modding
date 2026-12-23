@@ -1,0 +1,115 @@
+# Movement Styles
+
+The movement of Quake, bunny hopping, Apex Legends and Deadlock for Link in the Ocarina of Time remake, running on
+[KaeGae Core](../../api/README.md). The movement itself is the solver, climbing and grapple of
+[portable-mods](https://github.com/Kabosune/portable-mods), its files used as they are.
+
+**Status, 22 December 2026: not tried in the game yet.** It passes its tests on the PC and in the module tests' stand-in for the game. There is no
+download yet. It needs KaeGae Core 0.9.4 and game version **1.1.1**; on 1.0.0 it says so in the log and stays off.
+
+It starts switched off, and until it is switched on nothing about Link or his buttons is changed.
+
+## Controls
+
+| | Controller | Keyboard and mouse |
+|---|---|---|
+| Switch it on / off | L + D-pad down | F3 |
+| Next style | L + D-pad up | |
+| Jump; hold it to hop on (Apex and Deadlock: press it for each jump) | ZR | Space, or the mouse wheel down |
+| Crouch, slide | R | C or left Ctrl |
+| The style's own move: grapple, ledge boost (Apex), dash (Deadlock, Everything) | L | Q |
+| Tap strafe (Apex, Everything) | flick the stick right after a jump | mouse wheel up |
+
+All of them can be changed on the mod's page in the Mods menu (- and + together). While it is on the game doesn't see these buttons; L stays the game's in styles
+without a move of their own. Everything else is the game's as always:
+
+- **A** on the ground gives Link back for a moment, so talking, doors, lifting and rolling work.
+- **ZL** on the ground too: while you target, Link is the game's, his shield (R) included.
+- Pushing against a wall or a ladder, and standing still, as well. He is taken again as soon as you move on.
+
+## Styles
+
+| | Runs at | What it does |
+|---|---|---|
+| Quake | 9.5 m/s | Quake 3: every hop with a strafe adds speed, up to the top speed in the settings |
+| Quake CPMA | 10 m/s | the Challenge ProMode kind: faster gains with a side strafe, and steering in the air without losing speed |
+| **Bhop (Half-Life)**, the default | 8.5 m/s | bunny hopping: hold jump, swing from side to side. Turns hard in the air, gains a little with each swing |
+| Apex Legends | 7.5 m/s | slides, slide jumps, tap strafes, wall bounces, climbing, mantles, superglides, a grapple |
+| Deadlock | 7.2 m/s | slides, wall bounces, and dashes from a stamina bar that can run into a jump |
+| Everything | 9 m/s | portable-mods' "Custom" mix: hops, slides, dashes and wall bounces together |
+
+Link's own run is about 7 m/s. These are portable-mods' numbers, a metre there being a metre here; its author's approximations, not values out of those games.
+
+**Run before you jump.** As in the originals, jumping from standing gets you next to nowhere, above all with jump held in the Half-Life style (about 1 m/s).
+
+**Air strafing with a stick.** In those games you strafe by turning the view with the mouse while holding a side key. With a stick and a camera behind Link that
+isn't possible, so by default the mod turns the view it gives the solver for you: push the stick to one side of where he flies, then to the other. The solver doesn't know the
+difference and gets no extra speed. It can be switched off ("Air strafe help").
+
+## Settings
+
+Style, buttons, keyboard and mouse keys, air strafe help, tap strafing with the stick, holding jump to hop on, top speed (30 m/s), size of the movement, climbing, superglide help, grapple,
+fall damage, speed readout (off, speed, details), and for testing: how Link is moved, whether he is turned in the air, a detailed log.
+
+- **Fall damage** on: hopping down a hill doesn't count as one long fall, but after a drop of more than 6 m the landing is the game's, with what it does to him then.
+- **Superglide help**: in Apex the crouch has to come in the frame after the jump. Here it may come 80 ms later. 0 makes it as strict as the original.
+
+## With other mods
+
+With **Web Shooters** on, ZR is theirs: jump with Space or another button. When a web takes Link, or FPV Drone flies, this mod lets go at once and stays away until
+the game gets your controls again. Two mods never move him together. Only Web Shooters has been tested for this, in the stand-in for the game; FPV Drone hides the controls in the same way.
+
+## What was tested
+
+On the PC, not in the game:
+
+- the same keys through portable-mods' own solver and through this mod's core at 20 to 240 frames a second: the speed after 5 s is the same within 2 %, the place within 1 m.
+  With uneven frames he is up to 5 % faster, because keys land later;
+- the sandbox's own numbers for a slide jump, tap strafes and a superglide;
+- stairs, slopes, ceilings, a moving platform and 60 mazes at up to 30 m/s: he never ends up in a wall;
+- the built module on the real Core with a stand-in for the game: the same speeds at 20, 30 and 60 frames a second as on the PC, 13 reasons to give Link back, a pause, a warp, another area,
+  together with Web Shooters.
+
+Not known until it is played: how his animations look at these speeds, whether the game turns him on the ground while the mod moves him, and how it feels.
+
+## In the log
+
+Lines start with `movement:`. Every 10 seconds while it is on:
+
+```
+movement: 10 s, Bhop (Half-Life), moved Link in 280 of 600 frames: 16.7 ms a frame, longest 21; ours 0.150 ms; 12.0 rays, most 60; top speed 11.6 m/s
+```
+
+(The numbers are made up. A frame is Core's frame event; in Web Shooters' test it came twice for each picture of the game.)
+
+## How it works
+
+| File | What it does |
+|---|---|
+| [portable/](portable) | portable-mods' solver, traversal and grapple, byte for byte (commit `2c80611`), MIT |
+| [src/move.c](src/move.c), [src/move.h](src/move.h) | the core: 120 steps a second whatever the frame rate, collision with rays, climbing, the stick's help, taking Link and giving him back |
+| [src/main.c](src/main.c) | joins the parts on Core's events, moves Link, draws the readout and the rope |
+| [src/game.c](src/game.c) | rays, actors, turning Link, his falls, whether he is free: Web Shooters' file |
+| [src/settings.c](src/settings.c) | the settings page, buttons, keyboard and mouse |
+| math.h, string.h, ctype.h | the few library functions portable/ needs; a module has no C library |
+
+The mod claims no code cave and no memory of the game. What it knows about the game is in [docs/physics-rays.md](../../docs/physics-rays.md).
+
+Left out of portable-mods' movement: the pogo mod (its own character, combat and camera), a lower body while he crouches (he slides standing up), and new animations.
+
+## Building and testing
+
+```
+python3 tools/kaemod.py mods/movement-styles --no-core --name "Movement Styles" --out movement-styles.zip
+python3 tests/test_movement_styles.py         # the core, next to the original solver
+python3 tests/test_movement_styles_game.py    # the module in a fake game
+```
+
+## Licence and credits
+
+GPL-3.0 ([LICENSE](LICENSE)), unlike most of this repository, because `src/game.c` comes from [Web Shooters](../web-shooters/README.md). `portable/` is MIT
+([its LICENSE](portable/LICENSE)). No code or files from Quake, Half-Life, Apex Legends or Deadlock are in it.
+
+- [portable-mods](https://github.com/Kabosune/portable-mods): the movement
+- KaboWabo/Kabosune (me :3): idea, direction, in-game testing
+- AI assistance (Claude Opus 5.6)
