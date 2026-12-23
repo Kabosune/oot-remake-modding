@@ -81,7 +81,7 @@ def world(fakes, files, rays, settings="", **kw):
 def check_manners(fakes, files, rays):
     w = world(fakes, files, rays, child=True)
     g = w.g
-    g.expect("movement: the system's clock runs at 31250000 Hz", "movement: rays ready, events ready, riding ready", "mod kabosune.movement-styles 0.1.0 started")
+    g.expect("movement: the system's clock runs at 31250000 Hz", "movement: rays ready, events ready, riding ready", "mod kabosune.movement-styles 0.1.3 started")
     # off: nothing of Link's, nothing of the buttons', no rays, and hardly any work
     mod = [x for x in g.p.modules if x.name.startswith("subsdk") and x.name != "subsdk1"][-1]
     done = [0]
@@ -144,7 +144,9 @@ def check_manners(fakes, files, rays):
         w.frame(ZR, ly=FULL)
         assert not w.held() and w.pos == where, f"{why}: still held"
         assert w.said(f"not now: {why}") == 1, f"{why}: not in the log"
-        assert w.frames(3, ZR | A | R, ly=FULL)[0] == ZR | A | R, f"{why}: the game doesn't get its buttons"
+        assert w.frames(3, ZR | A | R, ly=FULL)[0] == A | R, f"{why}: the game doesn't get its buttons, or takes the held jump for a new press"
+        w.frame(ly=FULL)
+        assert w.frames(3, ZR | A | R, ly=FULL)[0] == ZR | A | R, f"{why}: the jump button stays hidden"
         g.p.write(at, off_)
         w.frames(3)
     assert w.said("movement: on") == 2, "it switched itself off"
@@ -208,6 +210,53 @@ def check_manners(fakes, files, rays):
     assert w.held() and w.pos[1] > 0.1
     assert g.sdk_int("sdk_keyboard_early_reads") == 0 and g.p.u32(w.sym["ray_bad"]) == 0, "a query the game couldn't use"
     assert g.p.u32(w.sym["ray_ignore"]) == 0x1234, "Link isn't left out of his own rays"
+    # deep water is the game's until he is out of it; a shallow pool isn't
+    w.frames(60)
+    water = w.CCT + 0x800                                       # what his controller knows about it: the surface's height, known, in it
+    def surface(y):                                             # noqa: E306
+        g.p.write(water + 0xEC, struct.pack("<f", y))
+        g.p.write(water + 0x190, b"\1")
+        g.p.write(water + 0x1D0, b"\1\0")
+    g.p.write(w.CCT + 0x38, struct.pack("<Q", water))
+    w.pos = [0.0, 0.0, 0.0]
+    surface(0.5)
+    w.frames(20, ly=FULL)
+    assert w.held() and w.said("not now: deep water") == 0, "a pool he can stand in isn't his"
+    surface(1.0)
+    w.frames(5, ly=FULL)
+    assert w.said("not now: deep water") == 1 and not w.held(), (w.pos, g.p.log[-4:])
+    surface(0.6)
+    w.frames(5, ly=FULL)
+    assert not w.held(), "in and out of the water at one depth"
+    g.p.write(water + 0x1D0, b"\0")
+    w.frames(5, ly=FULL)
+    assert w.held(), "out of the water, but not taken again"
+    # a ladder: given back in front of it, taken again when he turns away
+    w.box(0, (-200, -1, -200), (200, 0, 200))
+    w.box(1, (-1, 0, -4.2), (1, 6, -4))
+    g.p.write(w.sym["ray_tags"] + 8, struct.pack("<Q", 2))
+    w.pos = [0.0, 0.0, 0.0]
+    w.frames(40, ly=FULL)
+    assert w.said("not now: a ladder") == 1 and not w.held() and -4 < w.pos[2] < -2, (w.pos, g.p.log[-4:])
+    w.frames(5, ly=-FULL)
+    assert w.held(), "he can't leave the ladder"
+    # on it: the game's own way of moving him, whatever the stick does
+    w.pos = [0.0, 0.0, 0.0]
+    w.frames(40, ly=FULL)
+    g.p.write(w.PARTP + 0xE50, struct.pack("<I", 0x40200))
+    w.frames(20, ly=-FULL)
+    w.frames(5, ZR)
+    assert not w.held() and w.said("not now: climbing") == 2, "pulled off the ladder"
+    g.p.write(w.PARTP + 0xE50, struct.pack("<I", 0x40100))
+    w.frames(5)
+    w.frames(5, ly=-FULL)
+    assert w.held(), "down from the ladder, but not taken again"
+    g.p.write(w.PARTP + 0xE50, struct.pack("<I", 0x40200))
+    w.frames(5, ly=-FULL)
+    assert w.held(), "what the status says about a held Link counts"
+    g.p.write(w.PARTP + 0xE50, bytes(4))
+    g.p.write(w.sym["ray_tags"] + 8, bytes(8))
+    w.box(1, (0, 0, 0), (0, 0, 0), on=0)
     # off the map: after three seconds the game's fall takes over
     w.frames(60)
     w.box(0, (-1, -1, -1), (1, 0, 1), on=0)

@@ -4,7 +4,7 @@ manifest = 1
 
 id       = "kabosune.movement-styles"
 name     = "Movement Styles"
-version  = "0.1.0"
+version  = "0.1.3"
 authors  = ["KaboWabo/Kabosune"]
 license  = "GPL-3.0-only"
 homepage = "https://github.com/Kabosune/oot-remake-modding"

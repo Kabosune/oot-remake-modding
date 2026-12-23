@@ -26,10 +26,11 @@ enum {
 enum {
     ACTOR_NAME = 0x20, ACTOR_STATE = 0x2C, ACTOR_ID = 0x458, ACTOR_SIZE = 0x460,
     PARTS_BASE = 0x2B8, PARTS_PLAYER = 0x358,                    // components -> the character's and Link's own part
-    PLAYER_STATUS = 0xE4C, BASE_LIFE = 0x1C10,
+    PLAYER_STATUS = 0xE4C, PLAYER_KIND = 0xE50, KIND_OWN_WAY = 0x200, BASE_LIFE = 0x1C10,
     BODY_FLAGS = 0x70, BODY_USER = 0x108, BODY_FILTER = 0x150,
     CCT_SLOT_MOVE = 0xE8, CCT_SLOT_TURN = 0x110,
     EVENT_RUNNING = 0x68,
+    CCT_WATER = 0x38, WATER_SURFACE = 0xEC, WATER_KNOWN = 0x190, WATER_IN = 0x1D0,  // what his controller knows about the water he is in
 };
 // bits of PLAYER_STATUS: what his main action is
 static const struct { uint32_t bits; const char *why; } STATUS[] = {
@@ -46,6 +47,9 @@ static const struct { uint32_t bits; const char *why; } STATUS[] = {
 // It is the game's own mask CheckEnoughSpaceForPlayer without CustomReceiver (bit 15), which its ray callers clear too.
 #define RAY_LAYERS 0x802D5ull
 #define RAY_SUBLAYERS 0x07FFFFFFEEFFFFFFull
+// for what is ahead of him: also HitOnlyGround, GroundHighResRough and CustomReceiver, in case a ladder is one of them
+#define LOOK_LAYERS (RAY_LAYERS | 1u << 8 | 1u << 10 | 1u << 15)
+enum { TAG_LADDER = 1, TAG_LADDER_SIDE = 3, TAG_CLIMB = 39 };
 enum { LAYER_PLAYER = 3, SUBLAYER_HOOKSHOT = 35, MATERIAL_AIRWALL = 27 };
 
 typedef struct {
@@ -54,7 +58,7 @@ typedef struct {
     uint8_t hit, pad21[3];
     float pos[3], normal[3], fraction, distance;
     uint32_t pad44, material, x4c;
-    uint64_t x50, shape;
+    uint64_t tags, shape;          // tags: the shape's, a bit each, in the order of PhiveConfig's UserShapeTagCollection
     void *filter;
     uint64_t x68[5];
     uint32_t x90, group;
@@ -269,6 +273,9 @@ static uint64_t mover_of(char *body) {
 }
 
 // ---- rays ----
+enum { RAY_LOOK = 17 };                     // this file's own kind, next to MV_RAY_
+static uint64_t tags_hit;                   // of the newest ray's shape
+
 static bool cast(V3 from, V3 to, int kind, MvHit *hit) {
     Query q;
     __builtin_memset(&q, 0, sizeof q);
@@ -281,7 +288,7 @@ static bool cast(V3 from, V3 to, int kind, MvHit *hit) {
     q.f.vtable = g.base + FILTER_VTABLE;
     // asked as Link himself, so walls made only for him count; the grapple asks as the Hookshot, which flies through those
     q.f.own = LAYER_PLAYER | (kind == MV_RAY_TARGET ? SUBLAYER_HOOKSHOT << 6 : 0);
-    q.f.layers = RAY_LAYERS, q.f.layers2 = 0x3FFFFF;
+    q.f.layers = kind == RAY_LOOK ? LOOK_LAYERS : RAY_LAYERS, q.f.layers2 = 0x3FFFFF;
     q.f.sublayers = q.f.sublayers2 = RAY_SUBLAYERS;
     q.f.x30 = 1;
     // leave out Link: his controller's body names the group his bodies are in
@@ -294,7 +301,7 @@ static bool cast(V3 from, V3 to, int kind, MvHit *hit) {
         return false;
     float dx = pos.x - from.x, dy = pos.y - from.y, dz = pos.z - from.z;
     hit->pos = pos, hit->normal = normal, hit->dist = mv_sqrt(dx * dx + dy * dy + dz * dz);
-    ray_stats.material = (int)q.material, ray_stats.layer = -1;
+    ray_stats.material = (int)q.material, ray_stats.layer = -1, tags_hit = q.tags;
     hit->actor = 0;
     if (q.body) {   // fresh from the physics: no need to look whether it is mapped (a system call each, for up to 90 rays)
         char *filter = AT(q.body, BODY_FILTER, char *);
@@ -344,6 +351,48 @@ bool mv_ray(V3 from, V3 to, int kind, MvHit *hit) {
             ray_stats.target.hit = h, ray_stats.target.layer = ray_stats.layer, ray_stats.target.material = ray_stats.material;
     }
     return got;
+}
+
+// Water he would swim in. The game only lets him swim while it moves him, but his controller goes on looking for water: QueryPhysicsCctGetWaterDepth
+// (0x8084fc00 on 1.1.1) and its neighbours read it there. `was`: he is in it already, so it has to get a bit shallower to be over.
+bool game_deep_water(V3 feet, bool was) {
+    static int said = -1;
+    char *water = readable(link.controller, 0x40) ? AT(link.controller, CCT_WATER, char *) : 0;
+    if (!readable(water, 0x1D4))
+        return false;
+    bool in = AT(water, WATER_IN, uint16_t) & 1, known = AT(water, WATER_KNOWN, uint8_t) & 1;
+    float surface = AT(water, WATER_SURFACE, float), depth = surface - feet.y;
+    bool deep = in && known && finite1(surface) && depth > (was ? 0.45f : 0.6f) * game_body_height();
+    int now = in | known << 1 | deep << 2;
+    if (settings_details() && now != said)
+        mv_log("movement: water: in %d, known %d, surface %.2f, his feet %.2f under it, the game's number %.2f", in, known, (double)surface, (double)depth, (double)AT(water, 0x120, float));
+    said = now;
+    return deep;
+}
+
+// A ladder or a wall to climb, ahead of him within `reach` metres. Its shape is as open as it looks, so one ray can go between two rungs.
+bool game_ladder(V3 feet, V3 way, float reach) {
+    static const struct { float up, side; } AT_[] = { { 0.6f, 0 }, { 0.45f, 0 }, { 0.75f, 0 }, { 0.9f, 0 }, { 0.3f, 0 }, { 0.55f, 0.15f }, { 0.55f, -0.15f }, { 0.7f, 0.15f }, { 0.7f, -0.15f } };
+    static bool said;
+    float tall = game_body_height();
+    for (unsigned i = 0; i < sizeof AT_ / sizeof *AT_; i++) {
+        MvHit h;
+        V3 from = { feet.x - way.z * AT_[i].side, feet.y + AT_[i].up * tall, feet.z + way.x * AT_[i].side };
+        V3 to = { from.x + way.x * reach, from.y, from.z + way.z * reach };
+        if (mv_ray(from, to, RAY_LOOK, &h) && tags_hit & (1ull << TAG_LADDER | 1ull << TAG_LADDER_SIDE | 1ull << TAG_CLIMB)) {
+            if (settings_details() && !said)
+                mv_log("movement: something to climb %.2f m ahead: layer %d, material %d, tags %08x %08x", (double)h.dist, ray_stats.layer, ray_stats.material,
+                        (unsigned)(tags_hit >> 32), (unsigned)tags_hit);
+            return said = true;
+        }
+    }
+    return said = false;
+}
+
+// He is in one of the game's actions that move him their own way: on a ladder (nothing in PLAYER_STATUS says so), a ledge, in water. Walking,
+// standing and falling have 0x100 there instead. Seen in the game on the ladder of his house: 0x40200, and 0x40100 before and after.
+bool game_moves_him(void) {
+    return link.player && AT(link.player, PLAYER_KIND, uint32_t) & KIND_OWN_WAY;
 }
 
 // ---- Link ----

@@ -34,7 +34,7 @@ static KaeItem items[] = {
     [HELP]     = TOG("Air strafe help for the stick", "Push the stick where you want to go; it turns the view for you.", 1),
     [FLICK]    = TOG("Tap strafe with the stick", "Apex: flick the stick right after a jump to turn sharply.", 1),
     [HOP]      = PICK("Hold jump to hop on", 0, 0, 2, HOPS),
-    [TOP]      = NUM("Top speed (m/s)", "Link's own run is about 7. The styles themselves know no limit below 60.", 30, 10, 60, 5),
+    [TOP]      = NUM("Top speed (m/s)", "Child Link's own run is about 4.5. The styles themselves know no limit below 60.", 30, 10, 60, 5),
     [SIZE]     = NUM("Size of the movement (%)", "100 = a metre there is a metre here. Smaller: slower and lower jumps.", 100, 50, 200, 5),
     [CLIMB]    = TOG("Apex: climb and mantle", "Jump at a wall up to three metres high (less for the child).", 1),
     [GLIDE]    = NUM("Apex: superglide help (ms)", "How long after the jump the crouch may come. 0 = the very next moment, as in Apex.", 80, 0, 200, 10),
@@ -147,7 +147,18 @@ unsigned settings_asked(void) {
 }
 
 // What the game doesn't get to see: a combination while all of it is held, and the style's buttons while it is on.
-void settings_hide(KaeInput *seen, const KaeInput *real, bool on, bool style_buttons) {
+void settings_hide(KaeInput *seen, const KaeInput *real, bool on, bool style_buttons, bool targeting) {
+    static uint64_t left, before;               // held when he became the game's (hopping into water): no new press for the game, until let go
+    static bool styled;
+    if (real->connected && (real->controller == 0 || real->controller == 0x20)) {
+        if (styled && !style_buttons)
+            for (int i = JUMP; i <= SPECIAL; i++)
+                if (whole(items[i].binding, real) && (i != SPECIAL || settings_has_special()))
+                    left |= items[i].binding & before;
+        left = targeting ? 0 : left & real->buttons;
+        styled = style_buttons, before = real->buttons;
+    }
+    seen->buttons &= ~left;
     if (kae_menu_open())
         return;
     if (whole(items[TOGGLE].binding, real))

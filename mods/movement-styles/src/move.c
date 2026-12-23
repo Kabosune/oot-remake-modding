@@ -23,7 +23,7 @@ static const struct { float height, radius, step, eye, floor, wall, crouched; } 
     .height = 1.8f, .radius = 0.35f, .step = 0.35f, .eye = 1.62f, .floor = 0.669f, .wall = 0.65f, .crouched = 1.10f };
 // Ours: when he is the game's again.
 static const struct { float still_speed, still_time, act_time, push_time, push_speed, off_far, off_near, pushed_time, hard, hard_time; } G = {
-    .still_speed = 0.4f, .still_time = 0.12f, .act_time = 0.7f, .push_time = 0.2f, .push_speed = 0.6f, .off_far = 3, .off_near = 0.5f, .pushed_time = 2, .hard = 6, .hard_time = 0.3f };
+    .still_speed = 0.4f, .still_time = 0.12f, .act_time = 0.7f, .push_time = 0.25f, .push_speed = 0.6f, .off_far = 3, .off_near = 0.5f, .pushed_time = 2, .hard = 6, .hard_time = 0.3f };
 static const struct { float grace, reach, forward, up; } MANTLE_JUMP = { 0.28f, 2.6f, 11.5f, 9.2f };   // ApexTraversalConfig
 
 static struct {
@@ -49,6 +49,7 @@ static struct {
     bool wall;                  // a wall stopped him in this step
     float still, push, act, away, landed, off;  // seconds; off is frames
     bool pushing; float push_x, push_y;         // he leans on a wall, so he is the game's until the stick does something else
+    V3 push_at; bool push_wall;                 // where he was when it began to look like leaning, and whether a wall was in it
     bool stick_low;
     unsigned pressed; int taps; bool flick;
     float glide_from;
@@ -673,7 +674,7 @@ void mv_step(const MvIn *in, MvOut *out) {
         if (mv_actor_to_world(S.mover, S.mover_at, &now)) {
             V3 by = sub(from_game(now), S.at);
             if (S.puts && len(by) < 2)
-                S.at = add(S.at, by), S.was = add(S.was, by);
+                S.at = add(S.at, by), S.was = add(S.was, by), S.push_at = add(S.push_at, by);
         } else {
             S.mover = 0;
         }
@@ -726,7 +727,10 @@ void mv_step(const MvIn *in, MvOut *out) {
         float s = speed();
         S.top = fmaxf(S.top, s);
         S.still = S.ground && s < G.still_speed && stick < 0.15f && !in->jump && S.g.phase == GR_IDLE ? S.still + TICK : 0;
-        S.push = S.ground && S.wall && s < G.push_speed && stick > 0.5f ? S.push + TICK : 0;
+        // leaning on something: by the way he really makes, as the solver keeps some speed while he is wedged in
+        if (!S.ground || stick < 0.5f || S.push <= 0 || len(sub(S.at, S.push_at)) > G.push_speed * G.push_time)
+            S.push_at = S.at, S.push_wall = false, S.push = 0;
+        S.push += TICK, S.push_wall |= S.wall;
     }
     if (n)
         S.yaw_was = S.yaw;
@@ -737,7 +741,7 @@ void mv_step(const MvIn *in, MvOut *out) {
     if (S.mover && !mv_actor_to_local(S.mover, to_game(S.at), &S.mover_at))
         S.mover = 0;
 
-    if (S.push > G.push_time) {
+    if (S.push > G.push_time && S.push_wall) {
         S.pushing = true, S.push = 0, S.push_x = in->stick_x / stick, S.push_y = in->stick_y / stick;
         give_back("at a wall", out);
         return;

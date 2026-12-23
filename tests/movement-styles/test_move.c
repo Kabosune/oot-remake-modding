@@ -490,6 +490,21 @@ static void manners(void) {
     CHECK(out.holds, "not taken after a warp");
     for (int i = 0; i < 6; i++) in.pos.z = -8, in.pos.x = x, frame(1 / 60.0f);
     CHECK(out.holds && fabsf(in.pos.z + 8) < 0.1f && said("the game put him"), "he went back to where the game had taken him from");
+    // wedged in between two walls that slant together: the solver keeps some speed there, but he gets nowhere
+    for (int style = 0; style < 4; style++) {
+        begin((int[]){ QM_PRESET_HALF_LIFE, QM_PRESET_QUAKE_VQ3, QM_PRESET_APEX_LEGENDS, QM_PRESET_DEADLOCK }[style], (V3){ 40, 0, -2 });
+        int solids_before = n_solids;
+        for (int i = -1; i < 2; i += 2) {
+            Solid *w = box(i < 0 ? 30 : 40, 0, -9, i < 0 ? 40 : 50, 5, -3);
+            int k = i < 0 ? 0 : 1;                              // the inner side, turned by 11 degrees around the narrow end
+            w->n[k] = (V3){ -i * cosf(0.2f), 0, sinf(0.2f) };
+            w->d[k] = dot3(w->n[k], (V3){ 40 + i * 0.1f, 0, -7 });
+        }
+        in.stick_y = 0.95f, in.stick_x = 0.3f;
+        for (int i = 0; i < 90; i++) frame(1 / 60.0f);
+        CHECK(!out.holds && said("at a wall") >= 1, "style %d: wedged in at %.2f %.2f and still held", style, (double)in.pos.x, (double)in.pos.z);
+        n_solids = solids_before;
+    }
     // a pause (no steps), a hitch, a child, another size
     begin(QM_PRESET_HALF_LIFE, (V3){ 0, 0, 0 });
     in.stick_x = 1;

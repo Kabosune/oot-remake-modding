@@ -4,8 +4,8 @@ The movement of Quake, bunny hopping, Apex Legends and Deadlock for Link in the 
 [KaeGae Core](../../api/README.md). The movement itself is the solver, climbing and grapple of
 [portable-mods](https://github.com/Kabosune/portable-mods), its files used as they are.
 
-**Status, 22 December 2026: not tried in the game yet.** It passes its tests on the PC and in the module tests' stand-in for the game. There is no
-download yet. It needs KaeGae Core 0.9.4 and game version **1.1.1**; on 1.0.0 it says so in the log and stays off.
+**Status, 22 December 2026: 0.1.3 works in the game** (1.1.1, child Link, in Fritchii, played by scripted input), see [What was tested](#what-was-tested). Nobody has judged
+yet how it feels. There is no download yet. It needs KaeGae Core 0.9.4 and game version **1.1.1**; on 1.0.0 it says so in the log and stays off.
 
 It starts switched off, and until it is switched on nothing about Link or his buttons is changed.
 
@@ -25,7 +25,8 @@ without a move of their own. Everything else is the game's as always:
 
 - **A** on the ground gives Link back for a moment, so talking, doors, lifting and rolling work.
 - **ZL** on the ground too: while you target, Link is the game's, his shield (R) included.
-- Pushing against a wall or a ladder, and standing still, as well. He is taken again as soon as you move on.
+- In deep water he swims as always, and ladders and climbable walls in front of him are the game's too.
+- Pushing against a wall, and standing still, as well. He is taken again as soon as you move on.
 
 ## Styles
 
@@ -38,7 +39,7 @@ without a move of their own. Everything else is the game's as always:
 | Deadlock | 7.2 m/s | slides, wall bounces, and dashes from a stamina bar that can run into a jump |
 | Everything | 9 m/s | portable-mods' "Custom" mix: hops, slides, dashes and wall bounces together |
 
-Link's own run is about 7 m/s. These are portable-mods' numbers, a metre there being a metre here; its author's approximations, not values out of those games.
+Child Link's own run is about 4.5 m/s (measured in the game). These are portable-mods' numbers, a metre there being a metre here; its author's approximations, not values out of those games.
 
 **Run before you jump.** As in the originals, jumping from standing gets you next to nowhere, above all with jump held in the Half-Life style (about 1 m/s).
 
@@ -61,7 +62,23 @@ the game gets your controls again. Two mods never move him together. Only Web Sh
 
 ## What was tested
 
-On the PC, not in the game:
+**Seen in the game**, 22 December 2026, builds 0.1.0 to 0.1.3, in Kokiri Forest, Hyrule Field and Castle Town:
+
+| | |
+|---|---|
+| Off | he walks as always, and ZR and R are his own again after switching off |
+| Speed | the log's speed is the real one: 8.5 m/s logged, 8.0 to 9.0 m a second by his position, at 45 frames a second and at 15 |
+| Bhop | 14 hops with the stick swung from side to side: 8.5 to 11.4 m/s |
+| Quake | the same for 10 hops: 9.5 to 27.9 m/s |
+| Apex | slide 7.6 to 11.4 m/s, slide jump 13.1, wall bounces, the grapple with its rope (17.3 m/s) |
+| Given back and taken again | talking, targeting, ledges, deep water, ladders, a fall of 7 m, through the gate into Castle Town |
+| Web Shooters 0.1.1 | a web takes him out of a run at once; when a web finds nothing, he is this mod's again |
+| Looks | he runs and jumps with the game's own animations and faces where he goes; no shaking seen |
+| Cost | the frame rate in one place was about the same with the mod on and off (32 to 34 a second, measured with 0.1.0); ours takes up to 0.2 ms a frame event |
+
+Not seen in the game: Deadlock, CPMA and Everything, climbing and mantles, superglides, tap strafes, keyboard and mouse, adult Link. All of those only pass on the PC.
+
+On the PC:
 
 - the same keys through portable-mods' own solver and through this mod's core at 20 to 240 frames a second: the speed after 5 s is the same within 2 %, the place within 1 m.
   With uneven frames he is up to 5 % faster, because keys land later;
@@ -70,7 +87,16 @@ On the PC, not in the game:
 - the built module on the real Core with a stand-in for the game: the same speeds at 20, 30 and 60 frames a second as on the PC, 13 reasons to give Link back, a pause, a warp, another area,
   together with Web Shooters.
 
-Not known until it is played: how his animations look at these speeds, whether the game turns him on the ground while the mod moves him, and how it feels.
+Known: running over the top edge of a ladder he falls instead of climbing down. Slipping off an edge the game may catch him there
+while the mod still holds him; it lets go after about half a second.
+
+## Changes
+
+- **0.1.3**: hanging on a ladder he stays the game's (pulling down or jumping made him drop off). Ladders are found between the rungs too. A jump or crouch button still held when
+  he is given back is no new press for the game: R in water opened the item bar.
+- **0.1.2**: in deep water he swims; 0.1.0 let him run along the bottom. 0.1.1 tried to find the water with a ray, which hits none.
+- **0.1.1**: ladders are noticed; 0.1.0 ran through them. Wedged in between two walls he is given back.
+- **0.1.0**: the first one.
 
 ## In the log
 

@@ -10,7 +10,7 @@
 // While it is off almost none of this runs: the buttons are looked at, and player_move returns at once.
 #include "game.h"
 
-#define VERSION "0.1.0"
+#define VERSION "0.1.3"
 int snprintf(char *out, size_t size, const char *format, ...);
 
 enum { QUIET_FRAMES = 3 };         // frames without Link's movement update: the game is paused or loading
@@ -163,7 +163,7 @@ static void on_input(KaeInput *seen, const KaeInput *real, void *user) {
         m.stick_x = stick(real->lx), m.stick_y = stick(real->ly);
     }
     // his buttons are the style's while he is free; busy with something else (a talk, a ladder), all of them are the game's
-    settings_hide(seen, real, m.on && live, m.on && live && !m.foreign && !m.busy && (!targeting || m.holding));
+    settings_hide(seen, real, m.on && live, m.on && live && !m.foreign && !m.busy && (!targeting || m.holding), targeting);
     took(start);
 }
 
@@ -186,6 +186,22 @@ static bool off_the_map(V3 pos, float dt) {
     if (m.lost > 0)
         m.lost += dt;
     return m.lost > 3;
+}
+
+// What the game can only do while it moves him itself: swimming and ladders
+static const char *game_s_turn(V3 pos) {
+    static bool water, ladder;
+    water = game_deep_water(pos, water);
+    float push = mv_sqrt(m.stick_x * m.stick_x + m.stick_y * m.stick_y), flat = mv_sqrt(m.f.x * m.f.x + m.f.z * m.f.z);
+    ladder = false;
+    if (!water && push > 0.3f && flat > 0.02f) {                // where the stick points, seen from the camera
+        float fx = m.f.x / flat, fz = m.f.z / flat;
+        V3 way = { (fx * m.stick_y - fz * m.stick_x) / push, 0, (fz * m.stick_y + fx * m.stick_x) / push };
+        ladder = game_ladder(pos, way, 1.2f);
+    }
+    if (!water && !ladder && !m.holding && game_moves_him())
+        return "climbing";
+    return water ? "deep water" : ladder ? "a ladder" : 0;
 }
 
 static void hold(const KaePlayer *link, const MvOut *out, V3 now, float dt) {
@@ -242,6 +258,7 @@ static void step(const KaePlayer *link, uint64_t now) {
     busy = busy ? busy : m.foreign ? "another mod has the controls" : !m.have_view || m.since_view > 30 ? "no gameplay camera" : !game_parts.rays ? "no rays" : game_busy();
     if (!busy && off_the_map(pos, dt))
         busy = "off the map";
+    busy = busy ? busy : game_s_turn(pos);
     if (busy != m.busy)
         mv_log("movement: %s%s", busy ? "not now: " : "Link is free again", busy ? busy : "");
     m.busy = busy;

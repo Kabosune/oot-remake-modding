@@ -34,6 +34,9 @@ bool game_start(void);                                        // false: not a ga
 void game_link(const KaePlayer *link);                        // Link this frame (game's thread), before anything below
 void game_rays_begin(void);                                   // a new frame's rays, on the game's thread
 float game_body_height(void);
+bool game_deep_water(V3 feet, bool was);                      // water he would swim in
+bool game_moves_him(void);                                    // climbing and the like; means nothing while the mod holds him
+bool game_ladder(V3 feet, V3 way, float reach);               // something to climb ahead of him
 V3 game_facing(void);
 void game_turn(V3 fwd);                                       // only his heading
 void game_clear_fall(void);                                   // what he has fallen so far counts as nothing
@@ -46,7 +49,7 @@ bool settings_start(void);
 void settings_read_keys(bool allowed);                        // once a frame, on the game's thread
 unsigned settings_held(const KaeInput *seen, const KaeInput *real);      // KEY_ bits that are down, buttons and keys together
 unsigned settings_asked(void);                                // KEY_TOGGLE from the page's "now" line, once
-void settings_hide(KaeInput *seen, const KaeInput *real, bool on, bool style_buttons);
+void settings_hide(KaeInput *seen, const KaeInput *real, bool on, bool style_buttons, bool targeting);
 const char *settings_next_style(void);                        // the next one in the list; its name
 const char *settings_style_name(void);
 bool settings_has_special(void);                              // the style does something with the third button
