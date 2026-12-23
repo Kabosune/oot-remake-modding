@@ -4,6 +4,7 @@
 #ifndef ANIM_C                               // another version of it, for before and after
 #define ANIM_C "../../../src/anim.c"
 #endif
+#include <math.h>
 #include ANIM_C
 
 #include "look_unit.h"
@@ -49,6 +50,27 @@ API float look_glance(void) {                          // how far he looks round
     return play.f.look[1];
 #else
     return 0;
+#endif
+}
+// How far he is behind what he is meant to do, in degrees: [0] the whole body behind the direction it should have, [1] the joint that has most of a cross-fade left
+API void look_behind(const WebOut *o, float *at) {
+    at[0] = at[1] = 0;
+    for (int j = 0; j < WEB_JOINTS; j++) {
+#ifdef HAS_CAMERA
+        float k = play.since < play.fade[j] ? smooth(1 - play.since / play.fade[j]) : 0;
+#else
+        float k = play.left > 0 ? smooth(play.left / play.blend) : 0;
+#endif
+        float a = 57.29578f * k * 2 * acosf(fminf(1, fabsf(play.off.j[j].w)));
+        if (a > at[1]) at[1] = a;
+    }
+#ifdef HAS_CAMERA
+    if (!o->holds_link) return;
+    V3 z = unit3(sub(o->fwd, mul(o->up, dot(o->fwd, o->up))), (V3){ 0, 0, 1 }), x = cross(o->up, z), y = o->up;
+    Mtx m = { { { x.x, y.x, z.x, 0 }, { x.y, y.y, z.y, 0 }, { x.z, y.z, z.z, 0 } } };
+    at[0] = 57.29578f * len(way_from(play.f.lean, mquat(&m)));
+#else
+    (void)o;
 #endif
 }
 API int look_out_size(void) { return (int)sizeof(WebOut); }

@@ -369,6 +369,45 @@ def check_new_strand(g):
     done(f"the arms swing over to a new strand (biggest step {big:.2f} hip heights in 1/60 s)")
 
 
+def check_landing(g):
+    """Coming down: hips and knees give way, the feet stay on the floor, and he ends up in the game's own pose. Harder is deeper."""
+    for age in (0, 1):
+        g.use(age)
+        hip = rig.Body(AGES[age]).hip
+        g.quiet()
+        for _ in range(30):
+            g.step(None, 0, holds=0)
+        stand, soles = g.at("Skl_Root")[1], [g.at("Ankle_" + s)[1] for s in "LR"]
+        deep = []
+        for speed in (3, 12):
+            for slide in (None, "m_fast"):
+                for k in range(40):
+                    g.lib.t_say(0, F(speed))
+                    g.step("fallloop", k / 60)
+                last = None
+                low = stand
+                for k in range(90):
+                    if not k:
+                        g.lib.t_say(64, F(0))                       # WEB_EV_LAND
+                    on = slide and k < 30
+                    g.step(slide if on else None, k / 60 if on else 0, blend=.3 if on else .25, holds=int(bool(on)))
+                    feet = [g.at("Ankle_" + s)[1] for s in "LR"]
+                    if k > 9:
+                        assert min(a - b for a, b in zip(feet, soles)) > -.06 * hip, (AGES[age], speed, slide, k, feet, soles)
+                    if k > 15 and not slide:
+                        assert max(abs(a - b) for a, b in zip(feet, soles)) < .05 * hip, (AGES[age], speed, k, feet, soles)
+                    if last:
+                        assert max(norm(sub(g.at(b), p)) for b, p in last.items()) < .16 * hip, (AGES[age], speed, slide, k)
+                    last = {b: g.at(b) for b in ("Head", "Skl_Root", "Ankle_L", "Ankle_R", "Leg_2_L", "Leg_2_R")}
+                    low = min(low, g.at("Skl_Root")[1])
+                assert max(abs(a - b) for a, b in zip(g.l, g.theirs)) < 1e-5, "his own pose again"
+                if not slide:
+                    deep.append((stand - low) / hip)
+        assert .03 < deep[0] < deep[1] < .3 and deep[1] > .1, deep
+    print("hips sink by", [round(x, 2) for x in deep], "of their height, landing at 3 and 12 m/s")
+    done("landing: the knees give way, the feet stay on the floor, and he stands up into the game's own pose")
+
+
 def check_leaves_the_game_alone(g):
     eq = lambda: max(abs(a - b) for a, b in zip(g.l, g.theirs)) < 1e-6
     for age in (0, 1):
@@ -530,7 +569,7 @@ def main():
         out = Path(tmp) / ("anim.dll" if sys.platform == "win32" else "anim.so")
         subprocess.run(["clang", "-shared", "-O1", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-deprecated-declarations", *([] if sys.platform == "win32" else ["-fPIC", "-lm"]),
                         f"-I{REPO / 'api' / 'include'}", f"-I{MOD / 'src'}", str(Path(__file__).with_name("harness.c")), str(MOD / "src" / "clips_data.c"), "-o", str(out)], check=True)
-        jobs = {c.__name__: pool.submit(play, c, str(out)) for c in (check_playback_child, check_playback_adult, check_blends, check_tilt, check_reach, check_head, check_new_strand,
+        jobs = {c.__name__: pool.submit(play, c, str(out)) for c in (check_playback_child, check_playback_adult, check_blends, check_tilt, check_reach, check_head, check_new_strand, check_landing,
                                                                      check_leaves_the_game_alone, check_fingers, check_soft_failure)}
         bare = Path(tmp) / "anim.elf"
         aarch = ["clang", "--target=aarch64-none-elf", "-O2", "-std=gnu11", "-ffreestanding", "-fno-builtin", "-fno-jump-tables", "-fno-stack-protector", "-march=armv8-a", "-DBARE", "-w",

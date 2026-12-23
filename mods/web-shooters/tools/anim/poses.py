@@ -248,10 +248,11 @@ SKID_F["right"] = flip(SKID_F["left"])
 
 
 def skid(p, from_yaw=0):
+    # a skid is often over in half a second: the knees give at once, the arms fly up against it, a little too far back up, and it settles
     drop = plus(p, root=(-4, from_yaw, 0), spine=(-10,), aL=(26, 0, 10), aR=(26, 0, 10), lL=(-12, 0, -8), lR=(-14, 0, -30))
-    deep = plus(p, spine=(6,), aL=(-6,), aR=(-6,), lL=(4,), lR=(4, 0, 6))
-    mid = plus(p, root=(0, from_yaw * .3, 0), aL=(8,), aR=(8,))
-    return moves(1.0, (0, drop), (.22, mid if from_yaw else plus(p, aL=(6,), aR=(6,))), (.45, deep), (1.0, p), ground=True)
+    deep = plus(p, root=(3, from_yaw * .45, 0), spine=(10,), head=(-8,), aL=(18, 6, 4), aR=(18, 6, 4), lL=(12, 0, 16), lR=(10, 0, 8))
+    up = plus(p, root=(-2, from_yaw * -.05, 0), spine=(-5,), aL=(-10, -4, 6), aR=(-8, 6, -4), lL=(-5, 0, -8), lR=(-5, 0, -12))
+    return moves(1.0, (0, drop), (.15, deep), (.36, up), (.6, plus(p, spine=(3,), aL=(4,), aR=(3,), lL=(2, 0, 3), lR=(2, 0, 3))), (1.0, p), rate=14, ground=True)
 
 
 for m, S in (("m", SKID), ("f", SKID_F)):
