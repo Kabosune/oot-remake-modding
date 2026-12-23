@@ -758,7 +758,7 @@ offset = 0x49
 type   = "bool; set-here byte at +0x4C"
 source = "disassembly (Equip Anything, 17 Nov 2026), tested (Equip Anything 1.0.1, 18 Nov): IsUsableAdult"
 
-# ---- a model's bones: gsys::ModelUnit (Web Shooters, 22 Dec). Read from the files, not seen in the game ----
+# ---- a model's bones: gsys::ModelUnit (Web Shooters, 22 Dec). Read from the files; at work in the game in Web Shooters 0.1.1 ----
 
 [function.ModelUnitFindBone]
 offset = 0x735430
@@ -791,7 +791,7 @@ note   = "slot 0x298 of the unit's function table; works out every bone's world 
 source = "disassembly (from the event query ModelGetBoneLocalMatrix, 0x82a82640)"
 
 # ---- physics rays, effects and sounds by name, live actors (Web Shooters, 22 Dec; docs/physics-rays.md).
-# Read from the files, not seen in the game ----
+# Read from the files; in the game only the ray has been seen at work (Web Shooters 0.1.1) ----
 
 [function.PhysicsRayCast]
 offset = 0xE66730

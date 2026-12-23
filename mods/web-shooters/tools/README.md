@@ -1,7 +1,7 @@
 # Webs, effects and sounds: notes
 
 For `src/strand.c`, `src/sound.c` and the tools here. Everything is for game version 1.1.1 unless it says otherwise.
-**Nothing on this page has been seen or heard in the game yet.**
+**In the game** (Fritchii v6.5, 22 December 2026): the drawn webs and our own sounds, as child Link. Not seen: the real webs, the cuffs, the game's sounds instead of ours.
 
 ## What there is
 

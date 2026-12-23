@@ -2,8 +2,9 @@
 
 How a mod asks the game's physics what is in a line, which actor that is, what Link is busy with, and how to turn him. Found on 22
 December 2026 for [Web Shooters](../mods/web-shooters/README.md) by disassembling the 1.1.1 `main` (`E0F3CCFA`) and reading the decoded
-Phive config in the romfs. **Read from the files; none of it has been seen working in the game yet.** The module tests use a
-stand-in for the ray function, so they don't prove it either. On 1.0.0 only the addresses were looked up (in its symbol pack); the layouts weren't compared.
+Phive config in the romfs. Read from the files. **In the game** (Fritchii v6.5, 1.1.1, 22 December 2026) Web Shooters' logs
+show the rays, the event, hurt, swimming and climbing checks and his bones at work, on child Link. The logs don't show turning him, riding, carrying, a web that follows a
+moving actor, or adult Link. On 1.0.0 only the addresses were looked up (in its symbol pack); the layouts weren't compared.
 
 Addresses use the base `0x80020000`. Offsets are in bytes.
 
@@ -92,7 +93,7 @@ position and hands the rotation to the same function (slot `+0x250`) that `CctCh
 
 ## Names in the symbol pack
 
-In both packs from Core 0.9.5 (not released yet); the addresses here are for 1.1.1. Web Shooters runs on 0.9.4 too, so it also has the offsets itself.
+In both packs of the source, which is numbered Core 0.9.5 (not released: the newest download is 0.9.4); the addresses here are for 1.1.1. Web Shooters runs on 0.9.4 too, so it also has the offsets itself.
 
 | Name | Address | How sure |
 |---|---|---|

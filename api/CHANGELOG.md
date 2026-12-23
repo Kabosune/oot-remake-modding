@@ -11,14 +11,24 @@ one (0.8.1, 0.8.2, ...). 1.0 comes when the basics won't need a redesign (the mo
 event and settings shapes, how mods are loaded, real hardware, the 1.0.0 symbol pack), not when
 every feature is in: after 1.0, new Cores never break older mods.
 
-## Core 0.9.5 (not released): names for bones, rays and effects (22 December 2026; passes the module tests, not tried in the game)
+## Web Shooters 0.1.1: a new mod (22 December 2026; works in Fritchii on 1.1.1; `releases/web-shooters.zip`)
 
-Only the symbol packs changed. No mod needs it: [Web Shooters](../mods/web-shooters/README.md), which they were found for, also runs on 0.9.4.
+[Web Shooters](../mods/web-shooters/README.md) (`kabosune.web-shooters`): Spider-Man's web shooters with Fortnite's way of swinging, a port of dreddsy's GTA-6-Webshooters, GPL-3.0.
+It runs on the released Core 0.9.4, on 1.1.1 only.
+
+- In the game (Fritchii v6.5, Core 0.9.4, 22 December 2026), from the logs: webs, swings, skids, landings and the poses, as child Link, and an area change while flying. Not in the logs:
+  adult Link, talking in mid swing, being dragged. [The whole list](../mods/web-shooters/README.md#what-has-been-seen-in-the-game).
+- 0.1.0, never released, ran 1.63 times too fast: it took the system's clock for 19.2 MHz, but [it runs at 31.25 MHz](../docs/physics-rays.md#the-clock-and-when-he-is-drawn).
+- Known weak point: the animations are good, but not perfect yet.
+
+## Core 0.9.5 (not released, no download): names for bones, rays and effects (22 December 2026; passes the module tests, not tried in the game)
+
+**Players need Core 0.9.4**, the newest one there is to download. This is only the number in the source. Only the symbol packs changed. No mod needs it: [Web Shooters](../mods/web-shooters/README.md), which they were found for, also runs on 0.9.4.
 
 - Bones: `ModelUnitFindBone`, `ModelUnitSetLocal`, `ModelUnitGetLocal`, `ModelUnitGetWorld`, `ModelUnitCalcWorld`.
 - Rays, effects and sounds, actors: `PhysicsRayCast`, `vtable.RayQuery`, `vtable.RayFilter`, `RidingPtr`, `XLinkSearchAndEmit`, `ELinkHandleFade`, `SLinkHandleFade`,
   `XLinkEventPools`, `XLinkEventPoolStrides`, `ActorCreateRequest`, `ActorCreateMgrPtr`, `ActorTreeMgrPtr`.
-- For 1.1.1 and 1.0.0. They were read from the game's files ([how](../docs/physics-rays.md)); nothing that uses them has been seen in the game.
+- For 1.1.1 and 1.0.0. They were read from the game's files ([how](../docs/physics-rays.md)); Web Shooters uses the same rays and bones in the game, but with the addresses built into it, not by these names.
 
 ## Slopped Up Sloperina 0.4.2: stays on where the game's code can't be read (22 December 2026; works in Fritchii on 1.1.1, not tried on a real Switch 2; `releases/slopped-up-sloperina.zip`)
 

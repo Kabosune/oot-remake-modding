@@ -3,15 +3,45 @@
 Spider-Man's web shooters with Fortnite's way of swinging, for Link in the Ocarina of Time remake, running on
 [KaeGae Core](../../api/README.md). A port of [GTA-6-Webshooters](https://github.com/dreddsy/GTA-6-Webshooters) by dreddsy.
 
-**Status, 22 December 2026: version 0.1.1, not released.** 0.1.0 was played once; 0.1.1 fixes what that test showed and has only passed its tests, which use
-stand-ins for the game. **1.1.1 only**: on 1.0.0 it says so in the log and stays off. It needs KaeGae Core 0.9.4.
+**Download: [`web-shooters.zip`](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/web-shooters.zip)** (0.1.1). It needs
+[KaeGae Core](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/kaegae-core.zip) 0.9.4 installed as well, and game version **1.1.1**: on 1.0.0 it says so in the
+log and stays off.
 
-| | |
+**Status, 22 December 2026: works in Fritchii v6.5 on 1.1.1 with Core 0.9.4.** The known weak point is the animations: they sit well on Link, but they aren't perfect yet. They
+are the next job.
+
+## Installing
+
+1. Install `kaegae-core.zip` (0.9.4) if you don't have it yet. Replace an older Core's whole folder.
+2. Switch **Mouse Grab off**: it uses the left mouse button too.
+3. `python3 tools/kaegae.py install releases/web-shooters.zip` puts the mod in and picks a free module slot. By hand: copy the zip's folder into the
+   emulator's load folder, and if another mod already uses `exefs/subsdk2`, rename this one's to a free `subsdk3` ... `subsdk8`.
+4. Close and reopen the emulator, and switch the mod on in the game's Add-Ons.
+
+## What has been seen in the game
+
+From the emulator's logs of three sessions on 22 December 2026 (Fritchii v6.5, 1.1.1, Core 0.9.4, with other mods on): two with 0.1.0, then one with 0.1.1, the build in the
+download, with every setting at its default. KaboWabo played them, and says everything works.
+
+| | In the logs |
 |---|---|
-| **Seen in the game** (0.1.0, 1.1.1, Fritchii v6.5, about 50 seconds as child Link in one place, at around 10 frames a second) | putting them on, webs, swings, letting go, skids, landings, the mod's own sounds, the poses on his bones |
-| **Not seen yet** | anything of 0.1.1; adult Link; another area in mid swing; talking to someone in mid swing; being dragged by something that moves; a normal frame rate; a real console |
+| Putting them on, webs, swings, letting go, skids, landings | yes: 73 webs in about 3 1/2 minutes with 0.1.1, 113 with 0.1.0 |
+| The poses on his bones, the webs at his hand | yes, child Link: the web starts within 0.2 m of his hand in 250 of 270 samples (0.1.1); at worst it was 1.3 m off |
+| The mod's own sounds | the sound stream opens; how they sound is KaboWabo's word |
+| Another area | yes: with 0.1.1 from the Deku Tree to Kokiri Forest while flying, just after a web; with 0.1.0 also with a web still in his hand. He is let go, and can swing in the new area |
+| Hurt, or the Mods menu opened, in mid flight | yes: he is let go and can swing again afterwards |
+| Swimming, climbing | the mod noticed both and stayed out of the way; he went into them on foot, not from a web |
+| Adult Link | **no**, all three sessions are child Link |
+| Talking to someone in mid swing | **no**: the only events while they were on were the area changes |
+| Being dragged by something that moves | **no**: one web in 0.1.0 stuck to an actor and was let go at once |
+| Taking them off, jumping off a skid | **no** |
+| Game version 1.0.0, a real console, Longshot | not tried |
 
-What 0.1.1 changes:
+What isn't in the logs has passed the module tests, which use stand-ins for the game.
+
+**Speed:** in play a frame of the game took 19 to 41 ms by the emulator's own count, up to about 3 ms of it this mod (8 % at most). Putting them on made one frame about 30 ms longer.
+
+## What 0.1.1 changed
 
 - **The clock.** 0.1.0 took the system's clock for 19.2 MHz, but it runs at 31.25 MHz here, so everything in the mod went 1.63 times too fast. Now the mod asks the
   system. Swings are slower than in 0.1.0: that is the original's speed.
@@ -83,7 +113,8 @@ web shooters: 10 s, off, at work in 0 of 600 frames: 16.7 ms a frame, longest 21
 web shooters: ours, us a frame: frame 0.4, input 2.1, move 0.1 (swing 0.0 with rays 0.0, pose 0.0, webs 0.0, sound 0.0), model 0.0, view 0.3, draw 0.0
 ```
 
-(The numbers here are made up.) The first compares a whole frame with this mod's part of it; the second splits that part by event. Long frames with a small "ours" come from
+(The numbers here are made up.) "A frame" is Core's frame event. In play it came twice for each picture of the game in the session above ("at work in" half of the frames shows
+that), and then a real frame, and our part of it, is twice as long as these lines say. The percentage is right either way. The first compares a whole frame with this mod's part of it; the second splits that part by event. Long frames with a small "ours" come from
 somewhere else, with one exception: what our rectangles cost the graphics card isn't in it, only how many there are.
 
 ## Building and testing
