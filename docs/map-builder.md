@@ -60,7 +60,7 @@ All numbers are metres. `(0, 0, 0)` is the ground under Link where he arrives, `
 | `night_spawns` | `"stalchild"`: Hyrule Field's Stalchildren, which come out between 20:00 and 6:00. The boxes then count as soil unless the map says otherwise. Give it an `enemy_floor` too |
 | `box_material` | What all the boxes count as (models have `surface` instead), walls too: one of the game's collision presets, such as `"Material_Soil"`, `"Material_Grass"` or `"Material_Stone"`. It doesn't change how they look. Default: `"Material_Soil"` with `night_spawns`, else `"Material_Wood_Thick"`. The builder doesn't check that the game has the preset |
 | `enemy_floor` | `{from = [x, z], to = [x, z]}`: the level ground (y 0; [on a block world](#enemies-on-a-block-world) at any height) enemies can find their way on. Stay 0.4 m off the walls; box pillars inside it aren't cut out. [On models](#enemies-on-models) the ground has to be flat there. Without it the map has the Deku Tree's routes, which don't fit. A placed Wolfos and Stalchildren worked with it |
-| `enemy_faces`, `[[enemy_ramp]]` | Instead of `enemy_floor`: up to 12 joined faces, also sloping ones, and an invisible ramp over a step for enemies only. **Not tried in the game yet**: [Enemies on slopes](#enemies-on-slopes) |
+| `enemy_faces`, `[[enemy_ramp]]` | Instead of `enemy_floor`: up to 12 joined faces, also sloping ones (seen in the game at 26.6 degrees), and an invisible ramp over a step for enemies only (**not seen working yet**): [Enemies on slopes](#enemies-on-slopes) |
 | `[[enemy]]` | `actor` (e.g. `"Enemy_Wolfos"`), `at` and `yaw` (degrees): one of the game's enemies. A Wolfos works; no other enemy has a recorded result |
 | `[[box]]` | `from` and `to`: two opposite corners, the lower numbers in `from` |
 | `[[stairs]]` | The same, plus `steps` and `up` (`"+x"`, `"-x"`, `"+z"`, `"-z"`: the way they climb) |
@@ -198,8 +198,11 @@ the same kind of collision host as the boxes, through `PhshMesh` instead of `Box
 
 ### Enemies on slopes
 
-**Built and checked without the game, not seen in it yet** (22 December 2026). Two test maps ask the two open questions: does an enemy walk up a slope, and does it
-walk on a ramp that only enemies touch?
+**Joined faces work, an enemy walks up a slope.** Seen in the game on 22 December 2026 (Claude's test runs, 1.1.1, Fritchii):
+
+- **H1:** a Wolfos comes up a visible 26.6 degree ramp onto a 1 m platform, fights there and runs down again. Three joined faces, 54 to 61 FPS.
+- **H2:** with a plain step and the first version of `[[enemy_ramp]]` it stops at the step, 3 of 3 rounds. [Why](#the-ramp-only-enemies-touch).
+- H3 to H5, below, are built and checked, **not run yet**.
 
 ```toml
 enemy_faces = [                      # the floor, a slope up a 1 m step, and the ground on top
@@ -217,18 +220,38 @@ up = "+z"
   corner: where a narrow ramp meets a wide floor, the floor's face needs corners there too. All faces have to be joined. The room is 12 faces, 51 edges and 27 corners.
 - Keep the faces 0.4 m away from walls and drops, as the game's own meshes do. The builder doesn't do it for you.
 - `check` refuses a face without solid ground within 0.2 m under or over it, or with something solid standing in the way. An `[[enemy_ramp]]` counts as ground.
-- **`[[enemy_ramp]]`** is one 45 degree slope from the box's low side to its high side, invisible. `up` is the way it climbs. It has to be as long as it is high.
+- **`[[enemy_ramp]]`** is one invisible slope from the box's low side to its high side. `up` is the way it climbs. It can't be steeper than 45 degrees, so it has to be at least as long as it is high.
 
-**Why it should work** (read from the 1.1.1 files; that it does is a guess):
+#### The ramp only enemies touch
 
-- The game's walls for enemies, `AirWallEnemy`, hit only characters (`HitOnlyCharacter`) of the kind enemy (`HitOnlyEnemy`), and `Enemy_Wolfos` is of that kind. So Link should feel nothing.
-- `AirWallEnemy` has the mark `Unridable`, which by its name may mean that nothing can stand on it. `AirWallEnemy_Ridable` is the same body without the mark, so the ramp uses that one.
-  The game places it once, in the Forest Temple. Whether enemies stand on it there wasn't looked at.
-- The Wolfos starts to slide at 50 degrees (`LimitAngleDeg`).
-- The ramp is a square bar turned by 45 degrees, with its upper edge on the edge of the step. It looks the same turned either way, so the game's sign for angles doesn't matter.
+**Read from the 1.1.1 files:**
 
-**The test maps** come from [`maps/hills/make.py`](../maps/hills/make.py): the arena with a 1 m platform, a Wolfos on the floor and Link on the platform. H1 has a visible ramp of
-26.6 degrees, H2 a plain step with an `[[enemy_ramp]]`, and H0 (only if H1 fails) no platform, just two joined level faces.
+- The game's walls for enemies, `AirWallEnemy`, hit only characters (`HitOnlyCharacter`) of the kind enemy (`HitOnlyEnemy`), and `Enemy_Wolfos` is of that kind.
+- Their body is static (no `MotionType`). In the six dungeons looked at, all 212 placed ones are listed in the scene's ready-made collision file, `Phive/StaticCompoundBody`. Our maps have
+  an empty one. Chests and enemies are listed there too, so the list alone proves nothing, but a static object placed in a new spot [has no collision](custom-maps.md#collision-what-the-round-1-tests-showed-12-nov-2026).
+- `FldObj_AirWall_Animal` is the same kind of wall for animals, on a body that isn't static: `MotionType` 4269567940, as in the game's flag, which carries all our collision.
+- The Wolfos's body is 1 m in radius and 2 m high. It starts to slide at 50 degrees (`LimitAngleDeg`).
+- No floor only for enemies was found in the game. The one `AirWallEnemy_Ridable` in it, in the Forest Temple, stands above the walking mesh.
+
+**Concluded, not proven:** H2 placed `AirWallEnemy_Ridable`, so there was no ramp for the Wolfos. A body of 1 m radius stops with its centre 1 m in front of the step, and that is where it stood. H2 says
+nothing about 45 degrees or about ramps only for enemies.
+
+**So the ramp now has a body of its own:** a mesh on a copy of the flag, as for models, with `AirWallEnemy_Ridable`'s filters and layers. That an enemy walks on it is a guess until H5 has run.
+`static = true` places the game's wall as in H2. It's only there for the tests, and has no use in a map.
+
+**The test maps** come from [`maps/hills/make.py`](../maps/hills/make.py): the arena with a 1 m platform, a Wolfos on the floor and Link on the platform.
+
+| Map | Ramp | Result |
+|---|---|---|
+| H1 | Visible, 26.6 degrees | Works |
+| H2 | The game's wall, 45 degrees | The Wolfos stops at the step |
+| H3 | Visible, 45 degrees | Not run |
+| H4 | The game's wall, 26.6 degrees | Not run, should fail like H2 |
+| H5 | `[[enemy_ramp]]` with its own body, 26.6 degrees | Not run |
+| H0 | No platform, two joined level faces | Not run, not needed after H1 |
+
+**Room in a block world:** the large test world has 12,786 block edges with ground exactly 1 m lower beside them. A ramp two blocks long (26.6 degrees) has room at 7,090 of them, and at 2,876 if it also has to
+be two blocks wide, like a Wolfos. The largest piece of joined ground is then 27 % of all ground, against 64 % with 45 degree ramps two blocks wide. Walls and drops beside a ramp aren't counted.
 
 ## Block worlds
 
@@ -296,7 +319,7 @@ at = [-33, 6, 4.5]
 - `check` refuses a rectangle that isn't level, has blocks or a solid model standing in it, or has less than 2 m free above it, and says where. (A Wolfos's
   model is 1.82 m tall.) If more than one level fits, a deck over a floor for example, the highest counts.
 - It warns when blocks stand within 0.4 m beside the rectangle.
-- Hills and steps don't work: they need a walking mesh the builder can't make from the blocks ([why](#enemies-on-models)). [Enemies on slopes](#enemies-on-slopes)
+- Hills and steps don't work yet: they need a walking mesh the builder can't make from the blocks ([why](#enemies-on-models)). [Enemies on slopes](#enemies-on-slopes)
   is the first step towards it.
 - **`night_spawns` turns the whole block world into soil,** houses and rock too, because `box_material` counts for every block. The collision, and so what steps
   should sound like, changes; the look doesn't. Without it every block counts as thick wood.

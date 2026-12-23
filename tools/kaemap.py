@@ -58,6 +58,7 @@ WAY_OUT = [(0.0, 3.5), (0.0, 9.0)]   # x, z: from inside the exit's trigger area
 SURFACES = {"dirt": 1, "grass": 2, "sand": 3, "snow": 5, "stone": 7, "metal": 10, "wood": 14, "ice": 15}   # numbers in
 # the game's collision files, named after the pieces that use them (house floors 14, ladders 10, cliffs 7, ivy 2, ...)
 PHSH = "Phive/Shape/Dcc/{}__Physical.Nin_Ounce_NVN2.bphsh.zs"
+FLAG_BODY = f"Phive/RigidBodyEntityParam/{bt.FLAG}_Physical.phive__RigidBodyEntityParam.bgyml"
 MODEL_VIEW = 400.0      # metres a model is drawn from (the stone block's own: 80)
 MODEL_REACH = 64.0      # metres from the models' middle where a vertex is still exact to 3 cm
 BLOCK_LIGHT = 0.5       # Minecraft's pictures are brighter than the game's own textures: pale at noon at full light (S43), right at half (S45, S46)
@@ -70,10 +71,12 @@ ENEMY_ROOM = 2.0        # metres free above a block world's enemy_floor: a Wolfo
 WALL_ROOM = 0.4         # metres enemy_floor should stay off blocks that stand beside it
 WOOD, SOIL = "Material_Wood_Thick", "Material_Soil"   # what the boxes count as: Stalchildren don't rise through Wood or Stone
 LAST_SCENE = "ZoraRiver_Child"      # the last row of the game's scene list (GameBancInfo, 1.1.1)
-ENEMY_RAMP = "AirWallEnemy_Ridable"  # the game's invisible wall that only enemies touch, in the version without the "Unridable" mark
-ENEMY_RAMP_BOX = (1.0, 1.0, 0.3)     # its box at scale 1, around its middle
+ENEMY_BODY = {"EnableLayerHitMask": "HitOnlyCharacter", "EnableSubLayerHitMask": "HitOnlyEnemy",   # what an enemy_ramp touches: as the
+              "LayerEntity": "GroundHighRes", "SubLayerEntity": "AirWall"}   # game's AirWallEnemy, on a body that isn't static
+ENEMY_WALL = "AirWallEnemy_Ridable"  # that wall itself, without the "Unridable" mark: static, so it needs baked collision (H2)
+ENEMY_WALL_BOX = (1.0, 1.0, 0.3)     # its box at scale 1, around its middle
 KEYS = {"enemy": {"actor", "at", "yaw"},
-        "enemy_ramp": {"from", "to", "up"},
+        "enemy_ramp": {"from", "to", "up", "static"},
         "box": {"from", "to", "mirror", "visible", "solid"},
         "stairs": {"from", "to", "mirror", "visible", "solid", "steps", "up"},
         "mesh": {"file", "at", "visible", "solid"},
@@ -235,9 +238,11 @@ def _enemy_ramps(m):
                 or e.get("up") not in ("+x", "-x", "+z", "-z"):
             raise MapError(f'{where}: every number in `from` must be below the one in `to`, and up is "+x", "-x", "+z" or "-z"')
         axis = "xyz".index(e["up"][1])
-        if abs((hi[axis] - lo[axis]) - (hi[1] - lo[1])) > 1e-6:
-            raise MapError(f"{where}: has to be as long as it is high (45 degrees)")
-        out.append({"lo": lo, "hi": hi, "up": e["up"]})
+        if (hi[1] - lo[1]) - (hi[axis] - lo[axis]) > 1e-6:
+            raise MapError(f"{where}: is steeper than 45 degrees, make it at least as long as it is high")
+        if not isinstance(e.get("static", False), bool):
+            raise MapError(f"{where}: static is true or false")
+        out.append({"lo": lo, "hi": hi, "up": e["up"], "static": e.get("static", False)})
     return out
 
 
@@ -250,16 +255,43 @@ def ramp_top(ramp):
     return np.array([(a, b, c), (a, c, d)], float)
 
 
-def ramp_actor(ramp):
-    """An enemy_ramp as (middle, scale, rotation) of ENEMY_RAMP: a square bar turned by 45 degrees, its upper edge at the top
-    of the step. One side is the ramp and goes 0.1 m on into the ground; the other is inside the step. A square looks the
-    same turned either way, so which way the game counts angles doesn't matter."""
+def ramp_triangles(ramp):
+    """An enemy_ramp's slope and its two sides, facing out. The step covers its back."""
     lo, hi, axis = ramp["lo"], ramp["hi"], "xyz".index(ramp["up"][1])
-    side = (hi[1] - lo[1] + 0.1) * 2 ** 0.5
-    at, size, turn = [(a + b) / 2 for a, b in zip(lo, hi)], [side, side, side], [0.0, 0.0, 0.0]
-    at[1], at[axis] = hi[1] - side / 2 ** 0.5, hi[axis] if ramp["up"][0] == "+" else lo[axis]
-    size[2 - axis], turn[2 - axis] = hi[2 - axis] - lo[2 - axis], float(np.pi / 4)
-    return at, [a / b for a, b in zip(size, ENEMY_RAMP_BOX)], turn
+    foot, top = (lo[axis], hi[axis]) if ramp["up"][0] == "+" else (hi[axis], lo[axis])
+    out = list(ramp_top(ramp))
+    for side, sign in ((lo[2 - axis], -1), (hi[2 - axis], 1)):
+        tri = np.zeros((3, 3))
+        tri[:, 2 - axis], tri[:, axis], tri[:, 1] = side, (foot, top, top), (lo[1], hi[1], lo[1])
+        out.append(tri if np.cross(tri[1] - tri[0], tri[2] - tri[0])[2 - axis] * sign > 0 else tri[::-1])
+    return np.array(out)
+
+
+def enemy_ramp_triangles(m):
+    """All of a map's enemy_ramps that get a body of our own, as triangles."""
+    got = [ramp_triangles(r) for r in m.get("enemy_ramps") or [] if not r["static"]]
+    return np.concatenate(got) if got else np.zeros((0, 3, 3))
+
+
+def wall_actor(ramp):
+    """A `static` enemy_ramp as (middle, scale, rotation) of ENEMY_WALL: a square bar, tilted like the slope, its upper edge at
+    the top of the step. One side is the ramp and goes 0.1 m on into the ground; the other is inside the step."""
+    lo, hi, axis = ramp["lo"], ramp["hi"], "xyz".index(ramp["up"][1])
+    rise, run, sign = hi[1] - lo[1], hi[axis] - lo[axis], 1 if ramp["up"][0] == "+" else -1
+    at, turn = [(a + b) / 2 for a, b in zip(lo, hi)], [0.0, 0.0, 0.0]
+    top = hi[axis] if sign > 0 else lo[axis]
+    if abs(rise - run) <= 1e-6:                            # looks the same turned either way
+        side = (rise + 0.1) * 2 ** 0.5
+        at[1], at[axis], angle = hi[1] - side / 2 ** 0.5, top, float(np.pi / 4)
+    else:                                                  # the game counts angles right-handed: +x tips y towards z, +z tips x towards y
+        slope = float(np.arctan2(rise, run))
+        side = (rise + 0.1) / float(np.sin(slope))
+        at[1] = hi[1] - side / 2 * float(np.sin(slope) + np.cos(slope))
+        at[axis] = top - sign * side / 2 * float(np.cos(slope) - np.sin(slope))
+        angle = slope * sign * (1 if axis == 0 else -1)
+    size = [side, side, side]
+    size[2 - axis], turn[2 - axis] = hi[2 - axis] - lo[2 - axis], angle
+    return at, [a / b for a, b in zip(size, ENEMY_WALL_BOX)], turn
 
 
 def scene_name(name):
@@ -663,8 +695,10 @@ def check_map(m):
         errors += enemy_ground(solid, tris, *m["enemy_floor"])
     elif not m.get("enemy_faces") and (m["night_spawns"] or m["enemies"]):
         warnings.append("no enemy_floor: enemies would use the Deku Tree's walking routes, which don't fit this map")
+    hidden = enemy_ramp_triangles(m)
     near = most_nearby(m, blocks, SCENE_OBJECTS + len(parts) + (len(mesh_parts(tris)) if len(tris) else 0) + len(m["enemies"])
-                       + len(m.get("enemy_ramps") or []) + len(models(m)) + len(block_models(m)))
+                       + (len(mesh_parts(hidden)) if len(hidden) else 0) + sum(r["static"] for r in m.get("enemy_ramps") or [])
+                       + len(models(m)) + len(block_models(m)))
     if near > MANY_NEARBY:
         (errors if near > MAX_NEARBY else warnings).append(
             f"{near} objects near one spot{f', over {MAX_NEARBY}' if near > MAX_NEARBY else ''}: the game keeps {OBJECT_LIST} and skips "
@@ -739,9 +773,9 @@ def exit_trigger(static):
                    for k in ("AiGroups", "FarDeleteGroups", "SimultaneousGroups")}
 
 
-def mesh_host(game, name, tris, surface):
-    """A collision host (a flag copy, as for boxes) whose shape is a mesh: `tris` in metres from the host.
-    -> (files, size table entries)."""
+def mesh_host(game, name, tris, surface, body=None):
+    """A collision host (a flag copy, as for boxes) whose shape is a mesh: `tris` in metres from the host. `body` changes
+    lines of its rigid body, in a file of its own: the hosts otherwise share the flag's. -> (files, size table entries)."""
     pack, entries = bt.flag_copy(game, name, [])
     sarc = zstool.Sarc(pack)
     files = {n: sarc.read(n) for n in sarc.names()}
@@ -755,6 +789,15 @@ def mesh_host(game, name, tris, surface):
     shape["PhshMesh"] = [{"PhshMeshPath": f"Work/Phive/Shape/Dcc/{name}__Physical.phsh"}]
     files[at] = byml.dumps(shape)
     entries[at] = bt.shape_entry(files[at]) + 4096
+    if body:
+        own = FLAG_BODY.replace(bt.FLAG, name)
+        old, control = files.pop(FLAG_BODY), f"Phive/ControllerSetParam/{name}.phive__ControllerSetParam.bgyml"
+        files[own] = byml.dumps({**byml.loads(old), **body})
+        entries[own] = bt.rstb_entry(game, FLAG_BODY) + len(files[own]) - len(old) + 1024
+        chain = byml.loads(files[control])
+        chain["RigidBodyEntityNamePathAry"][0]["FilePath"] = "Work/" + own.replace(".bgyml", ".gyml")
+        entries[control] += 2 * len(name)
+        files[control] = byml.dumps(chain)
     like = phsh.split(game.raw(PHSH.format(kaemesh.FMDB)))                       # for its type table and header
     kinds, which = np.unique(surface, return_inverse=True)
     entry = b"".join(struct.pack("<4I", k, 0, 0x200 if k == SURFACES["stone"] else 0, 0) for k in kinds)
@@ -841,16 +884,25 @@ def build(m, game, out, scene=None):
         entries.update(e)
         names.append(name)
     tris, surface = solid_triangles(m)
-    for i, ix in enumerate(mesh_parts(tris) if len(tris) else []):
-        name = f"{tag}_Mesh_{i:02d}"
-        lo, hi = tris[ix].min((0, 1)), tris[ix].max((0, 1))
+
+    def add_mesh(name, tris, surface, body=None):
+        """-> where it has to be placed"""
+        lo, hi = tris.min((0, 1)), tris.max((0, 1))
         at = np.round([(lo[0] + hi[0]) / 2, lo[1] - 6.0, (lo[2] + hi[2]) / 2])
-        st["Actors"].append(bt.placed(name, np.add(bt.SPAWN, at)))
-        f, e = mesh_host(game, name, tris[ix] - at, surface[ix])
+        f, e = mesh_host(game, name, tris - at, surface, body)
         files.update(f)
         entries.update(e)
         extra[f"Pack/Actor/{name}.pack.zs"] = 512 * 1024
         names.append(name)
+        return at
+
+    for i, ix in enumerate(mesh_parts(tris) if len(tris) else []):
+        name = f"{tag}_Mesh_{i:02d}"
+        st["Actors"].append(bt.placed(name, np.add(bt.SPAWN, add_mesh(name, tris[ix], surface[ix]))))
+    hidden, late = enemy_ramp_triangles(m), []
+    for i, ix in enumerate(mesh_parts(hidden) if len(hidden) else []):
+        name = f"{tag}_EnemyRamp_{i:02d}"
+        late.append((name, add_mesh(name, hidden[ix], np.full(len(ix), SURFACES["wood"]), ENEMY_BODY)))
     files.update(bt.host_rows(game, names, bt.FLAG_HEAP + 2 * 1024 * 1024))
     blocks = tiles(m) + fillers(m)
     dy["Actors"] += [bt.cube_actor(lo, hi, bt.SPAWN) for lo, hi in blocks]
@@ -884,9 +936,12 @@ def build(m, game, out, scene=None):
             add_model(f"{tag}_Blocks_{i:02d}", look, part, at, f"{tag}_Blocks_00" if i else None, m["blocks"]["sharp"])
     for e in m["enemies"]:                                    # last: the other placement hashes are the same with and without them
         st["Actors"].append(bt.placed(e["actor"], np.add(bt.SPAWN, e["at"]), extra={"Rotate": [0.0, float(np.radians(e["yaw"])), 0.0]}))
+    for name, at in late:
+        st["Actors"].append(bt.placed(name, np.add(bt.SPAWN, at)))
     for ramp in m.get("enemy_ramps") or []:
-        at, scale, turn = ramp_actor(ramp)
-        st["Actors"].append(bt.placed(ENEMY_RAMP, np.add(bt.SPAWN, at), scale, {"Rotate": turn}))
+        if ramp["static"]:
+            at, scale, turn = wall_actor(ramp)
+            st["Actors"].append(bt.placed(ENEMY_WALL, np.add(bt.SPAWN, at), scale, {"Rotate": turn}))
     banc = game.byml(bt.DEKU_BANC)
     for k, v in bt.S6_BANC.items():
         if v is None:
@@ -1040,9 +1095,16 @@ def _verify_host(name, sarc, rstb, r, game):
         control = byml.loads(sarc.read(inside(physics["ControllerSetPath"])))
         shape = inside(next(s for s in control["ShapeNamePathAry"] if s["Name"] == "Physical")["FilePath"])
         raw = sarc.read(shape)
+        bodies = [inside(b["FilePath"]) for b in control["RigidBodyEntityNamePathAry"]]
+        moves = [byml.loads(sarc.read(b)).get("MotionType") for b in bodies]
     except (KeyError, StopIteration) as e:
         return [f"{name}: its pack points at something that isn't in it ({e!r})"]
     bad = []
+    if None in moves:
+        bad.append(f"{name}: a static body: no collision, because the scene has none baked in for it (B2, B3, H2)")
+    for b in bodies:
+        if rstb.get(b) < len(sarc.read(b)):
+            bad.append(f"{name}: no room for {b} in the size table")
     parsed = byml.loads(raw)
     n = sum(len(parsed.get(k) or []) for k in bt.PRIMITIVES)
     for part in parsed.get("PhshMesh") or []:
