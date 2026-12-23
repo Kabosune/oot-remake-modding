@@ -16,7 +16,7 @@ static void wear(KaeItem *item, void *user);
 static const char *const MOVES[] = { "By position", "By velocity" };
 static const char *const LEANS[] = { "His pose only", "His whole body" };
 
-enum { WEAR, TOGGLE, SHOOT, CAMERA_KEY, JUMP, KEYS, SCALE, RANGE, SWING, GRAVITY, WAIT, CAMERA, CAMERA_POWER, VOLUME, OWN_SOUNDS, MARKER, DUST, LAG,
+enum { WEAR, TOGGLE, SHOOT, CAMERA_KEY, JUMP, KEYS, SCALE, RANGE, SWING, GRAVITY, WAIT, CAMERA, CAMERA_POWER, VOLUME, OWN_SOUNDS, MARKER, DUST, WRIST, LAG,
        MOVE, TURN, LEAN, OVERLAY, DETAILS, COUNT };
 static KaeItem items[] = {
     [WEAR]         = { KAE_ACTION, "Put on / take off now", "The same as the buttons below.", 0, 0, 0, 0, 0, 0, 0, 0, wear, 0 },
@@ -36,6 +36,7 @@ static KaeItem items[] = {
     [OWN_SOUNDS]   = TOG("Own sounds", "Off: the game's own sounds that come closest.", 1),
     [MARKER]       = TOG("Aim marker", "Shows where a web would stick.", 1),
     [DUST]         = TOG("Dust", "On landings and wall hits.", 1),
+    [WRIST]        = TOG("Cuffs on his wrists", "They need the poses. For testing: do they stay on his arms at speed?", 0),
     [LAG]          = NUM("Web timing (frames)", "If webs swim against the world while the camera turns, try another one.", 1, 0, 3, 1),
     [MOVE]         = PICK("Link is moved", "Try the other one if he shakes or gets stuck.", 0, 1, MOVES),
     [TURN]         = TOG("Turn Link", "Off: the game keeps his heading.", 1),
@@ -60,6 +61,7 @@ static void changed(KaeItem *item, void *user) {
     web_tune = (WebTune){ part(SCALE), part(RANGE), part(SWING), part(GRAVITY), part(WAIT) * 10 / 1.5f, items[CAMERA].value ? part(CAMERA_POWER) : 0 };
     int lag = items[LAG].value;
     web_opt_aim = items[MARKER].value != 0, web_opt_dust = items[DUST].value != 0, web_opt_own_sounds = items[OWN_SOUNDS].value != 0;
+    web_opt_wrist = items[WRIST].value != 0;
     web_opt_lag = lag < 0 ? 0 : lag > 3 ? 3 : lag;
 }
 

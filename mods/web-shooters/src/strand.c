@@ -16,6 +16,7 @@
 
 // For the settings page (game.c). web_opt_real: 0 = drawn, 1 = the real thread where it works, drawn elsewhere.
 int web_opt_aim = 1, web_opt_real = 0, web_opt_dust = 1;
+int web_opt_wrist = 0;   // the cuffs on his wrists; off until the game has shown that they stay on the arm (tools/README.md)
 int web_opt_lag = 1;     // how many camera updates the picture is behind; a guess until it has been seen in the game
 
 enum { POINTS = 25, FANS = 3, SCENES = 8, RECT_BUDGET = 1400 };
@@ -74,8 +75,9 @@ static float noise(uint32_t seed) {      // 0..1, always the same for a seed
 
 typedef struct { V3 p[POINTS]; uint8_t seen[POINTS]; float edge[POINTS]; bool on; float thin; } Strand;   // thin: 1 = full, 0 = gone
 typedef struct { V3 p, out; uint32_t seed; float grown, fade; bool on, seen; } Fan;
-typedef struct { Strand strand[2]; Fan fan[FANS]; bool aim_on; V3 aim; float light; } Scene;
-typedef struct { float m[12], fovy, aspect; uint32_t scene; } Shot;     // a camera and the scene that goes with it
+typedef struct { V3 along, top; float size; bool on; } Cuff;      // along the forearm, to the hand; size 1 = adult Link
+typedef struct { Strand strand[2]; Fan fan[FANS]; Cuff cuff[2]; bool aim_on; V3 aim; float light; } Scene;
+typedef struct { float m[12], fovy, aspect; uint32_t scene; V3 hand[2]; bool hands; } Shot;     // a camera and the scene that goes with it
 
 static Scene scenes[SCENES];
 static uint32_t scene_now;               // the newest finished scene
@@ -339,6 +341,66 @@ static bool real_ready(const WebOut *out, V3 near, float dt) {
     return false;
 }
 
+// ---------------------------------------------------------------- the arm that carries a cuff
+
+// The animation part's function is used if it is there; without it the elbow is worked out below.
+__attribute__((weak)) bool web_anim_elbow(int hand, V3 *world) { (void)hand; (void)world; return false; }
+
+// Link's own measures (adult; a child's are about 0.6 of them), from his skeleton: shoulder height and half width, upper
+// arm, and elbow to where the web leaves the wrist.
+enum { MM_SHOULDER = 1271, MM_SIDE = 180, MM_UPPER = 237, MM_FORE = 305 };
+#define CHILD 0.62f
+
+// Where the elbow must be, with the hand at a known place: it hangs down, a little out and back.
+V3 web_elbow_guess(V3 feet, V3 up, V3 fwd, V3 hand, int left, float size) {
+    V3 right = unit(cross(fwd, up), (V3){ 1, 0, 0 }), out = mul(right, left ? -1 : 1);
+    V3 shoulder = add(feet, add(mul(up, MM_SHOULDER * 0.001f * size), mul(out, MM_SIDE * 0.001f * size)));
+    V3 d = sub(hand, shoulder); float l = len(d), a = MM_UPPER * 0.001f * size, b = MM_FORE * 0.001f * size;
+    d = unit(d, mul(up, -1));
+    if (l >= a + b) return sub(hand, mul(d, b));         // stretched
+    l = maxf(l, absf(a - b) + 0.01f);
+    float at = (a * a - b * b + l * l) / (2 * l);        // along the line from the shoulder to the hand
+    V3 pole = add(mul(up, -1), add(mul(out, 0.4f), mul(fwd, -0.4f)));
+    pole = unit(sub(pole, mul(d, dot(pole, d))), out);
+    return add(shoulder, add(mul(d, at), mul(pole, root(a * a - at * at))));
+}
+
+static struct { V3 pos; float size; bool wall[2]; uint32_t turn; } arms = { .size = 1 };
+
+static void cuffs(const WebOut *out, V3 eye, bool have_eye, Cuff to[2]) {
+    V3 last = arms.pos, hand[2]; arms.pos = out->pos;
+    if (!web_opt_wrist || out->mode == WEB_OFF || !have_eye || !web_anim_hand(0, &hand[0]) || !web_anim_hand(1, &hand[1])) return;
+    // the hands were measured while his model was updated, so they may belong to his place a frame ago
+    V3 mid = lerp(hand[0], hand[1], 0.5f), feet = len(sub(mid, out->pos)) <= len(sub(mid, last)) ? out->pos : last;
+    V3 up = unit(out->up, (V3){ 0, 1, 0 }), fwd = unit(out->fwd, (V3){ 0, 0, -1 });
+    if (!finite3(mid) || !finite3(feet) || len(sub(mid, feet)) > 2.2f) return;
+    for (int i = 0; i < 2; i++) {        // hands this low or this high belong to only one of his two sizes
+        float h = dot(sub(hand[i], feet), up);
+        if (h < 0.62f) arms.size = CHILD; else if (h > 1.25f) arms.size = 1;
+    }
+    int look = (int)(arms.turn++ & 1);   // one ray a frame, for each arm in turn
+    for (int i = 0; i < 2; i++) {
+        V3 elbow; float size = arms.size;
+        if (web_anim_elbow(i, &elbow) && finite3(elbow)) size = clamp(len(sub(hand[i], elbow)) / (MM_FORE * 0.001f), 0.4f, 1.3f);
+        else elbow = web_elbow_guess(feet, up, fwd, hand[i], i, size);
+        V3 along = unit(sub(hand[i], elbow), up), at = sub(hand[i], mul(along, 0.1f * size));
+        if (i == look) arms.wall[i] = !can_see(eye, at);
+        // his body: a post from the hips to the head
+        V3 d = sub(at, eye); float best = 1e9f, where = 0;
+        for (int k = 0; k < 5; k++) {
+            V3 w = sub(add(feet, mul(up, (0.75f + 0.2f * (float)k) * size)), eye);
+            float t = dot(w, d) / maxf(dot(d, d), 1e-6f), q = len(sub(w, mul(d, t)));
+            if (q < best) { best = q; where = t; }
+        }
+        bool body = best < 0.15f * size && where > 0 && where * len(d) < len(d) - 0.1f * size;
+        // his own hand, when it points at the camera
+        bool fist = -dot(along, unit(d, along)) > 0.88f;
+        V3 top = sub(up, mul(along, dot(up, along))), other = mul(fwd, -1);
+        if (len(top) < 0.25f) top = sub(other, mul(along, dot(other, along)));
+        to[i] = (Cuff){ .along = along, .top = unit(top, other), .size = size, .on = !arms.wall[i] && !body && !fist };
+    }
+}
+
 // ---------------------------------------------------------------- once a frame, on the game's thread
 
 static float daylight(void) {            // 0 night .. 1 day; 1 if the clock can't be read
@@ -453,6 +515,7 @@ void web_strand_draw(const WebOut *out, const V3 hand[2]) {
     }
     g.was_loose = out->strand[1].on;
 
+    cuffs(out, eye, have_eye, s->cuff);
     s->aim_on = web_opt_aim && out->mode != WEB_OFF && out->aim_ok && !(live->on && !live->loose) && finite3(out->aim);
     s->aim = out->aim;
     __atomic_store_n(&scene_now, next, __ATOMIC_RELEASE);
@@ -466,6 +529,8 @@ static void seen_from(KaeView *view, void *user) {
     Shot *s = &shots[n % SCENES];
     for (int i = 0; i < 12; i++) s->m[i] = view->matrix[i];
     s->fovy = view->fovy > 0.1f && view->fovy < 3 ? view->fovy : 0.873f;     // 50 degrees, the game's own
+    // his wrists as late as they can be had: at a swing's speed a frame is more than half a metre
+    s->hands = web_opt_wrist && web_anim_hand(0, &s->hand[0]) && web_anim_hand(1, &s->hand[1]) && finite3(s->hand[0]) && finite3(s->hand[1]);
     s->aspect = view->aspect; s->scene = __atomic_load_n(&scene_now, __ATOMIC_ACQUIRE);
     __atomic_store_n(&shot_count, n + 1, __ATOMIC_RELEASE);
 }
@@ -610,6 +675,79 @@ static void draw_fan(Pic *c, const Fan *f) {
     }
 }
 
+// A flat, convex piece with its corners in view space, filled row by row.
+static void face(Pic *c, const V3 *p, int n, uint32_t rgb) {
+    float x[8], y[8], lo = 1e9f, hi = -1e9f;
+    for (int i = 0; i < n; i++) {
+        x[i] = c->cx + p[i].x / p[i].z * c->focal; y[i] = c->cy - p[i].y / p[i].z * c->focal;
+        lo = minf(lo, y[i]); hi = maxf(hi, y[i]);
+    }
+    if (hi < 0 || lo > (float)c->h) return;
+    int top = roundi(maxf(lo, 0)), end = roundi(minf(hi, (float)c->h)), step = (end - top) / 20 + 1;
+    for (int row = top; row < end; row += step) {
+        int high = end - row < step ? end - row : step;
+        float at = (float)row + (float)high / 2, l = 1e9f, r = -1e9f;
+        for (int i = 0; i < n; i++) {
+            int j = (i + 1) % n;
+            if ((y[i] <= at) == (y[j] <= at)) continue;
+            float v = x[i] + (x[j] - x[i]) * (at - y[i]) / (y[j] - y[i]);
+            l = minf(l, v); r = maxf(r, v);
+        }
+        int a = roundi(maxf(l, 0)), b = roundi(minf(r, (float)c->w));
+        if (b > a) rect(c, a, row, b - a, high, rgb);
+    }
+}
+
+// A round piece from a to b (view space) with eight sides; only the sides that face the camera. up: where light comes from.
+static void barrel(Pic *c, V3 a, V3 b, float ra, float rb, V3 up, uint32_t rgb, uint32_t cap) {
+    V3 d = unit(sub(b, a), (V3){ 0, 0, 1 }), u, v, ring[2][8]; sides(d, &u, &v);
+    for (int i = 0; i < 8; i++) {
+        V3 out = add(mul(u, cos_((float)i * PI / 4)), mul(v, sin_((float)i * PI / 4)));
+        ring[0][i] = add(a, mul(out, ra)); ring[1][i] = add(b, mul(out, rb));
+    }
+    for (int i = 0; i < 10; i++) {       // eight sides, then the two ends if they are closed
+        V3 q[8], n; int count = i < 8 ? 4 : 8;
+        if (i < 8) {
+            int j = (i + 1) % 8;
+            q[0] = ring[0][i]; q[1] = ring[0][j]; q[2] = ring[1][j]; q[3] = ring[1][i];
+            float an = ((float)i + 0.5f) * PI / 4; n = add(mul(u, cos_(an)), mul(v, sin_(an)));
+        } else {
+            if (!cap) break;
+            for (int k = 0; k < 8; k++) q[k] = ring[i - 8][k];
+            n = i == 8 ? mul(d, -1) : d;
+        }
+        if (dot(n, q[0]) >= 0) continue;                 // the camera is at 0
+        float lit = (0.72f + 0.28f * dot(n, up)) * mix(0.3f, 1, c->light);
+        uint32_t base = i < 8 ? rgb : cap, shown = 0;
+        for (int k = 16; k >= 0; k -= 8) shown = shown << 8 | (uint32_t)((float)(base >> k & 255) * lit);
+        face(c, q, count, shown);
+    }
+}
+
+// Our own design: a leather cuff between two brass rings, with a small spool of thread on top.
+static void draw_cuff(Pic *c, const Cuff *w, V3 hand) {
+    if (!w->on) return;
+    const float *m = c->m, k = w->size;
+    V3 o = to_view(c, hand);
+    if (o.z < 0.4f || o.z > 25) return;
+#define TURN(p) ((V3){ m[0] * (p).x + m[1] * (p).y + m[2] * (p).z, m[4] * (p).x + m[5] * (p).y + m[6] * (p).z, -(m[8] * (p).x + m[9] * (p).y + m[10] * (p).z) })
+    V3 d = TURN(w->along), t = TURN(w->top), up = { m[1], m[5], -m[9] }, x = cross(d, t);
+#undef TURN
+    V3 rear = sub(o, mul(d, 0.150f * k)), front = sub(o, mul(d, 0.070f * k)), spool = add(sub(o, mul(d, 0.110f * k)), mul(t, 0.068f * k));
+    enum { LEATHER = 0x7A5232, BRASS = 0xC49A4C, THREAD = 0xE6EAEE };
+    bool spool_first = dot(t, spool) > 0, front_first = dot(d, o) > 0;
+    for (int part = 0; part < 5; part++) {               // the far ones first
+        if (part == (spool_first ? 0 : 4))
+            barrel(c, sub(spool, mul(x, 0.026f * k)), add(spool, mul(x, 0.026f * k)), 0.022f * k, 0.022f * k, up, THREAD, BRASS);
+        else {
+            int at = part - (spool_first ? 1 : 0);
+            if (at == 1) barrel(c, rear, front, 0.056f * k, 0.050f * k, up, LEATHER, 0);
+            else if ((at == 0) == front_first) barrel(c, sub(front, mul(d, 0.008f * k)), add(front, mul(d, 0.006f * k)), 0.055f * k, 0.054f * k, up, BRASS, 0);
+            else if (at < 3) barrel(c, sub(rear, mul(d, 0.006f * k)), add(rear, mul(d, 0.008f * k)), 0.061f * k, 0.060f * k, up, BRASS, 0);
+        }
+    }
+}
+
 static void draw_aim(Pic *c, V3 at) {    // four small dots around the spot
     V3 v = to_view(c, at);
     if (v.z < 0.5f) return;
@@ -634,6 +772,11 @@ static void draw(const KaeFrame *frame, void *user) {
     if (still > 60) return;
     for (int i = 0; i < 2; i++) if (s->strand[i].on) draw_strand(&c, &s->strand[i]);
     for (int i = 0; i < FANS; i++) draw_fan(&c, &s->fan[i]);
+    if (shot->hands) for (int i = 0; i < 2; i++) {
+        c.rects = RECT_BUDGET - 250;     // each has its own room: 1900 in one picture at the very most
+        draw_cuff(&c, &s->cuff[i], shot->hand[i]);
+        c.rects = 0;
+    }
     if (s->aim_on) draw_aim(&c, s->aim);
 }
 

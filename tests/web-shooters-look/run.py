@@ -13,8 +13,8 @@ REPO = HERE.parents[1]
 SRC = REPO / 'mods/web-shooters/src'
 
 
-def build(out, *sources):
-    flags = ['-std=c11', '-O2', '-Wall', '-Wextra', '-DKAE_BUILDING_CORE', '-D_CRT_SECURE_NO_WARNINGS', f'-I{REPO / "api/include"}']
+def build(out, *sources, define=()):
+    flags = ['-std=c11', '-O2', '-Wall', '-Wextra', '-DKAE_BUILDING_CORE', *define, '-D_CRT_SECURE_NO_WARNINGS', f'-I{REPO / "api/include"}']
     libs = [] if os.name == 'nt' else ['-lm']
     subprocess.run(['clang', *flags, *map(str, sources), '-o', str(out), *libs], check=True)
     return out
@@ -35,9 +35,11 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
         with ThreadPoolExecutor() as pool:
+            elbow = pool.submit(build, tmp / 'elbow.exe', HERE / 'host.c', SRC / 'strand.c', define=['-DWITH_ELBOW'])
             webs, sounds = pool.map(lambda a: build(*a), [(tmp / 'webs.exe', HERE / 'host.c', SRC / 'strand.c'),
                                                           (tmp / 'sounds.exe', HERE / 'sound_test.c', SRC / 'sound.c')])
         bad = subprocess.run([str(webs), 'test']).returncode
+        bad |= subprocess.run([str(elbow.result()), 'test']).returncode
         bad |= subprocess.run([str(sounds)]).returncode
         bad |= subprocess.run([str(sounds), 'no-stream']).returncode
         bad |= subprocess.run([sys.executable, str(HERE / 'test_actor.py')]).returncode
