@@ -32,7 +32,9 @@ int web_opt_hookshot = 0;                // settings.c: 0 webs, 1 hookshot
 #define HOOK 0.16f                       // m from the hook's root to a little behind its point: the rest sticks in the wall
 #define LAP 1.5f                         // links the second chain begins inside the first
 enum { LINKS = 60, SLOT_FIND = 0x40, SLOT_SET_LOCAL = 0x58, SLOT_GET_LOCAL = 0x68, SLOT_SHOW = 0x90, SLOT_CALC = 0x298, TABLE_BYTES = 0x330,
-       UNIT_IGNORES_ROOT = 0x48, ACTOR_STATE = 0x2C, FAILS = 4 };
+       UNIT_IGNORES_ROOT = 0x48, FAILS = 4 };
+#define ASK_LIMIT 10.0f                  // s a request may take
+#define REST 30.0f                       // s of webs after FAILS failures in a row, then it is tried again
 
 typedef struct { float m[12]; } Mtx;     // the game's 3x4: rows, the 4th column is the place
 typedef struct { void *actor; uint8_t counted, pad[7]; uint64_t more; } Ref;      // more: over 16 bytes, so it comes back through x8 as the game's does
@@ -48,6 +50,7 @@ static struct {
     bool (*done)(void **handle);
     bool (*failed)(void **handle);
     void (*drop)(void **handle);
+    bool (*cancel)(void **handle, uint32_t);
     void (*to_link)(void **handle, Link *);
     Ref (*acquire)(Link *);
     void (*release)(Ref *);
@@ -68,13 +71,17 @@ typedef struct {
     float out;                           // how far the hook is on its way: 0 in the muzzle, 1 in the wall
     float aim;                           // 1: it points at the target, 0: along his forearm
     V3 target, at;                       // at: Link
-    Mtx wrist; bool adult;
+    Mtx wrist; bool adult;               // where his wrist is going to be
+    uint32_t seen;                       // the pose that was worked out from
 } Show;
+typedef struct { Mtx wrist; V3 root; bool adult; uint32_t count; } Posed;     // his right wrist, from his last pose
+// Two rings, each with one writer, so two threads never write the same place: shows only on player_move, poses only with Link's model
 static Show shows[4];
-static volatile int newest;
+static Posed poses[4];
+static int newest, last_pose;
 static uint32_t quiet;                   // times his bones or the body were worked out since the last tick: the mod may have been switched off
-static struct { Mtx wrist; V3 root; bool adult; uint32_t count; } posed;      // his right wrist, from his last pose
 
+static const Posed *posed(void) { return &poses[__atomic_load_n(&last_pose, __ATOMIC_ACQUIRE)]; }
 static const Show *now(void) { return &shows[__atomic_load_n(&newest, __ATOMIC_ACQUIRE)]; }
 static void publish(const Show *s) {
     int next = (newest + 1) & 3;
@@ -122,6 +129,7 @@ typedef struct {
     void *handle;                        // the game's request, while ASKED
     Link link;                           // to the actor, once THERE
     float since, wait;
+    int quick;                           // times in a row it was gone soon after it came
     bool alive;                          // the link has led to it at least once
     void *unit;                          // its model, once it is ours
     int root, tip, link0[LINKS]; Mtx made[LINKS]; float spacing;
@@ -131,8 +139,9 @@ typedef struct {
 static Prop props[PROPS] = { [BODY] = { .name = "Dm_Weapon_Range_Longshot" }, [CHAIN_HOOK] = { .name = "Dm_Shootable_HookLong" },
                              [CHAIN_REST] = { .name = "Dm_Shootable_HookLong" } };
 static struct { const uintptr_t *from; uintptr_t slot[TABLE_BYTES / 8 + 2]; } table;     // two words in front: offset to top, type
-static bool usable, refused;
-static int fails;
+static bool usable, refused;             // refused: the models aren't what we know, so never
+static int fails;                        // in a row; all three there: 0 again
+static float rest;                       // s until it is tried again
 
 static void set_shown(Prop *p, int8_t *is, int bone, bool on) {
     if (*is == on) return;
@@ -145,6 +154,8 @@ static void place(Prop *p) {
     if (!unit || __atomic_exchange_n(&p->busy, 1, __ATOMIC_ACQUIRE)) return;    // another thread is just doing it
     static const V3 one = { 1, 1, 1 };
     Show s = *now();
+    Posed pose = *posed();
+    if (pose.count != s.seen) s.wrist = pose.wrist, s.adult = pose.adult;        // his bones are done for this frame: no need to guess
     Layout o;
     lay_out(&s, props[CHAIN_HOOK].spacing, &o);
     bool held = s.held && __atomic_load_n(&quiet, __ATOMIC_RELAXED) < 40;
@@ -185,14 +196,13 @@ static void place_all(void) {            // any thread
 
 // anim.c, on the thread that works out Link's model, right after his bones are final
 void web_hook_posed(const float wrist[12], const V3 *root, bool adult) {
-    for (int i = 0; i < 12; i++) posed.wrist.m[i] = wrist[i];
-    posed.root = *root, posed.adult = adult;
-    __atomic_fetch_add(&posed.count, 1, __ATOMIC_RELEASE);
+    int next = (last_pose + 1) & 3;
+    Posed *p = &poses[next];
+    for (int i = 0; i < 12; i++) p->wrist.m[i] = wrist[i];
+    p->root = *root, p->adult = adult, p->count = poses[last_pose].count + 1;
+    __atomic_store_n(&last_pose, next, __ATOMIC_RELEASE);
     if (!now()->held) return;
     __atomic_fetch_add(&quiet, 1, __ATOMIC_RELAXED);
-    Show s = *now();
-    s.wrist = posed.wrist, s.adult = adult;
-    publish(&s);
     place_all();
 }
 bool web_hook_held(void) { return now()->held; }        // his right hand is closed round it
@@ -249,12 +259,17 @@ static bool take_unit(Prop *p, void *actor) {        // true: its model is ours,
     return true;
 }
 
-static void lost(Prop *p, const char *why) {     // back to the start; too often: the webs from now on
+static void lost(Prop *p) {              // back to the start
     __atomic_store_n(&p->unit, (void *)0, __ATOMIC_RELEASE);
-    p->state = NONE, p->wait = 1;
-    if (!why) return;
-    web_log("hookshot: %s: %s", p->name, why);
-    if (++fails >= FAILS && !refused) refused = true, web_log("hookshot: it can't be had: webs instead");
+    p->state = NONE, p->handle = 0, p->wait = 1;
+}
+static void failed(Prop *p, const char *why) {   // it never came. Too often in a row: webs for a while, then it is tried again
+    static int told;
+    lost(p);
+    if (told < 24) told++, web_log("hookshot: %s: %s", p->name, why);
+    if (++fails < FAILS || rest > 0) return;
+    rest = REST;
+    if (told < 24) told++, web_log("hookshot: it can't be had: webs instead, for %d s", (int)REST);
 }
 
 static void ask(Prop *p, V3 at) {
@@ -265,7 +280,7 @@ static void ask(Prop *p, V3 at) {
     p->handle = 0, p->since = 0, p->alive = false;
     bool yes = fn.create(mgr, &p->name, &arg, &p->handle, 1, 0, 0, 0, false, 0, 0);
     if (yes && p->handle) p->state = ASKED;
-    else lost(p, "the game doesn't make it");
+    else failed(p, "the game doesn't make it");
 }
 
 // One of them, once a frame. True: it can be used.
@@ -273,24 +288,31 @@ static bool tend(Prop *p, bool want, V3 at, float dt) {
     p->since += dt, p->wait -= dt;
     if (p->state == NONE && want && p->wait <= 0) ask(p, at);
     if (p->state == ASKED) {
-        if (fn.failed(&p->handle)) fn.drop(&p->handle), lost(p, "the game couldn't make it");
+        if (fn.failed(&p->handle)) fn.drop(&p->handle), failed(p, "the game couldn't make it");
         else if (fn.done(&p->handle)) {
             p->link = (Link){ .slot = -1 };
             fn.to_link(&p->handle, &p->link);
             p->state = THERE, p->since = 0;
+        } else if (p->since > ASK_LIMIT) {       // neither made nor refused (somebody else called it off, say): the game's own way out
+            fn.cancel(&p->handle, 1);
+            failed(p, "the game never made it");
         }
     }
     if (p->state != THERE) return false;
     Ref r = fn.acquire(&p->link);
     bool ok = false;
     if (!r.actor) {
-        if (p->alive || p->since > 5) fn.unlink(&p->link), lost(p, p->alive && p->since > 3 ? 0 : "gone again");       // an area change takes them along
+        if (p->alive) {                  // an area change takes them along: no failure. If it keeps going at once, it is asked for less often
+            fn.unlink(&p->link), lost(p);
+            p->quick = p->since < 3 ? p->quick + 1 : 0;
+            if (p->quick > 4) p->wait = 10;
+        } else if (p->since > 5) fn.unlink(&p->link), failed(p, "it came, but isn't there");
     } else if (!want) {
         __atomic_store_n(&p->unit, (void *)0, __ATOMIC_RELEASE);
         fn.remove(&r, 0);
         fn.release(&r);
         fn.unlink(&p->link);
-        lost(p, 0), p->wait = 0;
+        lost(p), p->wait = 0;
         return false;
     } else {
         p->alive = true;
@@ -304,7 +326,7 @@ static bool tend(Prop *p, bool want, V3 at, float dt) {
 }
 
 bool web_hook_busy(void) {               // something of ours is still in the game though they are taken off
-    for (int i = 0; i < PROPS; i++) if (props[i].state != NONE && props[i].since < 20) return true;
+    for (int i = 0; i < PROPS; i++) if (props[i].state != NONE) return true;      // each state ends by itself
     return false;
 }
 
@@ -319,10 +341,13 @@ static struct { void *link; bool live, on, sounds, told; float age, back, linger
 
 bool web_hook_tick(const WebOut *out, void *link, V3 at, float dt, bool want, bool sounds) {
     if (!usable) return false;
-    want = want && web_opt_hookshot && !refused && (out->mode != WEB_OFF || (g.on && g.s.held));
+    rest = wm_max(rest - dt, 0);
+    want = want && web_opt_hookshot && !refused && rest <= 0 && (out->mode != WEB_OFF || (g.on && g.s.held));
     bool ready = true, had = g.on && g.s.held;
     for (int i = 0; i < PROPS; i++) ready &= tend(&props[i], want, at, dt);
-    uint32_t count = __atomic_load_n(&posed.count, __ATOMIC_ACQUIRE);
+    if (ready) fails = 0;
+    Posed last = *posed();
+    uint32_t count = last.count;
     g.unposed = count == g.count ? g.unposed + 1 : 0, g.count = count;
     if (link != g.link) g.link = link, g.live = false, g.linger = 0, g.unposed = 100, g.s = (Show){ 0 };      // another Link: nothing of the old one's shot
     g.on = want && ready && count && g.unposed < 5 && v_finite(at);
@@ -332,8 +357,8 @@ bool web_hook_tick(const WebOut *out, void *link, V3 at, float dt, bool want, bo
     const WebStrand *w = &out->strand[0];
     bool live = g.on && w->on && !w->loose && v_finite(w->to);
     Show *s = &g.s;
-    s->at = at, s->adult = posed.adult, s->wrist = posed.wrist;
-    s->wrist.m[3] += at.x - posed.root.x, s->wrist.m[7] += at.y - posed.root.y, s->wrist.m[11] += at.z - posed.root.z;
+    s->at = at, s->adult = last.adult, s->wrist = last.wrist, s->seen = count;
+    s->wrist.m[3] += at.x - last.root.x, s->wrist.m[7] += at.y - last.root.y, s->wrist.m[11] += at.z - last.root.z;
     if (live) {
         if (!g.live || w->age < g.age) g.sounds = sounds && sound("Dm_0150_HookChainMovement");
         s->target = w->to, s->out = wm_01((w->age + dt) / SHOOT_TIME), s->aim = 1, g.age = w->age;
@@ -374,6 +399,7 @@ bool web_hook_init(void) {
     GET(done, "ActorCreateHandleIsDone", 0x3AAEF60);
     GET(failed, "ActorCreateHandleIsFailed", 0xB2FB90);
     GET(drop, "ActorCreateHandleRelease", 0xB2FBC0);
+    GET(cancel, "ActorCreateHandleCancel", 0xB2FA30);
     GET(to_link, "ActorCreateHandleToLink", 0x26E6500);
     GET(acquire, "ActorLinkAcquire", 0x13D130);
     GET(release, "ActorRefRelease", 0xC660);

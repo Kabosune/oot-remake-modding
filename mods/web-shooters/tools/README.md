@@ -95,6 +95,7 @@ chain starts where the first one ends, and past 46 m the links are spaced wider.
 |---|---|---|
 | Request's handle: done / failed / release | `0x3AAEF60` / `0xB2FB90` / `0xB2FBC0` | what `ExecuteGenericRequestCreateActor` does with its handle; they compare its state with 3 and 4 |
 | handle to link | `0x26E6500` | the same place: (handle, link) |
+| cancel a request | `0xB2FA30` | (handle, 1), what the same node does when it is stopped (`0x26E64D8`); it also ends the actor being made |
 | link to actor / give it back / clear | `0x13D130` / `0xC660` / `0x20B6F0` | the same place; the first answers through x8 with {actor, counted}, and only for an actor that is alive |
 | delete | `0x945E80` | (that answer, 0); jumps to the actor's own delete at `0xA6490` |
 | `ActorSetTransform` | `0xC6FD60` | in Core's symbol pack |

@@ -357,7 +357,7 @@ static void step(const KaePlayer *link, uint64_t now) {
     bool hook = web_hook_tick(&out, link->actor, at, dt, m.anim && settings_poses() && settings_webs(), settings_volume() > 0);
     if (hook != m.hook)
         web_log("web shooters: %s", hook ? "the hookshot instead of webs" : "webs, not the hookshot");
-    m.hook = hook;
+    m.hook = web_no_cuffs = hook;
     if (m.strand) {
         static WebOut look;
         look = out, look.pos = at;

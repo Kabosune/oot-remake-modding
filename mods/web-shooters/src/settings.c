@@ -64,7 +64,7 @@ static void changed(KaeItem *item, void *user) {
     int lag = items[LAG].value;
     web_opt_aim = items[MARKER].value != 0, web_opt_dust = items[DUST].value != 0, web_opt_own_sounds = items[OWN_SOUNDS].value != 0;
     web_opt_hookshot = items[LOOK].value == 1;
-    web_opt_wrist = items[WRIST].value != 0 && !web_opt_hookshot;
+    web_opt_wrist = items[WRIST].value != 0;
     web_opt_lag = lag < 0 ? 0 : lag > 3 ? 3 : lag;
 }
 

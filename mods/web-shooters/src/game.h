@@ -40,6 +40,7 @@ void game_forget(void);                                       // Link was rebuil
 
 // ---- strand.c, sound.c: their settings ----
 extern int web_opt_aim, web_opt_real, web_opt_dust, web_opt_own_sounds, web_opt_lag, web_opt_wrist, web_opt_hookshot;
+extern bool web_no_cuffs;                                     // strand.c: the hookshot is there instead of web shooters
 
 // ---- settings.c ----
 bool settings_start(void);

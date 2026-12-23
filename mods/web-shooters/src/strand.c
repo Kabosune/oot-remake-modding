@@ -17,6 +17,7 @@
 // For the settings page (game.c). web_opt_real: 0 = drawn, 1 = the real thread where it works, drawn elsewhere.
 int web_opt_aim = 1, web_opt_real = 0, web_opt_dust = 1;
 int web_opt_wrist = 0;   // the cuffs on his wrists; off until the game has shown that they stay on the arm (tools/README.md)
+bool web_no_cuffs;       // the hookshot is there instead: main.c says so every frame, as it knows whether there really is one
 int web_opt_lag = 1;     // how many camera updates the picture is behind; a guess until it has been seen in the game
 
 enum { POINTS = 25, FANS = 3, SCENES = 8, RECT_BUDGET = 1400 };
@@ -381,7 +382,7 @@ static struct { V3 pos; float size; bool wall[2]; uint32_t turn; } arms = { .siz
 
 static void cuffs(const WebOut *out, V3 eye, bool have_eye, Cuff to[2]) {
     V3 last = arms.pos, hand[2]; arms.pos = out->pos;
-    if (!web_opt_wrist || out->mode == WEB_OFF || !have_eye || !web_anim_hand(0, &hand[0]) || !web_anim_hand(1, &hand[1])) return;
+    if (!web_opt_wrist || web_no_cuffs || out->mode == WEB_OFF || !have_eye || !web_anim_hand(0, &hand[0]) || !web_anim_hand(1, &hand[1])) return;
     // the hands were measured while his model was updated, so they may belong to his place a frame ago
     V3 mid = lerp(hand[0], hand[1], 0.5f), feet = len(sub(mid, out->pos)) <= len(sub(mid, last)) ? out->pos : last;
     V3 up = unit(out->up, (V3){ 0, 1, 0 }), fwd = unit(out->fwd, (V3){ 0, 0, -1 });

@@ -32,7 +32,7 @@ UNIT_TABLE = 0x84b41960 - BASE
 UNIT_SLOTS = {0x40: ("model_find", 0x735430), 0x58: ("model_set_local", 0x3596300), 0x68: ("model_get_local", 0x903230),
               0x78: ("model_get_world", 0x381360), 0x298: ("model_calc", 0x2AE300)}
 # The hookshot look: what is put where in main. Read from main and written down in mods/web-shooters/tools/README.md
-HOOK = {"hook_create": 0x372A70, "hook_done": 0x3AAEF60, "hook_failed": 0xB2FB90, "hook_drop": 0xB2FBC0, "hook_to_link": 0x26E6500,
+HOOK = {"hook_create": 0x372A70, "hook_done": 0x3AAEF60, "hook_failed": 0xB2FB90, "hook_drop": 0xB2FBC0, "hook_cancel": 0xB2FA30, "hook_to_link": 0x26E6500,
         "hook_acquire": 0x13D130, "hook_release": 0xC660, "hook_unlink": 0x20B6F0, "hook_remove": 0x945E80, "hook_transform": 0xC6FD60,
         "hook_show": 0x3595810, "hook_emit": 0x43FD50}
 CREATE_MGR = 0x4E91888
@@ -190,7 +190,7 @@ class World:
         """The hookshot's models that are in the game: [{chain, root (12 floats), bones (their places), shown, tip, at (their address)}]"""
         g, out = self.g.p, []
         size, unit, state, shown, sk = (self.var(f"hook_{n}") for n in ("size", "at_unit", "at_state", "at_shown", "at_sk"))
-        for i in range(24):
+        for i in range(48):
             at = self.sym["hook_actors"] + i * size
             alive, refs, chain, made = struct.unpack("<4i", g.read(at + state, 16))
             if not made or alive != 4:
@@ -536,6 +536,27 @@ def check_hook_gone(fakes, files, rays):
         w.game_props()
     assert not any(p["shown"] for p in w.props()), "left hanging"
 
+    # area after area, each only a moment after the last: it always comes back
+    w = World(fakes, files, rays, "Swing with = 1\n")
+    w.hook()
+    w.frames(2)
+    w.frame(L | RIGHT)
+    for k in range(8):
+        for _ in range(400):
+            if len(w.props()) == 3:
+                break
+            w.frame()
+        assert len(w.props()) == 3, f"not there after {k} quick area changes"
+        w.frames(20)
+        for p in w.props():
+            w.g.p.write(p["at"] + w.var("hook_at_state"), bytes(4))
+        w.link_at(w.LINK + 0x800 * (k % 2 ^ 1))
+        w.frame()
+    w.frames(400)
+    w.box(1, (-50, 0, -31), (50, 60, -30))
+    w.swing()
+    assert any(p["shown"] for p in w.props()) and w.var("hook_bad") == 0 and w.var("hook_asked") == 27, w.var("hook_asked")
+
     # a web longer than both chains (46 m): the links are spaced wider, from his hand to the wall without a gap
     w = World(fakes, files, rays, "Swing with = 1\nWeb range (%) = 300\nSize of the world (%) = 200\n")
     w.hook()
@@ -553,7 +574,7 @@ def check_hook_gone(fakes, files, rays):
     ways = sorted(math.dist(p, w.wrist) for p in places)
     assert max(b - a for a, b in zip(ways, ways[1:])) < 1.2, "a gap in the long chain"
 
-    print("Web Shooters: ok (the hookshot look: another area in mid swing, the mod switched off in mid swing, a web of 95 m)")
+    print("Web Shooters: ok (the hookshot look: another area in mid swing, eight quick ones in a row, the mod switched off in mid swing, a web of 95 m)")
 
 
 def check_hook_webs(fakes, files, rays):
@@ -572,7 +593,42 @@ def check_hook_webs(fakes, files, rays):
         w.frames(400)
         assert w.var("hook_asked") <= 8 and not w.said("the hookshot instead") and w.var("hook_bad") == 0, (what, w.var("hook_asked"))
         assert not w.g.p.unresolved, w.g.p.unresolved
-    print("Web Shooters: ok (the hookshot look: five ways to end up with webs)")
+
+    # the game refuses, fails or forgets the requests for a while (loading, say): a limit, a rest, and then the hookshot after all
+    for what in ("hook_refuse", "hook_fail", "hook_stuck"):
+        w = World(fakes, files, rays, "Swing with = 1\n")
+        w.hook()
+        w.var(what, 1)
+        w.dt = 0.25
+        w.frames(2)
+        w.frame(L | RIGHT)
+        w.frames(200)                                                        # 50 s
+        asked = w.var("hook_asked")
+        assert 4 <= asked <= 12 and not w.said("the hookshot instead"), (what, asked)
+        assert w.said("webs instead, for 30 s") and w.var("hook_bad") == 0, what
+        assert w.var("hook_cancelled") >= 3 or what != "hook_stuck", "a request that never ends was kept"
+        if what == "hook_stuck":                                             # taken off: nothing is waited for without end
+            w.frame(L | RIGHT)
+            w.frames(60)
+            assert w.var("hook_cancelled") == w.var("hook_asked") == asked, (w.var("hook_cancelled"), asked)
+            w.frame(L | RIGHT)
+        w.var(what, 0)
+        w.frames(200)
+        assert w.said("the hookshot instead") == 1 and len(w.props()) == 3 and w.var("hook_bad") == 0, (what, len(w.props()))
+
+    # the cuffs are there whenever the hookshot isn't, whatever the setting says
+    def cuffs(settings, hook):
+        w = World(fakes, files, rays, "Swing with = 1\nAim marker = 0\n" + settings)
+        if hook:
+            w.hook()
+        w.frames(2)
+        w.frame(L | RIGHT)
+        w.frames(60)
+        return sum(len(w.g.rects()) for _ in range(10) if w.frame())
+    assert cuffs("Cuffs on his wrists = 1\n", False) > 20, "no cuffs though there is no hookshot"
+    assert cuffs("Cuffs on his wrists = 1\nWebs = 0\n", True) > 20, "no cuffs though there is no hookshot"
+    assert cuffs("Cuffs on his wrists = 1\n", True) == 0 == cuffs("", False), "cuffs next to the hookshot, or without the setting"
+    print("Web Shooters: ok (the hookshot look: five ways to end up with webs, back after 50 s of trouble, cuffs only without it)")
 
 
 def check_cost(fakes, files, rays):

@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 typedef struct { float m[12]; } Mtx;
-enum { MAX_BONES = 128, ACTORS = 24, UNIT = 0x200 };
+enum { MAX_BONES = 128, ACTORS = 48, UNIT = 0x200 };
 typedef struct {
     int bones, parent[MAX_BONES];
     char name[MAX_BONES][24];
@@ -24,7 +24,8 @@ typedef struct { Actor *actor; void *b; int32_t slot; uint32_t id; } Link;
 
 Actor hook_actors[ACTORS];
 Request hook_requests[64];
-uint32_t hook_asked, hook_made, hook_deleted, hook_bad, hook_ids, hook_sounds, hook_shows;
+uint32_t hook_asked, hook_made, hook_deleted, hook_bad, hook_ids, hook_sounds, hook_shows, hook_cancelled;
+uint32_t hook_stuck;                                                // requests end as called off by somebody: neither done nor failed
 uint32_t hook_fail, hook_refuse, hook_slow = 5;                    // fail: requests end badly; refuse: not even a request; slow: looks until it is done
 const char *hook_sound[64];
 extern char hook_unit_table[];                                      // set by the test's linker script: main's ModelUnit table
@@ -77,7 +78,7 @@ int hook_create(void *mgr, const char *const *name, const char *arg, Request **h
     hook_asked++;
     if (hook_refuse) return 0;
     Request *r = &hook_requests[(hook_asked - 1) % 64];
-    r->state = 1, r->actor = hook_fail ? 0 : make(*name);
+    r->state = hook_stuck ? 5000 : 1, r->actor = hook_fail || hook_stuck ? 0 : make(*name);
     *handle = r;
     return 1;
 }
@@ -87,6 +88,11 @@ static uint32_t step(Request *r) {
 }
 int hook_done(Request **h) { return *h && step(*h) == 100 && (*h)->actor; }
 int hook_failed(Request **h) { return *h && (*h)->state == 100 && !(*h)->actor; }
+int hook_cancel(Request **h, uint32_t how) {
+    if (!*h || how != 1) hook_bad++;
+    hook_cancelled++, *h = 0;
+    return 1;
+}
 void hook_drop(Request **h) { *h = 0; }
 void hook_to_link(Request **h, Link *l) {
     if (l->slot != -1 || !(*h)->actor) hook_bad++;
