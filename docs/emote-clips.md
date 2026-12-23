@@ -92,8 +92,10 @@ takethel     | Take the L
 mydance      | My Dance          | volume=80
 ```
 
+- **Id:** a-z, 0-9, `-` and `_`, at most 24 characters. **Name:** at most 24 Latin letters. `volume` goes from 0 to 100. At most 64 emotes, eight pages.
 - **Dance:** `<id>.vian`, or `<id>.json` in the format above.
 - **Song:** `<id>.wav` (repeats whole), or `<id>-intro.wav` and `<id>-loop.wav`. No song is fine. Only `.wav`: convert other files first.
+- **Limits:** a song at most 10 minutes with its repeats, a dance at most 1 MB as `.kemote` (80 seconds at 30 frames a second), 1 to 240 frames a second.
 - **From VI-Emotes:** unpack its release and put `emotes.txt` in the `scripts` folder. The tool finds `vi_emotes/poses/<id>.vian` and `vi_emotes/rdr/<id>/intro.wav` and `loop.wav`
   there. The ids are the file names in `poses`.
 
@@ -104,14 +106,19 @@ without it gets `.json` files, which the mod can't read. A line of `list.txt`:
 floss | Floss | music=floss.wav | loop=0.000000-25.200000
 ```
 
+The file and its limits are agreed with the mod's wheel, which was still being built when this was written: the mod seen in the game so far plays a single dance without a song.
+
 `loop` is the part of the song that repeats, in seconds; what comes before it plays once. `volume` is a percentage.
+
+An emote with a problem is left out and named; the others still get their pack. A second run writes over the first. Files it doesn't need any more are named and left for
+you to delete, and a folder the tool didn't make is never written to.
 
 **What it does to a song:** 48 kHz, 16-bit, stereo, all songs about equally loud (-17 dB on average, peaks at most -1 dB). Songs that were compressed once often end in 10 to 20 ms of silence, which
 ticks at every repeat; that gap is filled from the sound on both sides.
 
-**Keeping time.** The mod reads the dance's time from the song's own play position. For that to hold after many repeats, the song's loop has to be a whole number of dance loops, so the tool
-changes the **dance's** speed a little, never the song's. Up to 1 % it does that alone. Beyond that it stops and asks for `fit=dance loops:song loops`, because only
-listening tells which one is on the beat. The Floss needs it: its song (8.4 s) isn't a whole number of dances (1.6 s). `fit=16:3` plays the dance 1.6 % faster; the beats
+**Keeping time.** The wheel is planned to read the dance's time from the song's own play position. For that to hold after many repeats, the song's loop has to be a whole number of dance loops, so the tool
+changes the **dance's** speed a little, never the song's. It does that alone if the change is at most 1 %, and all of it together is at most 0.1 seconds and a tenth of one
+dance loop. Otherwise it leaves the emote out and asks for `fit=dance loops:song loops`, because only listening tells which one is on the beat. The Floss needs it: its song (8.4 s) isn't a whole number of dances (1.6 s). `fit=16:3` plays the dance 1.6 % faster; the beats
 measured in the song repeat every 0.525 s, which is that speed and not the original one.
 
 ## What was checked

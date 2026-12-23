@@ -59,6 +59,15 @@ def fails(fn, text):
     raise AssertionError("no error, expected: " + text)
 
 
+@contextlib.contextmanager
+def limit(seconds):
+    before, ep.MAX_SECONDS = ep.MAX_SECONDS, seconds
+    try:
+        yield
+    finally:
+        ep.MAX_SECONDS = before
+
+
 def run(files, *options):
     """{file name: bytes} -> (exit code, printed text, pack files, sounds)"""
     with tempfile.TemporaryDirectory() as d:
@@ -86,6 +95,14 @@ def test_read_wav():
     fails(lambda: ep.read_wav(good[:36]), "no sound")
     fails(lambda: ep.read_wav(good[:20] + struct.pack("<H", 85) + good[22:]), "kind 85")
     fails(lambda: ep.read_wav(good[:22] + struct.pack("<H", 6) + good[24:]), "6 channels")
+    for rate in (7999, 192001):
+        fails(lambda: ep.read_wav(wav(x, rate=rate)), "only mono and stereo")
+    fails(lambda: ep.read_wav(wav([.1, math.nan], bits=32, kind=3)), "not numbers")
+    long = b"WAVEfmt " + struct.pack("<IH", 40, 0xFFFE) + good[22:36] + struct.pack("<HHIH", 22, 16, 3, 1) + b"\0" * 14   # the header's longer kind
+    assert ep.read_wav(good[:8] + long + good[36:]) == ep.read_wav(good)
+    with limit(1):
+        ep.read_wav(wav([.1] * 8000, rate=8000))
+        fails(lambda: ep.read_wav(wav([.1] * 8001, rate=8000)), "longer than")
 
 
 def test_resample():
@@ -115,6 +132,11 @@ def test_close_gap():
 def test_fit():
     assert ep.fit(2.0, 8.0)[:2] == (4, 1)
     assert ep.fit(2.0, 5.0)[:2] == (5, 2)
+    assert ep.fit(2.0, 101.0) == (101, 2, 1.0)                              # exact beats the first that is close enough
+    assert ep.fit(2.0, 100.0) == (50, 1, 1.0)
+    fails(lambda: ep.fit(2.0, 100.6), "don't fit")                          # 0.6 % off, but 0.6 s in the end
+    fails(lambda: ep.fit(.4, 40.05), "don't fit")                           # 0.05 s is an eighth of this dance
+    assert ep.fit(2.0, 100.05)[:2] == (50, 1)
     k, n, speed = ep.fit(1.6, 8.4, (16, 3))
     assert (k, n) == (16, 3) and abs(speed - 1.6 * 16 / 25.2) < 1e-12
     fails(lambda: ep.fit(1.6, 8.4), "fit=16:3")
@@ -134,6 +156,32 @@ def stays_together(clip, line, song):
     dance = (clip["frame_count"] - first) / clip["fps"] * 48000
     assert abs((b - a) / dance - round((b - a) / dance)) * dance < .01
     assert a / 48000 >= first / clip["fps"] - 1e-6 and b <= len(song[0])
+
+
+def test_join():
+    dance = fake.clip(start=10)                                             # 1/3 s, then a loop of 1 s
+    ramp = [i / 72000 for i in range(72000)]                                # 1.5 s, every sample different
+    clip, song, a, b = ep.join(dance, None, [ramp, ramp])
+    assert (a, b) == (16000, 16000 + 2 * 72000) and clip["fps"] == 30
+    assert song[0] == song[1] == ramp + ramp + ramp[:16000]                 # the song itself repeats twice inside its loop
+    clip, song, a, b = ep.join(dance, [[2.0] * 20000] * 2, [ramp, ramp], (3, 2))
+    assert (a, b) == (20000, 164000) and song[0] == [2.0] * 20000 + ramp * 2
+    assert dance["fps"] == 30 and "fps" in clip and clip is not dance
+
+    class Loop(list):                                                       # too long: has to be refused before it is built
+        def __mul__(self, n):
+            raise AssertionError("built it")
+    second = Loop([.1] * 48000)
+    with limit(4):
+        fails(lambda: ep.join(dance, None, [second] * 2, (5, 5)), "with its repeats")
+        fails(lambda: ep.join(dict(dance, fps=1.0, loop_start_frame=39), None, [second] * 2), "with its repeats")
+        fails(lambda: ep.join(dance, [[.1] * 4 * 48000] * 2, [second] * 2), "with its repeats")
+    fails(lambda: ep.join(dict(dance, fps=239.0, loop_start_frame=38), None, [[.1] * 385] * 2, (1, 1)), "outside 1 to 240")
+
+
+def test_level():
+    quiet_with_a_bang = [[.01] * 9999 + [.9]] * 2
+    assert abs(max(ep.level_song(quiet_with_a_bang)[0]) - ep.PEAK) < 1e-9
 
 
 def test_packs():
@@ -175,10 +223,30 @@ def test_problems():
     assert code == 1 and "1 of 6" in text and sorted(made) == ["a.json", "a.wav", "list.txt"], text
     for part in ("b: LEFT OUT, no b.vian", "c: LEFT OUT, c.wav: not a .wav", "d: LEFT OUT, a dance loop", "e: LEFT OUT", "f: LEFT OUT, the song is silent"):
         assert part in text, (part, text)
-    for listing, why in (("", "no emotes"), ("a\na", "twice"), ("../a", "the id"), ("A b", "the id"), ("a | %s" % ("x" * 25), "24 Latin"), ("a | \u65e5", "24 Latin"),
+    assert len(ep.read_list("\n".join("e%d" % i for i in range(64)))) == 64
+    for listing, why in (("\n".join("e%d" % i for i in range(65)), "more than 64"), ("a | A | volume=101", "0 to 100"), ("nul", "Windows"), ("", "no emotes"), ("a\na", "twice"), ("../a", "the id"), ("A b", "the id"), ("a | %s" % ("x" * 25), "24 Latin"), ("a | \u65e5", "24 Latin"),
                          ("a | A | fit=0:1", "don't know"), ("a | A | speed=2", "line 1")):
         code, text, made, _ = run({"emotes.txt": listing})
         assert code == 2 and why in text and not made, (listing, text)
+
+
+def test_broken_json():
+    """Whatever is in a .json, the other emotes still get their pack."""
+    text = json.dumps(fake.clip())
+    good = json.loads(text)
+    song = wav(tone(DANCE))
+    broken = {
+        "inf": text.replace('"fps": 30.0', '"fps": Infinity'), "huge": text.replace('"fps": 30.0', '"fps": 1e300'),
+        "slow": text.replace('"fps": 30.0', '"fps": 0.01'), "nan": json.dumps(dict(good, bones=[dict(good["bones"][0], rest_translation=[0, math.nan, 0])] + good["bones"][1:])),
+        "digits": text.replace('"root_translation": [', '"root_translation": [1' + "0" * 400 + ", ", 1).replace(", 0.0, ", ", ", 1),
+        "deep": "[" * 100000, "list": "[]", "text": '"x"', "bones": json.dumps(dict(good, bones=7)), "half": text[:5000]}
+    files = {"emotes.txt": "\n".join(["ok_1"] + list(broken) + ["ok-2"]), "ok_1.json": text, "ok-2.json": text, "ok_1.wav": song}
+    for i, data in broken.items():
+        assert data != text, i
+        files.update({i + ".json": data, i + ".wav": song})
+    code, out, made, _ = run(files, "--json")
+    assert code == 1 and out.count("LEFT OUT") == len(broken), out
+    assert sorted(made) == ["list.txt", "ok-2.json", "ok_1.json", "ok_1.wav"], out
 
 
 def test_folders():
@@ -191,7 +259,31 @@ def test_folders():
         (out / "holiday.jpg").write_bytes(b"x")
         assert ep.main([str(src), str(src)]) == 2 and ep.main([str(src), str(out)]) == 2
         assert [p.name for p in out.iterdir()] == ["holiday.jpg"]
+        (out / "list.txt").write_text("milk\neggs")
+        (out / "a.json").write_text("mine")
+        assert ep.main([str(src), str(out), "--json"]) == 2 and (out / "a.json").read_text() == "mine" and (out / "list.txt").read_text() == "milk\neggs"
         assert ep.main([str(src), str(Path(d, "new")), "--json"]) == 0 == ep.main([str(src), str(Path(d, "new")), "--json"])   # again over an old pack
+
+
+def test_leftovers():
+    """Files from an earlier run are named, never deleted."""
+    with tempfile.TemporaryDirectory() as d:
+        src, out = Path(d, "mine"), Path(d, "pack")
+        src.mkdir()
+        for i in "abc":
+            (src / (i + ".vian")).write_bytes(fake.vian())
+        (src / "a.wav").write_bytes(wav(tone(DANCE)))
+        said = []
+        for listing in ("a\nb\nc", "b\nc"):
+            (src / "emotes.txt").write_text(listing)
+            if said:
+                (src / "c.vian").write_bytes(b"broken")
+            text = io.StringIO()
+            with contextlib.redirect_stdout(text):
+                ep.main([str(src), str(out), "--json"])
+            said.append(text.getvalue())
+        assert "Also in there" not in said[0] and said[1].rstrip().endswith("a.json, a.wav, c.json"), said
+        assert (out / "a.wav").is_file() and (out / "c.json").is_file() and "\na" not in (out / "list.txt").read_text()
 
 
 def test_baker():
@@ -200,6 +292,11 @@ def test_baker():
         Path(d, "bake.py").write_text("from rig_of_test import MARK\ndef pack(clip):\n    return MARK + clip['name'].encode()\n")
         files = {"emotes.txt": "a | Wave", "a.vian": fake.vian()}
         assert run(files, "--bake", Path(d, "bake.py"))[2]["a.kemote"] == b"KEMOWave"
+        # one the mod's converter can't take doesn't cost the others their list, and neither does one that is too big
+        Path(d, "bad.py").write_text("def pack(clip):\n    if clip['name'] == 'b':\n        raise OverflowError('too large')\n"
+                                     "    return b'KEMO' + bytes(1 << 20 if clip['name'] == 'c' else 0)\n")
+        code, text, made, _ = run(dict(files, **{"emotes.txt": "a\nb\nc", "b.vian": fake.vian(), "c.vian": fake.vian()}), "--bake", Path(d, "bad.py"))
+        assert code == 1 and sorted(made) == ["a.kemote", "list.txt"] and "too long for the mod" in text, text
         code, text, made, _ = run(files, "--bake", Path(d, "nothing.py"))
         assert code == 0 and "a.json" in made and "isn't here" in text
     real = ROOT / "mods/emotes/tools/bake.py"

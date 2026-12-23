@@ -18,6 +18,14 @@ import sys
 from pathlib import Path
 
 FORMAT_VERSION = 1
+FPS = (1, 240)              # what the Emotes mod plays
+# what a file that isn't what it says it is can raise on the way through
+UNUSABLE = (OSError, ValueError, TypeError, AttributeError, LookupError, ArithmeticError, RecursionError)
+
+
+def why(error):
+    return str(error) if isinstance(error, (OSError, ValueError)) else "not a usable clip (%s: %s)" % (type(error).__name__, error)
+
 
 # ---------------------------------------------------------------- quaternions [x, y, z, w] and vectors
 
@@ -133,7 +141,7 @@ def read_vian(data):
     if len(data) < 68:
         raise ValueError("the file is cut off")
     c.fps, frames, count, loop, c.loop_start, c.flags = struct.unpack_from("<f5I", data, 8)
-    if not (1 < c.fps < 240 and 0 < frames < 100000 and 0 < count < 256 and c.loop_start < frames):
+    if not (FPS[0] <= c.fps <= FPS[1] and 0 < frames < 100000 and 0 < count < 256 and c.loop_start < frames):
         raise ValueError("the header makes no sense")
     if not c.flags & 1:
         raise ValueError("body offsets are not in metres")
@@ -142,12 +150,16 @@ def read_vian(data):
     if len(data) != size:
         raise ValueError("%d bytes, expected %d" % (len(data), size))
     b = struct.unpack_from("<9f", data, 32)
+    if not all(map(math.isfinite, b)):
+        raise ValueError("the body frame has a value that is not a number")
     c.body = (b[0:3], b[3:6], b[6:9])
     c.entries = []
     for i in range(count):
         tag, _alt, parent, child, _flags, *v = struct.unpack_from("<IIiiI6f", data, 68 + 44 * i)
         if not (-1 <= parent < i and -1 <= child < count):
             raise ValueError("entry %d has a bad parent or child" % i)
+        if not all(map(math.isfinite, v)):
+            raise ValueError("entry %d has a rest direction that is not a number" % i)
         c.entries.append(dict(name=OUR_NAME.get(tag, "bone_%08x" % tag), parent=parent, child=child,
                               dir=tuple(v[:3]), palm=tuple(v[3:])))
     names = [e["name"] for e in c.entries]
@@ -283,8 +295,11 @@ def structure_errors(c):
     n = len(c["bones"])
     if c["version"] != FORMAT_VERSION:
         bad.append("version %r" % c["version"])
-    if not c["fps"] > 0:
-        bad.append("fps is not above 0")
+    if not FPS[0] <= c["fps"] <= FPS[1]:
+        bad.append("fps %g is outside %d to %d" % ((c["fps"],) + FPS))
+    for k in ("frame_count", "loop_start_frame"):
+        if not isinstance(c.get(k, 0), int):
+            bad.append("%s is not a whole number" % k)
     if not c["frames"]:
         bad.append("no frames")
     if c["frame_count"] != len(c["frames"]):
@@ -297,6 +312,7 @@ def structure_errors(c):
         if not (b["parent"] == -1 if i == 0 else 0 <= b["parent"] < i):
             bad.append("bone %d: parent %d (one root first, parents before children)" % (i, b["parent"]))
         if len(b["rest_translation"]) != 3 or len(b["rest_rotation"]) != 4 or \
+                not all(map(math.isfinite, b["rest_translation"])) or \
                 not abs(math.sqrt(sum(x * x for x in b["rest_rotation"])) - 1) < 1e-4:
             bad.append("bone %d: bad rest pose" % i)
     for k, f in enumerate(c["frames"]):
@@ -423,20 +439,22 @@ def main(argv=None):
             try:
                 _, bad = report(convert(read_vian(path.read_bytes()), path.stem))
                 print("%s: %s" % (path.name, "ok" if not bad else "converts, but: " + "; ".join(bad)))
-            except ValueError as e:
+            except UNUSABLE as e:
                 failed += 1
-                print("%s: no (%s)" % (path.name, e))
+                print("%s: no (%s)" % (path.name, why(e)))
         return 1 if failed else 0
     try:
         if a.cmd == "convert":
             if not 0.2 <= a.leg <= 2:
                 raise ValueError("--leg is in metres, 0.2 to 2")
+            if a.out.suffix.lower() == ".vian" or a.out.exists() and a.source.exists() and a.out.samefile(a.source):
+                raise ValueError("the output would replace a clip: give it a name ending in .json")
             clip = convert(read_vian(a.source.read_bytes()), a.name or a.source.stem, a.leg)
         else:
             clip = json.loads(a.clip.read_text(encoding="utf-8"))
         lines, bad = report(clip)
-    except (ValueError, KeyError, TypeError) as e:
-        print("error: %s" % (e if isinstance(e, ValueError) else "not a neutral clip (%r)" % e), file=sys.stderr)
+    except UNUSABLE as e:
+        print("error: %s" % why(e), file=sys.stderr)
         return 2
     print("\n".join(lines + ["PROBLEM: " + b for b in bad]))
     if a.cmd == "convert":

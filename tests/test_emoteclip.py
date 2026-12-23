@@ -177,6 +177,21 @@ def test_bad_files():
                        (vian(edit=lambda n, f, q: (math.nan,) * 4), "not a number"),
                        (good[:68] + struct.pack("<I", 1) + good[72:], "bones missing: hips")):
         fails(lambda: ec.read_vian(data), text)
+
+    def patched(at, form, *values):
+        d = bytearray(good)
+        struct.pack_into(form, d, at, *values)
+        return lambda: ec.read_vian(bytes(d))
+    head = AT["SKEL_Head"]
+    fails(patched(8, "<f", 300.0), "header")
+    fails(patched(8, "<f", math.nan), "header")
+    fails(patched(28, "<I", 0), "metres")
+    fails(patched(32, "<f", math.nan), "body frame")
+    fails(patched(68 + 44 * 3 + 8, "<i", 3), "bad parent")                  # its own parent
+    fails(patched(68 + 44 * 3 + 12, "<i", len(NAMES)), "bad parent or child")
+    fails(patched(68 + 44 * head, "<I", ec.joaat("SKEL_Neck0")), "twice")
+    for at in (20, 32):                                                     # rest direction, palm
+        fails(patched(68 + 44 * AT["SKEL_L_Hand"] + at, "<f", math.nan), "rest direction")
     fails(lambda: clip(body=(1, 0, 0, 0, -1, 0, 0, 0, 1)), "left-handed")
     fails(lambda: clip(body=(.7, .7, 0, -.7, .7, 0, 0, 0, 1)), "lined up")
 
@@ -203,6 +218,12 @@ def test_check_finds_problems():
     problem(lambda c: c["frames"][5]["rotations"].pop(), "wrong number")
     problem(lambda c: c["frames"][7]["rotations"].__setitem__(0, [-x for x in c["frames"][7]["rotations"][0]]), "opposite signs")
     problem(lambda c: c["bones"][4].update(parent=9), "parent 9")
+    problem(lambda c: c["bones"][4].update(name="hips"), "twice")
+    problem(lambda c: c["bones"][4].update(rest_translation=[0, math.nan, 0]), "bad rest pose")
+    problem(lambda c: c["frames"][5]["root_translation"].__setitem__(0, math.inf), "not a number")
+    problem(lambda c: c.update(loop_start_frame=1.5), "whole number")
+    for fps in (0, .9, 241, math.inf, math.nan):
+        problem(lambda c: c.update(fps=fps), "outside 1 to 240")
     problem(lambda c: [f["root_translation"].__setitem__(1, 3.0) for f in c["frames"]], "floor")
 
 
@@ -216,8 +237,18 @@ def test_command_line():
         assert ec.main(["check", str(out)]) == 0
         assert ec.main(["convert", str(old), str(out)]) == 2
         assert ec.main(["info", str(src)]) == 0 and ec.main(["info", str(src), str(old)]) == 1
-        out.write_text("{}")
-        assert ec.main(["check", str(out)]) == 2
+        # never over a clip, its own or another
+        before = src.read_bytes()
+        assert ec.main(["convert", str(src), str(src)]) == 2 == ec.main(["convert", str(src), str(old)])
+        same = Path(d, "clip.dat")
+        same.write_bytes(before)
+        assert ec.main(["convert", str(same), str(same)]) == 2
+        assert src.read_bytes() == before == same.read_bytes() and old.read_bytes() == vian(version=3)
+        gone = str(Path(d, "gone.vian"))
+        assert ec.main(["convert", gone, str(out)]) == 2 == ec.main(["check", gone]) and ec.main(["info", str(src), gone]) == 1
+        for text in ("{}", "[]", "7", "[" * 100000):
+            out.write_text(text)
+            assert ec.main(["check", str(out)]) == 2, text[:9]
 
 
 if __name__ == "__main__":

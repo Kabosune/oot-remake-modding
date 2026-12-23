@@ -34,6 +34,11 @@ LOUDNESS = 0.14             # and are brought to about this average (RMS), -17 d
 MAX_SECONDS = 600
 FIT_AUTO = 0.01             # how far a dance's speed may be changed without being asked, and when asked
 FIT_ASKED = 0.05
+FIT_DRIFT = 0.1             # without being asked, all of a loop's correction together: seconds, and also part of one dance loop
+MOST_EMOTES = 64            # eight pages of the mod's wheel
+CLIP_BYTES = 1 << 20        # the mod reads .kemote files up to this size
+MARK = "# made by tools/emotepack.py"
+RESERVED = {"con", "prn", "aux", "nul"} | {a + str(i) for a in ("com", "lpt") for i in range(1, 10)}   # not file names on Windows
 TAPS = 16                   # resampling: input samples on each side
 
 # ---------------------------------------------------------------- sound
@@ -171,7 +176,9 @@ def fit(dance, song, asked=None):
     for n in (1, 2):
         k = max(1, round(n * song / dance))
         speed = k * dance / (n * song)
-        if abs(speed - 1) <= FIT_AUTO:
+        # A long song is within 1 % of some number of dances whatever its length, so the seconds count too. That also makes the first
+        # hit the best one: where two song loops fit better than one, one is half a dance off.
+        if abs(speed - 1) <= FIT_AUTO and abs(k * dance - n * song) <= FIT_DRIFT * min(1, dance):
             return k, n, speed
     near = []
     for n in range(1, 5):
@@ -196,8 +203,12 @@ def join(clip, intro, loop, asked=None):
     k, n, _ = fit((clip["frame_count"] - first) / clip["fps"], len(loop[0]) / RATE, asked)
     length = n * len(loop[0])
     clip["fps"] = k * (clip["frame_count"] - first) * RATE / length
+    if not emoteclip.FPS[0] <= clip["fps"] <= emoteclip.FPS[1]:
+        raise ValueError("with this song the dance would run at %g fps, outside %d to %d" % ((clip["fps"],) + emoteclip.FPS))
     head = len(intro[0]) if intro else 0
     start = max(head, math.ceil(first / clip["fps"] * RATE))
+    if start + length > MAX_SECONDS * RATE:     # before anything that long is built
+        raise ValueError("the song would be %.0f s long with its repeats, more than %d minutes" % ((start + length) / RATE, MAX_SECONDS // 60))
     more = start - head     # the dance's intro is longer: play into the song's loop, and let the loop begin and end that much later
     song = [(intro[c] if intro else []) + loop[c] * n + (loop[c] * (more // len(loop[c]) + 1))[:more] for c in (0, 1)]
     return clip, song, start, start + length
@@ -216,7 +227,8 @@ def read_list(text):
         def need(ok, why):
             if not ok:
                 raise ValueError("emotes.txt line %d: %s" % (number, why))
-        need(re.fullmatch(r"[a-z0-9-]{1,24}", parts[0]), "the first field is the id: a-z, 0-9 and -, at most 24")
+        need(re.fullmatch(r"[a-z0-9_-]{1,24}", parts[0]), "the first field is the id: a-z, 0-9, - and _, at most 24")
+        need(parts[0] not in RESERVED, "Windows can't have files called " + parts[0])
         need(parts[0] not in [e["id"] for e in out], parts[0] + " is there twice")
         e = dict(id=parts[0], name=parts[1] if len(parts) > 1 and parts[1] else parts[0], fit=None, volume=None)
         need(len(e["name"]) <= 24 and e["name"].isprintable() and all(ord(c) < 256 for c in e["name"]), "the name has at most 24 Latin letters")
@@ -227,7 +239,9 @@ def read_list(text):
                 e["fit"] = (int(m[2]), int(m[3]))
             else:
                 e["volume"] = int(m[5])
+                need(e["volume"] <= 100, "volume goes from 0 to 100")
         out.append(e)
+        need(len(out) <= MOST_EMOTES, "more than %d emotes" % MOST_EMOTES)
     if not out:
         raise ValueError("emotes.txt lists no emotes")
     return out
@@ -274,8 +288,6 @@ def make(folder, e):
             notes.append("closed a gap of %.0f ms where the song repeats" % (1000 * gap / RATE))
     before = clip["fps"]
     clip, song, start, end = join(clip, head, body, e["fit"])
-    if len(song[0]) > MAX_SECONDS * RATE:
-        raise ValueError("the song is longer than %d minutes" % (MAX_SECONDS // 60))
     line += " | music=%s.wav" % i
     if start is not None:
         line += " | loop=%.6f-%.6f" % (start / RATE, end / RATE)
@@ -292,8 +304,8 @@ def attempt(job):
     """make(), with a problem as text: (result, None) or (None, why). Runs in a process of its own."""
     try:
         return make(*job), None
-    except (OSError, ValueError, KeyError, TypeError) as x:
-        return None, str(x) if isinstance(x, (OSError, ValueError)) else "not a usable clip (%r)" % x
+    except emoteclip.UNUSABLE as x:
+        return None, emoteclip.why(x)
 
 
 def make_all(source, wanted):
@@ -329,8 +341,10 @@ def main(argv=None):
         wanted = read_list((a.source / "emotes.txt").read_text(encoding="utf-8"))
         if a.pack.resolve() == a.source.resolve():
             raise ValueError("the pack needs a folder of its own")
-        if a.pack.exists() and any(a.pack.iterdir()) and not (a.pack / "list.txt").is_file():
-            raise ValueError("%s has other things in it" % a.pack)
+        if a.pack.exists() and any(a.pack.iterdir()):
+            old = a.pack / "list.txt"
+            if not old.is_file() or not old.read_bytes().startswith(MARK.encode()):
+                raise ValueError("%s has things in it that this tool didn't make" % a.pack)
     except (OSError, ValueError) as e:
         print("error: %s" % e, file=sys.stderr)
         return 2
@@ -338,24 +352,30 @@ def main(argv=None):
     if not bake and not a.json:
         print("mods/emotes/tools/bake.py isn't here, so the dances stay .json. The mod can't read those yet.")
     a.pack.mkdir(parents=True, exist_ok=True)
-    lines, failed = [], 0
+    lines, failed, written = [], 0, {"list.txt"}
     for e, (made, why) in zip(wanted, make_all(a.source, wanted)):
         try:
             if why:
                 raise ValueError(why)
             clip, song, line, notes = made
-            data = bake(clip) if bake else json.dumps(clip, separators=(",", ":")).encode()
-        except (OSError, ValueError, KeyError, TypeError) as x:
+            data = bake(clip) if bake else json.dumps(clip, separators=(",", ":"), allow_nan=False).encode()
+            if bake and len(data) > CLIP_BYTES:
+                raise ValueError("the dance is too long for the mod (%d kB, at most %d)" % (len(data) // 1024, CLIP_BYTES // 1024))
+        except emoteclip.UNUSABLE + (struct.error,) as x:
             failed += 1
-            print("%s: LEFT OUT, %s" % (e["id"], x))
+            print("%s: LEFT OUT, %s" % (e["id"], emoteclip.why(x)))
             continue
-        (a.pack / (e["id"] + (".kemote" if bake else ".json"))).write_bytes(data)
-        if song:
-            (a.pack / (e["id"] + ".wav")).write_bytes(song)
+        for kind, content in ((".kemote" if bake else ".json", data), (".wav", song)):
+            if content:
+                (a.pack / (e["id"] + kind)).write_bytes(content)
+                written.add(e["id"] + kind)
         lines.append(line)
         print("%s: %s" % (e["id"], "; ".join(notes) or "ok"))
-    (a.pack / "list.txt").write_bytes(("\n".join(["# made by tools/emotepack.py; the order here is the order on the wheel"] + lines) + "\n").encode("utf-8"))
+    (a.pack / "list.txt").write_bytes(("\n".join([MARK + "; the order here is the order on the wheel"] + lines) + "\n").encode("utf-8"))
     print("%d of %d emotes in %s" % (len(lines), len(wanted), a.pack))
+    old = sorted(p.name for p in a.pack.iterdir() if p.name.lower() not in written)
+    if old:
+        print("Also in there, but not from this run and not on the list (delete them yourself if you don't need them): " + ", ".join(old))
     return 1 if failed else 0
 
 
