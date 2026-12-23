@@ -101,6 +101,9 @@ night light from 16:00, and **works**: 3 of 3 fresh starts, enemies by day and n
 
 **Weak points:** the shade is still dim from about 4:00 to 5:30, and at the east end of the enemies' spot at night. The frame rates (45 to 61) were read on a hot graphics card that was slowing itself down.
 
+**Next: enemies on slopes.** The builder can write a few joined faces and a ramp only enemies touch. H1 and H2 are built and checked, **not run yet**:
+[what they ask](../map-builder.md#enemies-on-slopes).
+
 The test world is "High quality minecraft world" by SOLDMARS on Sketchfab (CC-BY-4.0). It isn't in the repo; ask KaboWabo for theirs.
 
 ## After that
