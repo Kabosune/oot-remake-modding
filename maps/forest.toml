@@ -1,0 +1,187 @@
+# A hard obstacle course in the trees, made for trying out Web Shooters: seven sections that wind in to one giant tree. Every model and
+# texture is our own (maps/forest/make.py makes them; run it first). What it tests, and how hard each part is: docs/forest-course.md
+# Metres; (0, 0, 0) is the ground under Link where he arrives, -z is ahead of him, y is up. Format: docs/map-builder.md
+scene = "Zz_KaeGae_Forest"
+name = "Forest Course"
+
+[night_light]                   # a wood is black at night without it. Not together with another mod that changes Pack/EnvPalette.pack
+ambient = 8
+
+[[mesh]]                        # what Link and webs can touch: seen and solid
+file = "forest/made/solid.obj"
+
+[[mesh]]                        # leaves and thin branches: only for looks, webs and the camera go through
+file = "forest/made/looks.obj"
+solid = false
+
+[[mesh]]                        # an unseen fence at the back of the cliffs' rim
+file = "forest/made/fence.obj"
+visible = false
+
+[[material]]
+name = "groundOak"
+albedo = "forest/made/groundOak_albedo.png"
+normal = "forest/made/groundOak_normal.png"
+roughness = "forest/made/groundOak_rough.png"
+surface = "grass"
+
+[[material]]
+name = "groundRed"
+albedo = "forest/made/groundRed_albedo.png"
+normal = "forest/made/groundRed_normal.png"
+roughness = "forest/made/groundRed_rough.png"
+surface = "dirt"
+
+[[material]]
+name = "groundViolet"
+albedo = "forest/made/groundViolet_albedo.png"
+normal = "forest/made/groundViolet_normal.png"
+roughness = "forest/made/groundViolet_rough.png"
+surface = "grass"
+
+[[material]]
+name = "groundGold"
+albedo = "forest/made/groundGold_albedo.png"
+normal = "forest/made/groundGold_normal.png"
+roughness = "forest/made/groundGold_rough.png"
+surface = "dirt"
+
+[[material]]
+name = "groundRoot"
+albedo = "forest/made/groundRoot_albedo.png"
+normal = "forest/made/groundRoot_normal.png"
+roughness = "forest/made/groundRoot_rough.png"
+surface = "grass"
+
+[[material]]
+name = "groundKing"
+albedo = "forest/made/groundKing_albedo.png"
+normal = "forest/made/groundKing_normal.png"
+roughness = "forest/made/groundKing_rough.png"
+surface = "grass"
+
+[[material]]
+name = "barkOak"
+albedo = "forest/made/barkOak_albedo.png"
+normal = "forest/made/barkOak_normal.png"
+roughness = "forest/made/barkOak_rough.png"
+surface = "wood"
+
+[[material]]
+name = "barkRed"
+albedo = "forest/made/barkRed_albedo.png"
+normal = "forest/made/barkRed_normal.png"
+roughness = "forest/made/barkRed_rough.png"
+surface = "wood"
+
+[[material]]
+name = "barkViolet"
+albedo = "forest/made/barkViolet_albedo.png"
+normal = "forest/made/barkViolet_normal.png"
+roughness = "forest/made/barkViolet_rough.png"
+surface = "wood"
+
+[[material]]
+name = "barkGold"
+albedo = "forest/made/barkGold_albedo.png"
+normal = "forest/made/barkGold_normal.png"
+roughness = "forest/made/barkGold_rough.png"
+surface = "wood"
+
+[[material]]
+name = "barkRoot"
+albedo = "forest/made/barkRoot_albedo.png"
+normal = "forest/made/barkRoot_normal.png"
+roughness = "forest/made/barkRoot_rough.png"
+surface = "wood"
+
+[[material]]
+name = "barkKing"
+albedo = "forest/made/barkKing_albedo.png"
+normal = "forest/made/barkKing_normal.png"
+roughness = "forest/made/barkKing_rough.png"
+surface = "wood"
+
+[[material]]
+name = "leafOak"
+albedo = "forest/made/leafOak_albedo.png"
+normal = "forest/made/leafOak_normal.png"
+roughness = "forest/made/leafOak_rough.png"
+surface = "grass"
+
+[[material]]
+name = "leafRed"
+albedo = "forest/made/leafRed_albedo.png"
+normal = "forest/made/leafRed_normal.png"
+roughness = "forest/made/leafRed_rough.png"
+surface = "grass"
+
+[[material]]
+name = "leafViolet"
+albedo = "forest/made/leafViolet_albedo.png"
+normal = "forest/made/leafViolet_normal.png"
+roughness = "forest/made/leafViolet_rough.png"
+surface = "grass"
+
+[[material]]
+name = "leafGold"
+albedo = "forest/made/leafGold_albedo.png"
+normal = "forest/made/leafGold_normal.png"
+roughness = "forest/made/leafGold_rough.png"
+surface = "grass"
+
+[[material]]
+name = "leafRoot"
+albedo = "forest/made/leafRoot_albedo.png"
+normal = "forest/made/leafRoot_normal.png"
+roughness = "forest/made/leafRoot_rough.png"
+surface = "grass"
+
+[[material]]
+name = "leafKing"
+albedo = "forest/made/leafKing_albedo.png"
+normal = "forest/made/leafKing_normal.png"
+roughness = "forest/made/leafKing_rough.png"
+surface = "grass"
+
+[[material]]
+name = "cut"
+albedo = "forest/made/cut_albedo.png"
+normal = "forest/made/cut_normal.png"
+roughness = "forest/made/cut_rough.png"
+surface = "wood"
+
+[[material]]
+name = "plank"
+albedo = "forest/made/plank_albedo.png"
+normal = "forest/made/plank_normal.png"
+roughness = "forest/made/plank_rough.png"
+surface = "wood"
+
+[[material]]
+name = "knot"
+albedo = "forest/made/knot_albedo.png"
+normal = "forest/made/knot_normal.png"
+roughness = "forest/made/knot_rough.png"
+surface = "wood"
+
+[[material]]
+name = "cap"
+albedo = "forest/made/cap_albedo.png"
+normal = "forest/made/cap_normal.png"
+roughness = "forest/made/cap_rough.png"
+surface = "wood"
+
+[[material]]
+name = "rock"
+albedo = "forest/made/rock_albedo.png"
+normal = "forest/made/rock_normal.png"
+roughness = "forest/made/rock_rough.png"
+surface = "stone"
+
+[[material]]
+name = "slate"
+albedo = "forest/made/slate_albedo.png"
+normal = "forest/made/slate_normal.png"
+roughness = "forest/made/slate_rough.png"
+surface = "stone"
