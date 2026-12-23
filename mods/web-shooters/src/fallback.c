@@ -13,6 +13,7 @@ WEAK void web_strand_draw(const WebOut *o, const V3 hand[2]) { (void)o, (void)ha
 WEAK bool web_sound_init(void) { return false; }
 WEAK void web_sound_tick(const WebOut *o, float volume) { (void)o, (void)volume; }
 
+WEAK WebTune web_tune = { 1, 1, 1, 1, 1, 1 };
 static struct { WebMode mode; V3 pos, vel, fwd, local, at; uint64_t actor; float rope; bool fire; } s;
 
 static V3 add(V3 a, V3 b, float k) { return (V3){ a.x + b.x * k, a.y + b.y * k, a.z + b.z * k }; }
@@ -52,7 +53,7 @@ WEAK void web_core_step(const WebIn *in, WebOut *o) {
     if (s.mode == WEB_SWING || s.mode == WEB_AIR) {
         float dt = in->dt > 0.05f ? 0.05f : in->dt;
         s.vel.y -= 18 * web_tune.gravity * dt;
-        s.vel = add(add(s.vel, in->cam_r, in->stick_x * 9 * dt), in->cam_f, in->stick_y * 9 * web_tune.swing * dt);
+        s.vel = add(add(s.vel, in->cam_r, in->stick_x * 9 * dt), in->cam_f, in->stick_y * 9 * web_tune.strength * dt);
         if (s.mode == WEB_SWING) {
             V3 d = add(s.pos, s.at, -1);
             float n = web_sqrt(dot(d, d));

@@ -44,7 +44,7 @@ static KaeItem items[] = {
 };
 _Static_assert(sizeof items / sizeof *items == COUNT, "items");
 
-WebTune web_tune = { 1, 1, 1, 1, 1.5f, 0, true };
+WebLook web_look = { 0, true };
 static int wear_asked;
 
 static void wear(KaeItem *item, void *user) { (void)item, (void)user; wear_asked = 1; }
@@ -57,7 +57,8 @@ static float part(int item) {   // a % setting as a factor, inside its limits wh
 
 static void changed(KaeItem *item, void *user) {
     (void)item, (void)user;
-    web_tune = (WebTune){ part(SCALE), part(RANGE), part(SWING), part(GRAVITY), part(WAIT) * 10.0f, items[LOOK].value, items[MARKER].value != 0 };
+    web_tune = (WebTune){ part(SCALE), part(RANGE), part(SWING), part(GRAVITY), part(WAIT) * 10 / 1.5f, items[CAMERA].value ? part(CAMERA_POWER) : 0 };
+    web_look = (WebLook){ items[LOOK].value, items[MARKER].value != 0 };
 }
 
 bool settings_start(void) {
@@ -65,8 +66,6 @@ bool settings_start(void) {
     return kae_settings("Web Shooters", items, COUNT) == KAE_OK;
 }
 
-bool settings_camera(void) { return items[CAMERA].value; }
-float settings_camera_strength(void) { return part(CAMERA_POWER); }
 float settings_volume(void) { return part(VOLUME); }
 bool settings_move_by_velocity(void) { return items[MOVE].value == 1; }
 bool settings_turn(void) { return items[TURN].value; }

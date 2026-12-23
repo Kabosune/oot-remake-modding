@@ -359,8 +359,11 @@ bool web_ray(V3 from, V3 to, int kind, WebHit *hit) {
     h.dist += gone;
     ray_stats.us += (float)(game_ticks() - start) / 19.2f;
     ray_stats.hit = got;
-    if (got)
+    if (got) {
         *hit = ray_stats.last = h;
+        if (kind == WEB_RAY_TARGET)
+            ray_stats.web.hit = h, ray_stats.web.layer = ray_stats.layer, ray_stats.web.material = ray_stats.material;
+    }
     return got;
 }
 

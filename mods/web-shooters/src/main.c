@@ -119,9 +119,9 @@ static void say_changes(void) {
         if (out.events & EVENTS[i].bit)
             web_log("web shooters: %s", EVENTS[i].what);
     if (out.events & WEB_EV_SWING_START)
-        web_log("web shooters: web from %.1f %.1f %.1f to %.1f %.1f %.1f, last ray %.1f m, layer %d, material %d, actor %d", out.strand[0].from.x,
+        web_log("web shooters: web from %.1f %.1f %.1f to %.1f %.1f %.1f, aimed at %.1f m, layer %d, material %d, actor %d", out.strand[0].from.x,
                 out.strand[0].from.y, out.strand[0].from.z, out.strand[0].to.x, out.strand[0].to.y, out.strand[0].to.z,
-                ray_stats.last.dist, ray_stats.layer, ray_stats.material, ray_stats.last.actor != 0);
+                ray_stats.web.hit.dist, ray_stats.web.layer, ray_stats.web.material, ray_stats.web.hit.actor != 0);
 }
 
 // Flying off the edge of a map: nothing below him for 3 seconds. The game's own fall and void-out take over.
@@ -245,15 +245,13 @@ static void on_view(KaeView *view, void *user) {
     m.have_view = ok3(m.eye) && ok3(m.f);
     m.since_view = 0;
     const WebOut *o = &shown[__atomic_load_n(&newest, __ATOMIC_ACQUIRE)];
-    if (m.since_move <= QUIET_FRAMES && o->cam_on && settings_camera() && ok3(o->cam_offset)) {
-        float k = settings_camera_strength();
-        V3 eye = { m.eye.x + o->cam_offset.x * k, m.eye.y + o->cam_offset.y * k, m.eye.z + o->cam_offset.z * k };
+    if (m.since_move <= QUIET_FRAMES && o->cam_on && ok3(o->cam_offset)) {
+        V3 eye = { m.eye.x + o->cam_offset.x, m.eye.y + o->cam_offset.y, m.eye.z + o->cam_offset.z };
         for (int i = 0; i < 3; i++)
             a[i * 4 + 3] = -(a[i * 4] * eye.x + a[i * 4 + 1] * eye.y + a[i * 4 + 2] * eye.z);
-        if (view->fovy > 0 && o->cam_fov > 0.1f && o->cam_fov < 2.8f) {
-            float fov = view->fovy + (o->cam_fov - view->fovy) * k;
-            view->fovy = fov < 0.1f ? 0.1f : fov > 2.6f ? 2.6f : fov;
-        }
+        float fov = view->fovy + o->cam_fov;            // like the offset, something to add
+        if (view->fovy > 0 && fov > 0.1f && fov < 2.6f)
+            view->fovy = fov;
     }
     if (m.since_move <= QUIET_FRAMES && m.anim && m.actor)
         web_anim_apply((uint64_t)(uintptr_t)m.actor, o);
@@ -292,7 +290,7 @@ static void on_draw(const KaeFrame *frame, void *user) {
     (void)frame, (void)user;
     game_draw_begin();
     const WebOut *o = &shown[__atomic_load_n(&newest, __ATOMIC_ACQUIRE)];
-    if (m.since_move <= QUIET_FRAMES && m.strand && web_tune.look != 2 && !kae_menu_open()) {
+    if (m.since_move <= QUIET_FRAMES && m.strand && web_look.look != 2 && !kae_menu_open()) {
         V3 from[2] = { hands[0], hands[1] };
         web_strand_draw(o, from);
     }

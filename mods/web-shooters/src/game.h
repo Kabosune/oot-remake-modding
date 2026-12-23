@@ -25,6 +25,7 @@ typedef struct {
     bool hit;             // the newest ray
     WebHit last;
     int layer, material;  // of what it hit
+    struct { WebHit hit; int layer, material; } web;   // the newest thing a web could stick to
 } RayStats;
 extern RayStats ray_stats;
 
@@ -47,6 +48,5 @@ void settings_read_keys(bool allowed);                        // once a frame, o
 void settings_hide(KaeInput *seen, const KaeInput *real, bool worn, bool held);
 enum { WEB_IN_TOGGLE = 1, WEB_IN_CAMERA = 2, WEB_IN_JUMP = 4, WEB_IN_FIRE = 8 };
 unsigned settings_pressed(const KaeInput *seen, const KaeInput *real);   // toggle, camera, jump: just now; fire: held
-bool settings_camera(void);
-float settings_camera_strength(void), settings_volume(void);
+float settings_volume(void);
 bool settings_move_by_velocity(void), settings_turn(void), settings_lean(void), settings_overlay(void), settings_details(void);

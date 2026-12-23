@@ -120,6 +120,7 @@ class World:
     def frame(self, buttons=0, lx=0, ly=0, gone=False):
         """One frame of the game. Returns what the game saw: (buttons, lx, ly, rx, ry)."""
         g, p = self.g, self.g.p
+        p.tick_step, p.ticks = 96, p.ticks + 640000                          # 30 frames a second, 5 us from one look to the next
         p.write(self.link + self.position, struct.pack("<3f", *self.pos))
         p.write(self.CCT + 0x100, struct.pack("<4f", *self.pos, 0))
         p.write(self.BODY + 0x200, struct.pack("<4f", 99, 99, 99, 0))        # not set
@@ -139,6 +140,8 @@ class World:
         p.write(self.VIEW + 0x130, struct.pack("<5f", 0.87266463, 0.42261826, 0.90630779, 0.46630766, 16 / 9))
         p.write(self.CAMERA + 0x13C, struct.pack("<2f", 0.87266463, 16 / 9))
         g.game("game_view", self.CAMERA, self.VIEW, self.OUT)
+        self.fov = self.f(self.CAMERA + 0x13C)[0]
+        assert 0.7 < self.fov < 1.6, self.fov
         return g.states(0)[-1]
 
     def frames(self, n, buttons=0, **kw):
