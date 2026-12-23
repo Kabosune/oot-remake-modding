@@ -790,7 +790,7 @@ args   = "unit, root matrix 3x4, scale"
 note   = "slot 0x298 of the unit's function table; works out every bone's world matrix from the locals"
 source = "disassembly (from the event query ModelGetBoneLocalMatrix, 0x82a82640)"
 
-# ---- physics rays, effects and sounds by name, live actors (Web Shooters, 22 Dec; docs/physics-rays.md). 1.1.1 only so far.
+# ---- physics rays, effects and sounds by name, live actors (Web Shooters, 22 Dec; docs/physics-rays.md).
 # Read from the files, not seen in the game ----
 
 [function.PhysicsRayCast]

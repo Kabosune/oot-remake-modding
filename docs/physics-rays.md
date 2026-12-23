@@ -3,7 +3,7 @@
 How a mod asks the game's physics what is in a line, which actor that is, what Link is busy with, and how to turn him. Found on 22
 December 2026 for [Web Shooters](../mods/web-shooters/README.md) by disassembling the 1.1.1 `main` (`E0F3CCFA`) and reading the decoded
 Phive config in the romfs. **Read from the files; none of it has been seen working in the game yet.** The module tests use a
-stand-in for the ray function, so they don't prove it either. 1.0.0 hasn't been looked at, except for the bones.
+stand-in for the ray function, so they don't prove it either. On 1.0.0 only the addresses were looked up (in its symbol pack); the layouts weren't compared.
 
 Addresses use the base `0x80020000`. Offsets are in bytes.
 
@@ -83,7 +83,7 @@ position and hands the rotation to the same function (slot `+0x250`) that `CctCh
 
 ## Names in the symbol pack
 
-In the packs from Core 0.9.5 (not released yet). Web Shooters runs on 0.9.4 too, so it also has the offsets itself.
+In both packs from Core 0.9.5 (not released yet); the addresses here are for 1.1.1. Web Shooters runs on 0.9.4 too, so it also has the offsets itself.
 
 | Name | Address | How sure |
 |---|---|---|
@@ -93,7 +93,7 @@ In the packs from Core 0.9.5 (not released yet). Web Shooters runs on 0.9.4 too,
 | `XLinkSearchAndEmit`, `ELinkHandleFade`, `SLinkHandleFade` | `0x8045fd50`, `0x807dd920`, `0x807ec800` | high: how they were found is in [the webs' notes](../mods/web-shooters/tools/README.md), checked again in the dump |
 | `XLinkEventPools`, `XLinkEventPoolStrides` | `0x84ea41b0`, `0x84ea41c0` | high: both fade functions read them |
 | `ActorCreateRequest`, `ActorCreateMgrPtr`, `ActorTreeMgrPtr` | `0x80392a70`, `0x84eb1888`, `0x84eb0d90` | medium; only for the real webs, which are off |
-| `ModelUnitFindBone`, `ModelUnitSetLocal`, `ModelUnitGetLocal`, `ModelUnitGetWorld`, `ModelUnitCalcWorld` | `0x80755430`, `0x835b6300`, `0x80923230`, `0x803a1360`, `0x802ce300` (1.0.0 offsets are in its pack) | high for what they do: slots `0x40`, `0x58`, `0x68`, `0x78`, `0x298` of the table `0x84b41960`; that Link's body goes through the last one each frame hasn't been seen |
+| `ModelUnitFindBone`, `ModelUnitSetLocal`, `ModelUnitGetLocal`, `ModelUnitGetWorld`, `ModelUnitCalcWorld` | `0x80755430`, `0x835b6300`, `0x80923230`, `0x803a1360`, `0x802ce300` | high for what they do: slots `0x40`, `0x58`, `0x68`, `0x78`, `0x298` of the table `0x84b41960`; that Link's body goes through the last one each frame hasn't been seen |
 | fields of Link's component, the body and the actor, as above | | status bits high, event and riding medium |
 
 ## Link's bones

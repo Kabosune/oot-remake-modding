@@ -782,3 +782,64 @@ offset = 0x184E80
 args   = "unit, root matrix 3x4, scale"
 note   = "slot 0x298 of the unit's function table; works out every bone's world matrix from the locals"
 port   = "same slot, same instructions (1.1.1 0x2AE300)"
+
+# ---- physics rays, effects and sounds by name, live actors (Web Shooters, 22 Dec). Read from the files, not seen in the game ----
+
+[function.PhysicsRayCast]
+offset = 0xA34C90
+args   = "query, 0"
+note   = "casts a ray and fills the answer into the query"
+port   = "same instructions (1.1.1 0xE66730)"
+
+[vtable.RayQuery]
+offset = 0x491B278
+note   = "of the query"
+port   = "used by 367 of its callers in both versions (1.1.1 0x497FBA0)"
+
+[vtable.RayFilter]
+offset = 0x4BCB868
+note   = "of the filter at the query's +0x128"
+port   = "used by 336 callers of PhysicsRayCast, 337 on 1.1.1 (0x4C31470)"
+
+[global.RidingPtr]
+offset = 0x4E0CB60
+note   = "[ptr]+0x58A, a u16: bit 3 = Link is riding"
+port   = "from 35 of 40 references, all agreeing (1.1.1 0x4E7CFA8)"
+
+[function.XLinkSearchAndEmit]
+offset = 0x51E470
+args   = "xlink, const char **name, handles out, kind"
+note   = "starts an effect or sound by name"
+port   = "matched, then compared by eye: same code, other order of the branches (1.1.1 0x43FD50)"
+
+[function.ELinkHandleFade]
+offset = 0x260D090
+note   = "ends an effect"
+port   = "through 4 of 9 callers, then compared by eye: same code, other order (1.1.1 0x7BD920)"
+
+[function.SLinkHandleFade]
+offset = 0x77BF80
+note   = "ends a sound"
+port   = "through 57 of 65 callers, then compared by eye: same code, other order (1.1.1 0x7CC800)"
+
+[global.XLinkEventPools]
+offset = 0x4E13D50
+note   = "where the handles' events are"
+port   = "from 2 of 3 references, all agreeing (1.1.1 0x4E841B0)"
+
+[global.XLinkEventPoolStrides]
+offset = 0x4E13D60
+note   = "their sizes"
+port   = "from 3 of 3 references, all agreeing (1.1.1 0x4E841C0)"
+
+[function.ActorCreateRequest]
+offset = 0x97FEB0
+port   = "same instructions (1.1.1 0x372A70)"
+
+[global.ActorCreateMgrPtr]
+offset = 0x4E21428
+port   = "from 27 of 32 references, all agreeing (1.1.1 0x4E91888)"
+
+[global.ActorTreeMgrPtr]
+offset = 0x4E20930
+port   = "from 30 of 40 references, all agreeing (1.1.1 0x4E90D90)"

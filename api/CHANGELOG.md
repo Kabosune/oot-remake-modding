@@ -15,10 +15,10 @@ every feature is in: after 1.0, new Cores never break older mods.
 
 Only the symbol packs changed. No mod needs it: [Web Shooters](../mods/web-shooters/README.md), which they were found for, also runs on 0.9.4.
 
-- 1.1.1 and 1.0.0: `ModelUnitFindBone`, `ModelUnitSetLocal`, `ModelUnitGetLocal`, `ModelUnitGetWorld`, `ModelUnitCalcWorld`.
-- 1.1.1 only: `PhysicsRayCast`, `vtable.RayQuery`, `vtable.RayFilter`, `RidingPtr`, `XLinkSearchAndEmit`, `ELinkHandleFade`, `SLinkHandleFade`,
+- Bones: `ModelUnitFindBone`, `ModelUnitSetLocal`, `ModelUnitGetLocal`, `ModelUnitGetWorld`, `ModelUnitCalcWorld`.
+- Rays, effects and sounds, actors: `PhysicsRayCast`, `vtable.RayQuery`, `vtable.RayFilter`, `RidingPtr`, `XLinkSearchAndEmit`, `ELinkHandleFade`, `SLinkHandleFade`,
   `XLinkEventPools`, `XLinkEventPoolStrides`, `ActorCreateRequest`, `ActorCreateMgrPtr`, `ActorTreeMgrPtr`.
-- They were read from the game's files ([how](../docs/physics-rays.md)); nothing that uses them has been seen in the game.
+- For 1.1.1 and 1.0.0. They were read from the game's files ([how](../docs/physics-rays.md)); nothing that uses them has been seen in the game.
 
 ## Slopped Up Sloperina 0.4.2: stays on where the game's code can't be read (22 December 2026; works in Fritchii on 1.1.1, not tried on a real Switch 2; `releases/slopped-up-sloperina.zip`)
 

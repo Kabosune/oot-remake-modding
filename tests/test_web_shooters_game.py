@@ -130,7 +130,8 @@ class World:
         g, main, sk = self.g, tm.MAIN_BASE, self.sym["model_skeleton"] + (0 if child else self.sym_size)
         self.unit, self.sk = unit, sk
         for slot, (name, at) in UNIT_SLOTS.items():
-            g.p.write(main + at, struct.pack("<2IQ", 0x58000050, 0xD61F0200, self.sym[name]))      # ldr x16, #8 ; br x16
+            to = self.sym[name]                                              # movz x16 ; movk x16, lsl #16 ; br x16
+            g.p.write(main + at, struct.pack("<3I", 0xD2800010 | (to & 0xFFFF) << 5, 0xF2A00010 | (to >> 16) << 5, 0xD61F0200))
             self.q((main + UNIT_TABLE + slot, main + at))
         self.q((self.COMP + 8, self.MODEL), (self.MODEL + 0x18, self.GSYS), (self.GSYS + 0x28, self.UNITS), (self.UNITS, self.ENTRY),
                (self.ENTRY, unit), (unit, main + UNIT_TABLE), (unit + 0xD8, sk), (unit + 0xF8, sk))
