@@ -1,0 +1,655 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Web Shooters, the animations: our own clips on Link's bones, child and adult.
+// A port of dreddsy's GTA-6-Webshooters (commit 59bf974, GPL-3.0): its clip ids and when they play. The movement is our own.
+//
+// How it gets onto Link. His model is made of units (gsys); a unit has the skeleton, with a local and a world matrix per bone.
+// Each frame the game's animation writes the locals, then calls the unit's virtual function "work out the world matrices" (slot
+// 0x298), and cloth, equipment and drawing go on from those. web_anim_apply gives Link's one unit a copy of its function table with
+// that slot changed: calc() below writes our pose into the locals first, then calls the game's function. No code is patched, no
+// other model is touched, and a new Link (area load, child / adult) is simply found again.
+// If the mod stops calling web_anim_apply, calc() puts the game's own pose back after a few frames.
+//
+// Nothing here may outlive what it points to:
+// - The copied tables are in this module, which is never unloaded, so a unit can keep one for as long as it lives. The game's
+//   destructors are in the copy too. web_anim_release gives the unit its own table back.
+// - web_anim_apply and web_anim_release follow pointers from Link's actor, so they are only for Core's player_move: there he exists.
+// - What belongs to one unit (bones, the game's locals) is in a Body. A new unit gets another one, so a calc() that is still
+//   running for the old unit never sees the new one's bone numbers. Bones are only used while the unit has the skeleton they came from.
+#include <kae_svc.h>
+#include <kaegae.h>
+
+#include "anim_data.h"
+#include "web.h"
+
+#define LEN(a) ((int)(sizeof(a) / sizeof((a)[0])))
+
+// ---------------------------------------------------------------- numbers
+static inline float root2(float x) {
+    if (x <= 0) return 0;
+#if defined(__aarch64__)
+    float r;
+    __asm__("fsqrt %s0, %s1" : "=w"(r) : "w"(x));
+    return r;
+#else
+    return __builtin_sqrtf(x);
+#endif
+}
+static inline float clampf(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
+static inline float mix(float a, float b, float t) { return a + (b - a) * t; }
+static inline float smooth(float t) { return t * t * (3 - 2 * t); }
+static inline float toward(float x, float goal, float step) { return x < goal ? (x + step > goal ? goal : x + step) : (x - step < goal ? goal : x - step); }
+
+static inline V3 add(V3 a, V3 b) { return (V3){ a.x + b.x, a.y + b.y, a.z + b.z }; }
+static inline V3 sub(V3 a, V3 b) { return (V3){ a.x - b.x, a.y - b.y, a.z - b.z }; }
+static inline V3 mul(V3 a, float k) { return (V3){ a.x * k, a.y * k, a.z * k }; }
+static inline float dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+static inline V3 cross(V3 a, V3 b) { return (V3){ a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; }
+static inline float len(V3 a) { return root2(dot(a, a)); }
+static inline V3 unit3(V3 a, V3 otherwise) { float l = len(a); return l > 1e-5f ? mul(a, 1 / l) : otherwise; }
+
+static const Quat ONE = { 0, 0, 0, 1 };
+static inline Quat qmul(Quat a, Quat b) {
+    return (Quat){ a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+                   a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z };
+}
+static inline Quat qconj(Quat q) { return (Quat){ -q.x, -q.y, -q.z, q.w }; }
+static inline float qdot(Quat a, Quat b) { return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w; }
+static inline Quat qunit(Quat q) {
+    float l = root2(qdot(q, q));
+    return l > 1e-6f ? (Quat){ q.x / l, q.y / l, q.z / l, q.w / l } : ONE;
+}
+static inline V3 qrot(Quat q, V3 v) {
+    V3 u = { q.x, q.y, q.z }, t = mul(cross(u, v), 2);
+    return add(add(v, mul(t, q.w)), cross(u, t));
+}
+static inline Quat qmix(Quat a, Quat b, float t) {      // the short way
+    if (t <= 0) return a;
+    if (t >= 1) return b;
+    float s = qdot(a, b) < 0 ? -t : t, r = 1 - t;
+    return qunit((Quat){ a.x * r + b.x * s, a.y * r + b.y * s, a.z * r + b.z * s, a.w * r + b.w * s });
+}
+static inline Quat qbetween(V3 a, V3 b) {               // unit vectors; the smallest turn from a to b
+    V3 c = cross(a, b);
+    float w = 1 + dot(a, b);
+    if (w < 1e-4f) {
+        c = __builtin_fabsf(a.x) < .8f ? cross(a, (V3){ 1, 0, 0 }) : cross(a, (V3){ 0, 1, 0 });
+        w = 0;
+    }
+    return qunit((Quat){ c.x, c.y, c.z, w });
+}
+
+typedef struct { float m[3][4]; } Mtx;                  // the game's 3x4: rows, the 4th column is the place
+static Quat mquat(const Mtx *t) {                       // without the scale
+    V3 c[3];
+    for (int k = 0; k < 3; k++) c[k] = unit3((V3){ t->m[0][k], t->m[1][k], t->m[2][k] }, (V3){ k == 0, k == 1, k == 2 });
+    float tr = c[0].x + c[1].y + c[2].z;
+    Quat q;
+    if (tr > 0) q = (Quat){ c[1].z - c[2].y, c[2].x - c[0].z, c[0].y - c[1].x, 1 + tr };
+    else if (c[0].x > c[1].y && c[0].x > c[2].z) q = (Quat){ 1 + c[0].x - c[1].y - c[2].z, c[1].x + c[0].y, c[2].x + c[0].z, c[1].z - c[2].y };
+    else if (c[1].y > c[2].z) q = (Quat){ c[1].x + c[0].y, 1 + c[1].y - c[0].x - c[2].z, c[2].y + c[1].z, c[2].x - c[0].z };
+    else q = (Quat){ c[2].x + c[0].z, c[2].y + c[1].z, 1 + c[2].z - c[0].x - c[1].y, c[0].y - c[1].x };
+    return qunit(q);
+}
+static inline V3 mpos(const Mtx *t) { return (V3){ t->m[0][3], t->m[1][3], t->m[2][3] }; }
+static Mtx mmake(Quat q, V3 p) {
+    float x = q.x, y = q.y, z = q.z, w = q.w;
+    return (Mtx){ { { 1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), p.x }, { 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), p.y },
+                    { 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y), p.z } } };
+}
+static bool same(const Mtx *a, const Mtx *b) {
+    for (int i = 0; i < 12; i++)
+        if (a->m[i / 4][i % 4] != b->m[i / 4][i % 4]) return false;
+    return true;
+}
+
+// ---------------------------------------------------------------- the clips
+typedef struct { Quat j[WEB_JOINTS]; V3 move; float grip[2]; } Pose;
+
+static const float SECONDS[WEB_CLIP_COUNT] = {
+#define X(id, seconds, loops) seconds,
+    WEB_CLIPS(X)
+#undef X
+};
+
+static Quat key_turn(const int16_t *k, int j) { return (Quat){ k[j * 4], k[j * 4 + 1], k[j * 4 + 2], k[j * 4 + 3] }; }
+
+// The clip's pose t seconds in: a smooth curve through the keys. A clip that doesn't loop stays on its last pose.
+static void clip_pose(int clip, float t, Pose *p) {
+    const WebAnimClip *c = &web_anim_clip[clip];
+    int n = c->keys, spans = c->loops ? n : n - 1;
+    float x = t / SECONDS[clip];
+    x = c->loops ? x - (float)(int)x : clampf(x, 0, 1);
+    if (x < 0) x += 1;
+    x *= spans;
+    int i = (int)x;
+    if (i >= spans) i = spans - 1;
+    x -= i;
+    const int16_t *k[4];
+    for (int d = 0; d < 4; d++) {
+        int at = i + d - 1;
+        at = c->loops ? (at + n) % n : at < 0 ? 0 : at >= n ? n - 1 : at;
+        k[d] = web_anim_key[c->first + at];
+    }
+    float x2 = x * x, x3 = x2 * x;
+    float w[4] = { (-x3 + 2 * x2 - x) / 2, (3 * x3 - 5 * x2 + 2) / 2, (-3 * x3 + 4 * x2 + x) / 2, (x3 - x2) / 2 };
+    for (int j = 0; j < WEB_JOINTS; j++) {
+        Quat a = key_turn(k[1], j), s = { 0, 0, 0, 0 };
+        for (int d = 0; d < 4; d++) {
+            Quat q = key_turn(k[d], j);
+            float f = qdot(a, q) < 0 ? -w[d] : w[d];
+            s = (Quat){ s.x + q.x * f, s.y + q.y * f, s.z + q.z * f, s.w + q.w * f };
+        }
+        p->j[j] = qunit(s);
+    }
+    float v[5] = { 0, 0, 0, 0, 0 };
+    for (int m = 0; m < 5; m++)
+        for (int d = 0; d < 4; d++) v[m] += k[d][WEB_JOINTS * 4 + m] * w[d] / 8192.f;
+    p->move = (V3){ v[0], v[1], v[2] };
+    p->grip[0] = clampf(v[3], 0, 1), p->grip[1] = clampf(v[4], 0, 1);
+}
+
+// ---------------------------------------------------------------- what plays: only touched by web_anim_apply (the game's thread)
+typedef struct Body Body;
+typedef struct {
+    const Body *body;                   // Link's body
+    int age;                            // 0 child, 1 adult
+    Pose pose;
+    float upper, lower;                 // how much of our pose, 0..1: from the waist up; the hips and legs
+    float tilt;                         // how much the body follows fwd / up
+    V3 fwd, up;
+    float reach[2];                     // how much each arm follows the strand; [0] right, [1] left, as in WebStrand
+    float both;                         // how much the other hand holds it too
+    V3 anchor;
+} Frame;
+
+static struct {
+    int clip;
+    float clip_time;                    // as the core gave it last
+    float upper, lower, tilt, reach[2]; // straight ramps; eased when used
+    float borrow;                       // both hands hold the web in a clip for one: the left arm goes up as the right one does
+    V3 to;                              // the end of the strand
+    V3 slip;                            // a new strand: from its end to where the arm still points; it fades to nothing
+    float slip_left;
+    float blend, left;                  // the running cross-fade: its length, what is left of it
+    Pose off, now;                      // off: what the last pose had more than the new clip when it began; it fades to nothing
+    Frame f;
+} play = { .clip = -1 };
+
+static float dt_since_last(void) {
+    static uint64_t last;
+    uint64_t now;
+#if defined(__aarch64__) && !defined(WEB_ANIM_TEST)
+    // svcGetSystemTick, 19.2 MHz (as FPV Drone does: not every emulator has the counter registers)
+    register uint64_t x0 __asm__("x0");
+    __asm__ volatile("svc #0x1e" : "=r"(x0) : : "x1", "x2", "x3", "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
+    now = x0;
+#else
+    extern uint64_t web_anim_test_tick;
+    now = web_anim_test_tick;
+#endif
+    float dt = last ? (float)(now - last) / 19200000.f : 1 / 60.f;
+    last = now;
+    return clampf(dt, 0, .1f);
+}
+
+#define SLIP .2f
+static bool two_hands(int clip) { return (clip >= WEB_CLIP_b1 && clip <= WEB_CLIP_b5r) || clip == WEB_CLIP_up2 || clip == WEB_CLIP_down2 || clip == WEB_CLIP_hang; }
+
+static void advance(const WebOut *out, float dt) {
+    int clip = out->clip >= 0 && out->clip < WEB_CLIP_COUNT ? out->clip : -1;
+    float blend = out->clip_blend > .02f ? out->clip_blend : clip < 0 ? .25f : .1f;
+    bool shown = play.upper > 0 || play.lower > 0;
+    if (clip >= 0) {
+        Pose next;
+        clip_pose(clip, out->clip_phase * SECONDS[clip], &next);
+        if (clip != play.clip || out->clip_time < play.clip_time - .001f) {      // another clip, or the same one again
+            if (shown) {
+                for (int j = 0; j < WEB_JOINTS; j++) play.off.j[j] = qmul(play.now.j[j], qconj(next.j[j]));
+                play.off.move = sub(play.now.move, next.move);
+                for (int h = 0; h < 2; h++) play.off.grip[h] = play.now.grip[h] - next.grip[h];
+                play.blend = play.left = blend;
+            } else {
+                play.left = 0;                                                   // from the game's own pose: the ramps below do it
+            }
+        }
+        play.left = play.left > dt ? play.left - dt : 0;
+        float k = play.left > 0 ? smooth(play.left / play.blend) : 0;
+        for (int j = 0; j < WEB_JOINTS; j++) play.now.j[j] = k > 0 ? qunit(qmul(qmix(ONE, play.off.j[j], k), next.j[j])) : next.j[j];
+        play.now.move = add(next.move, mul(play.off.move, k));
+        for (int h = 0; h < 2; h++) play.now.grip[h] = clampf(next.grip[h] + play.off.grip[h] * k, 0, 1);
+        play.clip_time = out->clip_time;
+    }
+    play.clip = clip;
+    play.upper = toward(play.upper, clip >= 0, dt / blend);
+    play.lower = toward(play.lower, clip >= 0 && !web_anim_clip[clip].upper, dt / blend);
+    play.tilt = toward(play.tilt, clip >= 0 && out->holds_link, dt / .2f);
+    bool on = clip >= 0 && out->strand[0].on && !out->strand[0].loose;
+    bool two = two_hands(clip) || out->strand[0].hand == 1;                      // hand 1: both hold it, the right one is the upper one
+    Frame *f = &play.f;
+    play.slip_left = play.slip_left > dt ? play.slip_left - dt : 0;
+    if (on) {
+        V3 to = out->strand[0].to;
+        if (play.reach[0] <= 0 && play.reach[1] <= 0) play.slip_left = 0;
+        else if (len(sub(to, play.to)) > 1) play.slip = sub(f->anchor, to), play.slip_left = SLIP;     // another strand: the arm swings over to it
+        play.to = to;
+        f->anchor = add(to, mul(play.slip, smooth(play.slip_left / SLIP)));
+    }
+    for (int h = 0; h < 2; h++) play.reach[h] = toward(play.reach[h], on && (h == 0 || two), dt / (!on ? .18f : two ? .3f : .1f));
+    if (on) f->both = play.reach[0] <= 0 && play.reach[1] <= 0 ? two : toward(f->both, two, dt / .2f);
+
+    f->pose = play.now;
+    play.borrow = toward(play.borrow, on && two && !two_hands(clip), dt / .3f);
+    for (int j = J_CLAV_L; play.borrow > 0 && j <= J_WRIST_L; j += 2) {
+        Quat r = play.now.j[j + 1];
+        f->pose.j[j] = qmix(play.now.j[j], (Quat){ r.x, -r.y, -r.z, r.w }, smooth(play.borrow));
+    }
+    f->pose.grip[0] = mix(play.now.grip[0], play.now.grip[1], smooth(play.borrow));
+    f->upper = smooth(play.upper), f->lower = smooth(play.lower), f->tilt = smooth(play.tilt);
+    for (int h = 0; h < 2; h++) f->reach[h] = smooth(play.reach[h]);
+    if (out->holds_link) f->fwd = out->fwd, f->up = out->up;
+}
+
+// ---------------------------------------------------------------- Link's unit
+// gsys::ModelUnit: function table slots (bytes) and fields. The same in 1.0.0 and 1.1.1. Found from the script query
+// ModelGetBoneLocalMatrix (its run function f_82a82420): how it reaches the model, FindBone and GetLocal. The others are their
+// neighbours in the table 0x84b41960, told apart by what they do with the skeleton at unit + 0xf8 (+0x18 locals, +0x20 worlds).
+enum { SLOT_FIND = 0x40, SLOT_SET_LOCAL = 0x58, SLOT_GET_LOCAL = 0x68, SLOT_GET_WORLD = 0x78, SLOT_CALC = 0x298, TABLE_BYTES = 0x330,
+       UNIT_IGNORES_ROOT = 0x48,        // set: the unit's root is the identity, not the actor
+       UNIT_NAMES = 0xD8, UNIT_SKELETON = 0xF8,     // what FindBone looks in; what the matrices are in
+       COMPONENTS_MODEL = 0x08, MODEL_GSYS = 0x18, GSYS_COUNT = 0x20, GSYS_UNITS = 0x28 };
+typedef int (*FindFn)(void *unit, const char *const *name);
+typedef void (*SetLocalFn)(void *unit, const Mtx *m, int bone);
+typedef void (*GetLocalFn)(void *unit, Mtx *m, V3 *scale, int bone);
+typedef void (*GetWorldFn)(void *unit, Mtx *m, int bone);
+typedef void (*CalcFn)(void *unit, const Mtx *root, const V3 *scale);
+
+// What those slots must hold (offsets in main), so a table that isn't a ModelUnit's is never touched.
+static const struct { const char *version; uint32_t find, set_local, get_local, get_world, calc; } KNOWN[] = {
+    { "1.1.1", 0x735430, 0x3596300, 0x903230, 0x381360, 0x2AE300 },
+    { "1.0.0", 0x3534440, 0x3535270, 0x8F6BB0, 0x296BB0, 0x184E80 },    // the same code, found by comparing with 1.1.1
+};
+
+typedef struct { const uintptr_t *from; uintptr_t slot[TABLE_BYTES / 8 + 2]; } Table;   // two words in front: offset to top, type
+static Table tables[3];
+static FindFn find_bone;
+static SetLocalFn set_local;
+static GetLocalFn get_local;
+static GetWorldFn get_world;
+static CalcFn game_calc;
+static int64_t at_components = -1;
+static uintptr_t want[5];
+
+static enum { NOT_READY, BONES, SEQUENCER, NOTHING } way;
+struct Body {
+    void *unit, *names, *skeleton;
+    int age, root, bone[WEB_JOINTS], finger[WEB_FINGERS];
+    struct { Mtx theirs, ours; bool set; } kept[WEB_JOINTS + WEB_FINGERS];   // to tell the game's pose from ours; calc() only
+};
+static Body bodies[3];                  // the newest and the ones before it
+static Body *body;                      // Link's, or 0
+
+// The frame for calc(), which runs on whatever thread updates models. Three buffers: the one being read isn't the next one written.
+static Frame frames[3];
+static int newest = -1;                 // the last one finished
+static uint32_t unseen;                 // calc() calls since the last web_anim_apply
+static uint32_t idle;                   // web_anim_apply calls since the last calc(): his model isn't being worked out
+static struct { V3 at[2], elbow[2], root; uint32_t count, since; } hands;   // of the last calc(); since: count when this body was found
+
+static bool same_bones(const Body *b) {                  // the unit still has the skeleton b's bone numbers are for
+    return *(void **)((char *)b->unit + UNIT_NAMES) == b->names && *(void **)((char *)b->unit + UNIT_SKELETON) == b->skeleton;
+}
+
+static void *ptr_at(void *p, int offset) {
+    char *a = (char *)p + offset;
+    return p && kae_readable(a, 8) ? *(void **)a : 0;
+}
+
+static const uintptr_t *table_of(void *unit) {          // the game's own table of a unit, also when ours is in place; 0: not a unit
+    const uintptr_t *t = ptr_at(unit, 0);
+    if (!t) return 0;
+    for (int i = 0; i < LEN(tables); i++)
+        if (tables[i].from && t == &tables[i].slot[2]) return tables[i].from;
+    if (!kae_readable(t - 2, TABLE_BYTES + 16)) return 0;
+    static const int slots[5] = { SLOT_FIND, SLOT_SET_LOCAL, SLOT_GET_LOCAL, SLOT_GET_WORLD, SLOT_CALC };
+    for (int i = 0; i < 5; i++)
+        if (t[slots[i] / 8] != want[i]) return 0;
+    return t;
+}
+
+// ---------------------------------------------------------------- the pose onto the bones
+static Quat turn_about(V3 axis, float a) {              // |a| <= about 2.5
+    float h = a / 2, h2 = h * h;
+    float s = h * (1 - h2 / 6 * (1 - h2 / 20 * (1 - h2 / 42))), c = 1 - h2 / 2 * (1 - h2 / 12 * (1 - h2 / 30 * (1 - h2 / 56)));
+    return qunit((Quat){ axis.x * s, axis.y * s, axis.z * s, c });
+}
+
+static void bone_get(Body *b, int slot, int bone, Mtx *m) {       // the game's own pose, also when ours is still in there
+    V3 scale;
+    get_local(b->unit, m, &scale, bone);
+    if (b->kept[slot].set && same(m, &b->kept[slot].ours)) *m = b->kept[slot].theirs;
+    else b->kept[slot].theirs = *m, b->kept[slot].set = false;
+}
+static void bone_set(Body *b, int slot, int bone, Quat q, V3 p) {
+    Mtx m = mmake(q, p);
+    V3 scale;
+    set_local(b->unit, &m, bone);
+    get_local(b->unit, &b->kept[slot].ours, &scale, bone);
+    b->kept[slot].set = true;
+}
+static void bone_back(Body *b, int slot, int bone) {
+    if (bone < 0 || !b->kept[slot].set) return;
+    Mtx m;
+    bone_get(b, slot, bone, &m);
+    if (b->kept[slot].set) set_local(b->unit, &m, bone);
+    b->kept[slot].set = false;
+}
+
+#define HEAD_R .2f                      // his head with hair and a wrist beside it, in heights of the hips
+typedef struct { Quat q[WEB_JOINTS]; V3 p[WEB_JOINTS]; Quat lq[WEB_JOINTS]; V3 lp[WEB_JOINTS]; Quat q0; V3 p0; float size; } Chain;
+
+static void chain_from(Chain *c, int from) {
+    for (int j = from; j < WEB_JOINTS; j++) {
+        int up = web_anim_parent[j];
+        Quat q = up < 0 ? c->q0 : c->q[up];
+        c->q[j] = qmul(q, c->lq[j]);
+        c->p[j] = add(up < 0 ? c->p0 : c->p[up], mul(qrot(q, c->lp[j]), c->size));
+    }
+}
+
+// Two-bone reach: bends the elbow to the right length and turns the arm so the wrist is at `goal`, or on the way to it as far as
+// the arm goes. The elbow stays on the side the clip has it.
+static void reach(Chain *c, const WebAnimFit *fit, int right, V3 goal, float how) {
+    int a1 = J_ARM1_L + right, a2 = J_ARM2_L + right, wr = J_WRIST_L + right;
+    float a = len(c->lp[a2]) * c->size, b = len(c->lp[wr]) * c->size;
+    V3 s = c->p[a1], way_to = sub(goal, s);
+    float d = clampf(len(way_to), __builtin_fabsf(a - b) + .15f * (a < b ? a : b), (a + b) * .995f);
+    if (a < 1e-4f || b < 1e-4f) return;
+    float cosine = clampf((d * d - a * a - b * b) / (2 * a * b), -1, 1);    // of the bend: 1 = straight
+    float ch = root2((1 + cosine) / 2), sh = root2((1 - cosine) / 2);
+    Quat bend = { 0, right ? sh : -sh, 0, ch };                              // the elbow's hinge, as in rig.py
+    c->lq[a2] = qmix(c->lq[a2], qunit(qmul(qmul(fit->a[a2], bend), fit->b[a2])), how);
+    chain_from(c, a1);
+    V3 is = unit3(sub(c->p[wr], s), (V3){ 0, 1, 0 }), to = unit3(way_to, is);
+    Quat turn = qmix(ONE, qbetween(is, to), how);
+    c->lq[a1] = qunit(qmul(qconj(c->q[web_anim_parent[a1]]), qmul(turn, c->q[a1])));
+    chain_from(c, a1);
+}
+
+// Keeps a wrist out of his face and hair: near the head it goes round to `side` (-1 right, 1 left) and to the front.
+// From the far side there is no way round: there the arm lets go of the line (*how) and stays where the clip has it.
+static V3 clear_of_head(const Chain *c, const WebAnimFit *fit, float hip, V3 at, float side, float front, float *how) {
+    Quat q = qmul(c->q[J_HEAD], qconj(fit->b[J_HEAD]));                      // turns x left, y up, z ahead into the world
+    V3 o = qrot(qconj(q), sub(at, c->p[J_HEAD]));
+    float r = HEAD_R * hip, high = o.y / hip;
+    float out = root2(o.x * o.x + o.z * o.z);
+    float level = smooth(clampf((high + .3f) / .2f, 0, 1)) * smooth(clampf((.75f - high) / .2f, 0, 1));
+    float w = level * smooth(clampf((1.6f * r - out) / (.9f * r), 0, 1));
+    if (out > .75f * r) *how *= 1 - level * smooth(clampf((out / r - .75f) / .25f, 0, 1)) * smooth(clampf(-.25f - (o.x * side + o.z * front) / out * 2.5f, 0, 1));
+    return add(at, qrot(q, (V3){ (side * r * 1.1f - o.x) * w, 0, (front * r * 1.1f - o.z) * w }));
+}
+
+static void put_pose(Body *b, const Frame *f, const Mtx *root, float size) {
+    void *unit = b->unit;
+    const WebAnimFit *fit = &web_anim_fit[f->age];
+    Chain c;
+    Mtx m[WEB_JOINTS], base = mmake(ONE, (V3){ 0, 0, 0 }), top;
+    V3 scale;
+    if (b->root >= 0) get_local(unit, &base, &scale, b->root);
+    if (*(void **)((char *)unit + UNIT_IGNORES_ROOT)) top = mmake(ONE, (V3){ 0, 0, 0 });
+    else top = *root;
+    Quat tq = mquat(&top);
+    c.size = size;
+    c.q0 = qmul(tq, mquat(&base));
+    c.p0 = add(mpos(&top), mul(qrot(tq, mpos(&base)), size));
+
+    for (int j = 0; j < WEB_JOINTS; j++) {
+        bool low = j == J_ROOT || j == J_WAIST || j >= J_LEG1_L;
+        float w = low ? f->lower : f->upper;
+        bone_get(b, j, b->bone[j], &m[j]);
+        Quat ours = qmul(qmul(fit->a[j], f->pose.j[j]), fit->b[j]);
+        c.lp[j] = mpos(&m[j]);
+        if (j == J_ROOT) {                               // the whole body: leaning with the web, about the hips
+            V3 up = unit3(f->up, (V3){ 0, 1, 0 }), side = unit3(cross(up, f->fwd), qrot(c.q0, (V3){ 1, 0, 0 }));
+            V3 ahead = cross(side, up);
+            Mtx lean = { { { side.x, up.x, ahead.x, 0 }, { side.y, up.y, ahead.y, 0 }, { side.z, up.z, ahead.z, 0 } } };
+            Quat fix = qmix(ONE, qmul(qconj(c.q0), mquat(&lean)), f->tilt);
+            ours = qmul(fix, ours);
+            V3 p = add((V3){ 0, fit->hip, 0 }, qrot(fix, mul(f->pose.move, fit->hip)));
+            c.lp[j] = add(mul(c.lp[j], 1 - w), mul(p, w));
+        }
+        c.lq[j] = qmix(mquat(&m[j]), qunit(ours), w);
+    }
+    chain_from(&c, 0);
+
+    float hand_w[2] = { f->reach[0] * f->upper, f->reach[1] * f->upper };    // right, left
+    float hip = fit->hip * c.size;
+    V3 grip = { 0, 0, 0 };
+    for (int k = 0; k < 2; k++) {
+        int right = !k;                                      // joints come left, right; the right arm first
+        float how = hand_w[right ? 0 : 1];
+        if (how <= 0) continue;
+        int a1 = J_ARM1_L + right;
+        float arm = (len(c.lp[a1 + 2]) + len(c.lp[a1 + 4])) * c.size;
+        V3 s = c.p[a1], to = sub(f->anchor, s);
+        float far = len(to);
+        how *= clampf(far / arm * 2 - 1, 0, 1);          // too near to point at
+        if (how <= 0) continue;
+        V3 goal, dir = mul(to, 1 / far);
+        if (k && hand_w[right ? 1 : 0] > 0) {            // the second hand takes the same strand, a hand's width below the first
+            V3 line = unit3(sub(f->anchor, grip), dir);
+            goal = clear_of_head(&c, fit, hip, sub(grip, mul(line, arm * .3f)), right ? -.2f : .2f, .98f, &how);
+        } else {
+            goal = add(s, mul(dir, mix(clampf(len(sub(c.p[a1 + 4], s)), arm * .8f, arm), arm * .97f, .5f)));
+            goal = clear_of_head(&c, fit, hip, goal, (right ? -1 : 1) * mix(.9f, -.1f, f->both), mix(.44f, 1, f->both), &how);
+        }
+        // straight against the clip (the web is behind his back or under him): let go of the line a little instead of twisting round
+        V3 is = unit3(sub(c.p[a1 + 4], s), dir);
+        how *= clampf((dot(is, dir) + .8f) / .5f, 0, 1);
+        reach(&c, fit, right, goal, how);
+        if (!k) grip = c.p[a1 + 4];
+    }
+
+    for (int j = 0; j < WEB_JOINTS; j++) bone_set(b, j, b->bone[j], c.lq[j], c.lp[j]);
+
+    // fingers: closed as far as the clip says, but a hand the game has closed further (a sword, a shield) stays closed
+    static const float CURL[5][3] = { { .5f, .5f, .6f }, { 1.25f, 1.5f, 1.0f }, { 1.3f, 1.55f, 1.0f }, { 1.3f, 1.55f, 1.0f }, { 1.3f, 1.5f, 1.0f } };
+    static const V3 THUMB = { .59f, .47f, -.65f };
+    for (int i = 0; i < WEB_FINGERS && f->upper > 0; i++) {
+        if (b->finger[i] < 0) continue;
+        int right = i >= 15, finger = i % 15 / 3, part = i % 3, slot = WEB_JOINTS + i;
+        float a = CURL[finger][part] * f->pose.grip[right];
+        V3 axis = finger ? (V3){ 0, 0, right ? 1 : -1 } : (V3){ THUMB.x, right ? -THUMB.y : THUMB.y, right ? -THUMB.z : THUMB.z };
+        Mtx g;
+        bone_get(b, slot, b->finger[i], &g);
+        Quat rest = qmul(fit->fa[i], fit->fb[i]), theirs = mquat(&g), curl = turn_about(axis, a);
+        if (__builtin_fabsf(qdot(theirs, rest)) < curl.w && finger) { bone_back(b, slot, b->finger[i]); continue; }
+        bone_set(b, slot, b->finger[i], qmix(theirs, qunit(qmul(qmul(fit->fa[i], curl), fit->fb[i])), f->upper), mpos(&g));
+    }
+}
+
+static void calc(void *unit, const Mtx *root, const V3 *scale) {
+    Body *b = __atomic_load_n(&body, __ATOMIC_ACQUIRE);
+    int n = __atomic_load_n(&newest, __ATOMIC_ACQUIRE);
+    bool link = b && n >= 0 && frames[n].body == b && b->unit == unit && same_bones(b);
+    if (link) {
+        static Frame f;                                   // one unit, one thread at a time
+        f = frames[n];
+        bool here = __atomic_fetch_add(&unseen, 1, __ATOMIC_RELAXED) < 20;
+        if (here && (f.upper > 0 || f.lower > 0)) {
+            put_pose(b, &f, root, scale ? scale->x : 1);
+        } else {
+            for (int j = 0; j < WEB_JOINTS; j++) bone_back(b, j, b->bone[j]);
+            for (int i = 0; i < WEB_FINGERS; i++) bone_back(b, WEB_JOINTS + i, b->finger[i]);
+        }
+    }
+    game_calc(unit, root, scale);
+    if (link) {
+        for (int h = 0; h < 2; h++) {                     // [0] right, [1] left: the end of the forearm, a little into the hand
+            Mtx w;
+            get_world(unit, &w, b->bone[h ? J_WRIST_L : J_WRIST_R]);
+            V3 along = { w.m[0][0], w.m[1][0], w.m[2][0] };
+            hands.at[h] = add(mpos(&w), mul(along, (h ? .06f : -.06f) * web_anim_fit[b->age].hip));
+            get_world(unit, &w, b->bone[h ? J_ARM2_L : J_ARM2_R]);
+            hands.elbow[h] = mpos(&w);
+        }
+        hands.root = mpos(root);
+        __atomic_store_n(&idle, 0, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&hands.count, 1, __ATOMIC_RELEASE);
+    }
+}
+
+// ---------------------------------------------------------------- the interface
+// The next best thing if the bones can't be reached: ask the game's own animation sequencer for something that fits. Known from the
+// Emotes mod: the game asks for its own again every frame, so on the ground this only twitches; in the air it was never tried.
+static struct { void (*play)(void *request); int clip; } seq = { 0, -1 };
+
+static const char *command_for(int clip) {
+    if (clip >= WEB_CLIP_m_fast) return "Slide";
+    if (clip >= WEB_CLIP_fallinto) return clip == WEB_CLIP_wall ? "WallHit" : clip == WEB_CLIP_freefall ? "ParasailGlide" : "Fall";
+    if (clip >= WEB_CLIP_r0) return clip >= WEB_CLIP_r45 ? "Rolling" : "Jump";
+    if (clip == WEB_CLIP_equip) return 0;
+    if (clip == WEB_CLIP_castskid || (clip >= WEB_CLIP_gl1 && clip <= WEB_CLIP_gr4)) return "Slide";
+    return "HookshotMove";
+}
+
+static void sequencer(void *actor, int clip) {
+    if (clip == seq.clip) return;
+    seq.clip = clip;
+    const char *command = clip < 0 ? "Wait" : command_for(clip);
+    if (!command) return;
+    static uint64_t no_node[64];                          // the request's caller; only handed on to a profiler
+    struct { void *actor; const char *command; int32_t partial; float rate, minus[2]; uint8_t same, rest[7]; void *node; } r = { actor, command, 0, 1, { -1, -1 }, 1, { 0 }, no_node };
+    _Static_assert(sizeof r == 0x30, "the request of f_802222a0");
+    seq.play(&r);
+}
+
+static bool take_unit(void *actor) {                      // finds Link's body and puts our table in; true once it is in place
+    void *model = ptr_at(ptr_at(ptr_at(actor, (int)at_components), COMPONENTS_MODEL), MODEL_GSYS);
+    void **units = ptr_at(model, GSYS_UNITS);
+    if (!units) return false;
+    int count = *(int32_t *)((char *)model + GSYS_COUNT);
+    for (int u = 0; u < count && u < 16; u++) {
+        void *unit = ptr_at(ptr_at(units, u * 8), 0);
+        const uintptr_t *from = unit ? table_of(unit) : 0;
+        if (!from) continue;
+        Body *was = body;
+        if (was && unit == was->unit && *(const uintptr_t **)unit != from && same_bones(was)) return true;     // still ours
+
+        int bone[WEB_JOINTS], j;
+        for (j = 0; j < WEB_JOINTS && (bone[j] = find_bone(unit, &web_anim_joint[j])) >= 0; j++) {}
+        if (j < WEB_JOINTS) continue;                     // not the body (a face, say), or a model with other bones
+        Mtx m;
+        V3 scale;
+        get_local(unit, &m, &scale, bone[J_LEG2_L]);      // child or adult: by the length of the thigh
+        float thigh = __builtin_fabsf(m.m[0][3]);
+        if (!(thigh > web_anim_fit[0].thigh / 2)) continue;      // the game hasn't posed him yet: next frame
+        Table *t = 0;
+        for (int i = 0; i < LEN(tables) && !t; i++)
+            if (tables[i].from == from || !tables[i].from) t = &tables[i];
+        if (!t) return false;
+        __atomic_store_n(&body, (Body *)0, __ATOMIC_RELEASE);
+        if (!t->from) {
+            for (int i = 0; i < LEN(t->slot); i++) t->slot[i] = from[i - 2];
+            t->slot[SLOT_CALC / 8 + 2] = (uintptr_t)calc;
+            t->from = from;
+        }
+        static const char *const root = "Root";
+        static int turn;
+        Body *b = &bodies[turn = (turn + 1) % LEN(bodies)];
+        b->unit = unit, b->names = *(void **)((char *)unit + UNIT_NAMES), b->skeleton = *(void **)((char *)unit + UNIT_SKELETON);
+        b->root = find_bone(unit, &root);
+        for (int i = 0; i < WEB_JOINTS; i++) b->bone[i] = bone[i];
+        for (int i = 0; i < WEB_FINGERS; i++) b->finger[i] = find_bone(unit, &web_anim_finger[i]);
+        for (int i = 0; i < LEN(b->kept); i++) b->kept[i].set = false;
+        b->age = thigh > (web_anim_fit[0].thigh + web_anim_fit[1].thigh) / 2;
+        play.upper = play.lower = play.tilt = play.left = play.reach[0] = play.reach[1] = 0;
+        play.clip = -1;
+        hands.since = hands.count;
+        __atomic_store_n(&body, b, __ATOMIC_RELEASE);
+        __atomic_store_n((const uintptr_t **)unit, &t->slot[2], __ATOMIC_RELEASE);
+        web_log("anim: on Link's bones (%s, unit %d)", b->age ? "adult" : "child", u);
+        return true;
+    }
+    return false;
+}
+
+void web_anim_release(uint64_t link_actor) {              // after the poses have blended out: calc() has put his own locals back
+    Body *b = body;
+    if (way != BONES || !b) return;
+    void *model = ptr_at(ptr_at(ptr_at((void *)(uintptr_t)link_actor, (int)at_components), COMPONENTS_MODEL), MODEL_GSYS);
+    void **units = ptr_at(model, GSYS_UNITS);
+    int count = units ? *(int32_t *)((char *)model + GSYS_COUNT) : 0;
+    for (int u = 0; u < count && u < 16; u++) {           // only a unit he still has: another may be gone
+        void *unit = ptr_at(ptr_at(units, u * 8), 0);
+        const uintptr_t *from = unit == b->unit ? table_of(unit) : 0;
+        if (from) __atomic_store_n((const uintptr_t **)unit, from, __ATOMIC_RELEASE);
+    }
+    __atomic_store_n(&body, (Body *)0, __ATOMIC_RELEASE);
+    web_log("anim: Link's bones are the game's again");
+}
+
+bool web_anim_init(void) {
+    const char *v = kae_game_version();
+    uintptr_t base = kae_game_base();
+    at_components = kae_field("Actor.components");
+    seq.play = (void (*)(void *))kae_sym("AsPlay");
+    way = seq.play ? SEQUENCER : NOTHING;
+    for (int i = 0; i < LEN(KNOWN) && base && at_components >= 0; i++) {
+        const char *k = KNOWN[i].version;
+        int c = 0;
+        while (k[c] && k[c] == v[c]) c++;
+        if (k[c] || v[c]) continue;
+        want[0] = base + KNOWN[i].find, want[1] = base + KNOWN[i].set_local, want[2] = base + KNOWN[i].get_local;
+        want[3] = base + KNOWN[i].get_world, want[4] = base + KNOWN[i].calc;
+        find_bone = (FindFn)want[0], set_local = (SetLocalFn)want[1], get_local = (GetLocalFn)want[2];
+        get_world = (GetWorldFn)want[3], game_calc = (CalcFn)want[4];
+        way = BONES;
+    }
+    if (way != BONES) web_log("anim: this game version's bones aren't known: %s", way == SEQUENCER ? "using the game's own animations" : "no animations");
+    return way != NOTHING;
+}
+
+void web_anim_apply(uint64_t link_actor, const WebOut *out) {
+    void *actor = (void *)(uintptr_t)link_actor;
+    float dt = dt_since_last();
+    if (!actor || way == NOT_READY || way == NOTHING) return;
+    if (way == BONES) {
+        static int missing;
+        if (take_unit(actor)) {
+            missing = 0;
+            advance(out, dt);
+            int n = newest < 0 ? 0 : (newest + 1) % LEN(frames);
+            play.f.body = body, play.f.age = body->age;
+            frames[n] = play.f;
+            __atomic_store_n(&newest, n, __ATOMIC_RELEASE);
+            __atomic_store_n(&unseen, 0, __ATOMIC_RELAXED);
+            __atomic_fetch_add(&idle, 1, __ATOMIC_RELAXED);
+            return;
+        }
+        if (++missing < 300) return;                       // he may still be loading
+        way = seq.play ? SEQUENCER : NOTHING;
+        web_log("anim: Link's bones weren't found: %s", seq.play ? "using the game's own animations" : "no animations");
+        if (way == NOTHING) return;
+    }
+    sequencer(actor, out->clip);
+}
+
+// Both are written when the model is worked out, after Link has moved: read before that (player_move), they are a frame old.
+// web_anim_root is his place they belong to. Unknown as well when his model isn't worked out at all (hidden).
+static bool hands_known(void) { return way == BONES && body && __atomic_load_n(&hands.count, __ATOMIC_ACQUIRE) != hands.since && unseen < 20 && idle < 5; }
+uint32_t web_anim_count(void) { return __atomic_load_n(&hands.count, __ATOMIC_ACQUIRE); }
+bool web_anim_root(V3 *world) {
+    if (!hands_known()) return false;
+    *world = hands.root;
+    return true;
+}
+bool web_anim_hand(int hand, V3 *world) {
+    if (!hands_known()) return false;
+    *world = hands.at[hand == 1];
+    return true;
+}
+bool web_anim_elbow(int hand, V3 *world) {
+    if (!hands_known()) return false;
+    *world = hands.elbow[hand == 1];
+    return true;
+}

@@ -350,21 +350,12 @@ V3 game_facing(void) {
     return (V3){ f.x / n, 0, f.z / n };
 }
 
-void game_turn(V3 f, V3 u) {
-    if (!game_parts.turn || !finite3(f) || !finite3(u))
+void game_turn(V3 f) {
+    float n = web_sqrt(f.x * f.x + f.z * f.z);
+    if (!game_parts.turn || !finite3(f) || !(n > 1e-3f))
         return;
-    // right = up x forward, then forward again from those two, so that the three are square to each other
-    float n = web_sqrt(u.x * u.x + u.y * u.y + u.z * u.z);
-    if (!(n > 1e-3f))
-        return;
-    u = (V3){ u.x / n, u.y / n, u.z / n };
-    V3 r = { u.y * f.z - u.z * f.y, u.z * f.x - u.x * f.z, u.x * f.y - u.y * f.x };
-    n = web_sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
-    if (!(n > 1e-3f))
-        return;
-    r = (V3){ r.x / n, r.y / n, r.z / n };
-    f = (V3){ r.y * u.z - r.z * u.y, r.z * u.x - r.x * u.z, r.x * u.y - r.y * u.x };
-    float m[9] = { r.x, u.x, f.x, r.y, u.y, f.y, r.z, u.z, f.z };
+    f = (V3){ f.x / n, 0, f.z / n };
+    float m[9] = { f.z, 0, f.x, 0, 1, 0, -f.x, 0, f.z };    // right (= up x forward), up and forward are the columns
     void (*turn)(void *controller, const float *rotation) =
         (void (*)(void *, const float *))AT(link.controller, 0, void **)[CCT_SLOT_TURN / 8];
     turn(link.controller, m);

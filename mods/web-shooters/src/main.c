@@ -5,8 +5,10 @@
 // This file joins the parts (web.h). Each frame of the game:
 //   input        the buttons, sticks, keyboard and mouse, once; hides from the game what is the mod's
 //   player_move  one step of the swing core with Link, last frame's camera and the rays; then Link is moved, turned
-//                and given his speed, and the webs and sounds get their tick. All rays are cast here, on the game's thread
-//   view         the swing camera on top of the game's; then his pose
+//                and given his speed, his pose is made, and the webs and sounds get their tick. All rays are cast here,
+//                on the game's thread, and only here is it sure that Link exists
+//   (the game)   works out his model; the pose goes onto his bones just before that (anim.c)
+//   view         the swing camera on top of the game's
 //   draw         the debug overlay, on the render thread, from a copy of the core's answer (strand.c draws the webs itself)
 #include "game.h"
 
@@ -14,6 +16,7 @@
 #define TICK_S (1.0f / 19200000.0f)
 
 enum { QUIET_FRAMES = 3 };         // frames without Link's movement update: the game is paused or loading
+enum { POSE_OUT = 60 };            // frames the poses get to blend out: the longest blend is far shorter
 
 static struct {
     bool strand, sound, anim, view;     // parts that started
@@ -33,7 +36,12 @@ static struct {
     V3 last_vel;
     const char *busy;
     WebMode mode;
-    V3 posed_at;                        // where he was when his pose was made
+    int pose_left;                      // frames his pose still has to blend out before his model is the game's again; 0: it is
+    // how his model keeps up with him: measured, because the files don't say when the game works it out
+    V3 put;                             // where this mod put him last frame
+    uint32_t posed, posed_view;         // web_anim_count at the last player_move, and by the camera after it
+    float model_gap, hand_gap;          // metres: his model from `put`; his right hand from where the web was drawn from
+    int per_frame, before_camera;       // how often his model was worked out last frame, and how often before the camera
     float lost;                         // seconds with nothing under him
     int look_down;
     float step_us, log_wait;
@@ -42,7 +50,8 @@ static struct {
 
 static WebOut out;                      // the core's answer, the game's thread only
 static WebOut shown[3];                 // copies for the other threads; the newest is shown[newest]
-static V3 hands[2];                      // for the webs, the game's thread only
+static V3 hands[2];                     // for the webs, the game's thread only
+static const WebOut NOTHING = { .mode = WEB_OFF, .clip = -1 };
 static volatile int newest;
 
 static const char *const MODES[] = { "off", "ready", "swing", "air", "skid" };
@@ -63,7 +72,7 @@ static void let_go(const char *why) {
         web_log("web shooters: let go: %s", why);
     web_core_reset();
     game_forget();
-    out = (WebOut){ .mode = WEB_OFF, .clip = -1 };
+    out = NOTHING;
     m.holding = m.was_holding = false, m.mode = WEB_OFF, m.lost = 0;
     publish();
 }
@@ -77,11 +86,10 @@ static void on_frame(void *user) {
     if (m.since_move < 1000 && ++m.since_move == QUIET_FRAMES + 1) {
         // paused or loading: nothing is drawn or heard, and the swing waits. If Link comes back as another actor it is over
         m.tick = 0, m.pressed = 0;
-        static const WebOut nothing = { .mode = WEB_OFF, .clip = -1 };
         if (m.strand)
-            web_strand_draw(&nothing, hands);
+            web_strand_draw(&NOTHING, hands);
         if (m.sound)
-            web_sound_tick(&nothing, 0);
+            web_sound_tick(&NOTHING, 0);
     }
 }
 
@@ -146,9 +154,7 @@ static bool off_the_map(V3 pos, float dt) {
 }
 
 static void hold(const KaePlayer *link, V3 now, float dt) {
-    V3 up = settings_turn() && settings_lean() ? out.up : (V3){ 0, 1, 0 };
-    float mid = 0.555f * game_body_height();    // he leans around his middle, so his feet swing out from under it
-    float to[3] = { out.pos.x - up.x * mid, out.pos.y + mid - up.y * mid, out.pos.z - up.z * mid }, still[3] = { 0, 0, 0 };
+    float to[3] = { out.pos.x, out.pos.y, out.pos.z }, still[3] = { 0, 0, 0 };   // he stays upright: his pose does the leaning
     V3 gap = { to[0] - now.x, to[1] - now.y, to[2] - now.z };
     if (settings_move_by_velocity() && length(gap) < 3) {
         float v[3] = { gap.x / dt, gap.y / dt, gap.z / dt };
@@ -158,15 +164,39 @@ static void hold(const KaePlayer *link, V3 now, float dt) {
         kae_player_set_velocity(link, still);   // the place already has this frame's way in it
     }
     if (settings_turn())
-        game_turn(out.fwd, up);
+        game_turn(out.fwd);
+}
+
+static float apart(V3 a, V3 b) { return length((V3){ a.x - b.x, a.y - b.y, a.z - b.z }); }
+
+// His pose, from the first frame the web shooters are on until it has blended out after they are taken off. Before and after that
+// his model is the game's alone, its function table included.
+static void pose(const KaePlayer *link) {
+    bool on = settings_poses(), worn = on && out.mode != WEB_OFF;
+    if (!m.anim)
+        return;
+    uint32_t count = web_anim_count();
+    m.per_frame = (int)(count - m.posed), m.before_camera = (int)(m.posed_view - m.posed), m.posed = m.posed_view = count;
+    V3 root, hand;
+    if (web_anim_root(&root) && web_anim_hand(0, &hand))
+        m.model_gap = apart(root, m.put), m.hand_gap = apart(hand, hands[0]);
+    m.put = out.pos;
+    if (worn)
+        m.pose_left = POSE_OUT;
+    if (!m.pose_left)
+        return;
+    web_anim_apply((uint64_t)(uintptr_t)link->actor, on ? &out : &NOTHING);
+    if (!worn && !--m.pose_left)
+        web_anim_release((uint64_t)(uintptr_t)link->actor);
 }
 
 static void place_hands(void) {
-    V3 at = out.pos;
+    V3 at = out.pos, root;
+    bool posed = m.anim && web_anim_root(&root) && ok3(root);
     for (int i = 0; i < 2; i++) {
         V3 hand;
-        if (m.anim && web_anim_hand(i, &hand) && ok3(hand)) {   // from his newest pose, a frame old: he has moved on since
-            hands[i] = (V3){ hand.x + at.x - m.posed_at.x, hand.y + at.y - m.posed_at.y, hand.z + at.z - m.posed_at.z };
+        if (posed && web_anim_hand(i, &hand) && ok3(hand)) {   // from his last pose: his model hasn't followed him to `at` yet
+            hands[i] = (V3){ hand.x + at.x - root.x, hand.y + at.y - root.y, hand.z + at.z - root.z };
         } else {   // about where a raised hand is
             float side = i ? -0.25f : 0.25f;
             hands[i] = (V3){ at.x + m.r.x * side, at.y + 0.95f * game_body_height(), at.z + m.r.z * side };
@@ -192,14 +222,18 @@ static void on_player_move(const KaePlayer *link, void *user) {
         return;                                 // called twice in a frame
     dt = dt > 0.5f ? 0.5f : dt;
     game_rays_begin();
-    if (!m.have_view)
+    if (!m.have_view) {
+        pose(link);
         return;
+    }
 
     V3 pos = { link->position[0], link->position[1], link->position[2] };
     float v[3];
     kae_player_velocity(link, v);
-    if (!ok3(pos))
+    if (!ok3(pos)) {
+        pose(link);
         return;
+    }
     const char *busy = rebuilt ? rebuilt : m.since_view > 30 ? "no gameplay camera" : game_busy();
     if (!busy && off_the_map(pos, dt))
         busy = "off the map";
@@ -219,6 +253,7 @@ static void on_player_move(const KaePlayer *link, void *user) {
         if (!m.bad++)
             web_log("web shooters: the swing core's answer has no usable numbers");
         let_go("bad numbers");
+        pose(link);
         return;
     }
     if (busy)
@@ -233,14 +268,20 @@ static void on_player_move(const KaePlayer *link, void *user) {
         if (!busy)
             kae_player_set_velocity(link, speed);
         if (settings_turn())
-            game_turn(game_facing(), (V3){ 0, 1, 0 });
+            game_turn(game_facing());
     }
     if (m.holding || out.safe_fall)
         game_clear_fall();
     say_changes();
+    pose(link);
     place_hands();
-    if (m.strand)
+    if (m.strand && settings_webs()) {
         web_strand_draw(&out, hands);
+    } else if (m.strand) {                      // the marker, dust and cuffs have their own switches
+        static WebOut bare;
+        bare = out, bare.strand[0].on = bare.strand[1].on = false;
+        web_strand_draw(&bare, hands);
+    }
     if (m.sound)
         web_sound_tick(&out, settings_volume());
     m.step_us = (float)(game_ticks() - now) / 19.2f;
@@ -250,6 +291,8 @@ static void on_player_move(const KaePlayer *link, void *user) {
         web_log("web shooters: %s %.1f %.1f %.1f (game %.1f %.1f %.1f) speed %.1f up %.1f clip %d, %d rays %.0f us, step %.0f us, dt %.1f ms, ground %d",
                 mode_name(out.mode), out.pos.x, out.pos.y, out.pos.z, pos.x, pos.y, pos.z, length(out.vel), out.vel.y, out.clip,
                 ray_stats.count, ray_stats.us, m.step_us, dt * 1000, game_grounded());
+        web_log("web shooters: his model: worked out %d times a frame, %d before the camera; %.2f m from where he was put, hand %.2f m from the web's start",
+                m.per_frame, m.before_camera, m.model_gap, m.hand_gap);
     }
     publish();
 }
@@ -273,8 +316,7 @@ static void on_view(KaeView *view, void *user) {
         if (view->fovy > 0 && fov > 0.1f && fov < 2.6f)
             view->fovy = fov;
     }
-    if (m.since_move <= QUIET_FRAMES && m.anim && m.actor)
-        web_anim_apply((uint64_t)(uintptr_t)m.actor, o), m.posed_at = o->pos;
+    m.posed_view = web_anim_count();
 }
 
 // ---- drawing ----
@@ -290,6 +332,8 @@ static void overlay(const WebOut *o) {
          (double)ray_stats.last.dist, ray_stats.layer, ray_stats.material, ray_stats.last.actor ? ", an actor" : "");
     LINE("%d rays %.0f us, step %.0f us\n", ray_stats.count, (double)ray_stats.us, (double)m.step_us);
     LINE("Link: %s\n", m.busy ? m.busy : "free");
+    LINE("model: %d a frame, %d before the camera, %.2f m from Link; hand %.2f m from the web\n", m.per_frame, m.before_camera,
+         (double)m.model_gap, (double)m.hand_gap);
     LINE("off:%s%s%s%s%s%s%s%s", game_parts.rays ? "" : " rays", m.strand ? "" : " webs", m.sound ? "" : " sound", m.anim ? "" : " poses",
          game_parts.turn ? "" : " turning", game_parts.falls ? "" : " fall damage", game_parts.events ? "" : " events", game_parts.riding ? "" : " riding");
 #undef LINE

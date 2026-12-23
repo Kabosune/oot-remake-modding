@@ -750,3 +750,35 @@ port   = "same as 1.1.1: the code that uses it is byte for byte the same (checke
 offset = 0x49
 type   = "bool; set-here byte at +0x4C"
 port   = "same as 1.1.1: the code that uses it is byte for byte the same (checked 17 Nov)"
+
+# ---- a model's bones: gsys::ModelUnit (Web Shooters, 22 Dec). Read from the files, not seen in the game ----
+
+[function.ModelUnitFindBone]
+offset = 0x3534440
+args   = "unit, const char **name"
+note   = "slot 0x40 of the unit's function table; returns the bone's number, -1 without one"
+port   = "same slot, same instructions (1.1.1 0x735430)"
+
+[function.ModelUnitSetLocal]
+offset = 0x3535270
+args   = "unit, matrix 3x4, bone"
+note   = "slot 0x58 of the unit's function table"
+port   = "same slot, same instructions (1.1.1 0x3596300)"
+
+[function.ModelUnitGetLocal]
+offset = 0x8F6BB0
+args   = "unit, matrix 3x4 out, scale out, bone"
+note   = "slot 0x68 of the unit's function table"
+port   = "same slot, same instructions (1.1.1 0x903230)"
+
+[function.ModelUnitGetWorld]
+offset = 0x296BB0
+args   = "unit, matrix 3x4 out, bone"
+note   = "slot 0x78 of the unit's function table"
+port   = "same slot, same instructions (1.1.1 0x381360)"
+
+[function.ModelUnitCalcWorld]
+offset = 0x184E80
+args   = "unit, root matrix 3x4, scale"
+note   = "slot 0x298 of the unit's function table; works out every bone's world matrix from the locals"
+port   = "same slot, same instructions (1.1.1 0x2AE300)"

@@ -14,10 +14,9 @@ static void changed(KaeItem *item, void *user);
 static void wear(KaeItem *item, void *user);
 
 static const char *const MOVES[] = { "By position", "By velocity" };
-static const char *const LEANS[] = { "His pose only", "His whole body" };
 
-enum { WEAR, TOGGLE, SHOOT, CAMERA_KEY, JUMP, KEYS, SCALE, RANGE, SWING, GRAVITY, WAIT, CAMERA, CAMERA_POWER, VOLUME, OWN_SOUNDS, MARKER, DUST, WRIST, LAG,
-       MOVE, TURN, LEAN, OVERLAY, DETAILS, COUNT };
+enum { WEAR, TOGGLE, SHOOT, CAMERA_KEY, JUMP, KEYS, POSES, WEBS, BLOCK, SCALE, RANGE, SWING, GRAVITY, WAIT, CAMERA, CAMERA_POWER, VOLUME, OWN_SOUNDS, MARKER, DUST, WRIST, LAG,
+       MOVE, TURN, OVERLAY, DETAILS, COUNT };
 static KaeItem items[] = {
     [WEAR]         = { KAE_ACTION, "Put on / take off now", "The same as the buttons below.", 0, 0, 0, 0, 0, 0, 0, 0, wear, 0 },
     [TOGGLE]       = BIND("Put on / take off", "Also F8.", KAE_L | KAE_RIGHT),
@@ -25,6 +24,9 @@ static KaeItem items[] = {
     [CAMERA_KEY]   = BIND("Swing camera on / off", "Also F7.", KAE_L | KAE_LEFT),
     [JUMP]         = BIND("Jump off a skid", "Also Space.", KAE_A),
     [KEYS]         = TOG("F8, F7, Space and left mouse", "Off: only the buttons above and the keys you give them.", 1),
+    [POSES]        = TOG("Animations", "Off: Link's bones are left alone, he keeps the game's own moves.", 1),
+    [WEBS]         = TOG("Webs", "Off: he still swings, but no web is drawn.", 1),
+    [BLOCK]        = TOG("Keep the shoot button from the game", "Off: the game sees it too, so he may also raise his shield or shoot.", 1),
     [SCALE]        = NUM("Size of the world (%)", "100 = made for a GTA city. Smaller: shorter webs, slower swings.", 100, 25, 200, 5),
     [RANGE]        = NUM("Web range (%)", "How far a web reaches.", 100, 25, 300, 5),
     [SWING]        = NUM("Swing strength (%)", "How hard the stick pushes a swing.", 100, 25, 300, 5),
@@ -40,7 +42,6 @@ static KaeItem items[] = {
     [LAG]          = NUM("Web timing (frames)", "If webs swim against the world while the camera turns, try another one.", 1, 0, 3, 1),
     [MOVE]         = PICK("Link is moved", "Try the other one if he shakes or gets stuck.", 0, 1, MOVES),
     [TURN]         = TOG("Turn Link", "Off: the game keeps his heading.", 1),
-    [LEAN]         = PICK("Link leans with", "His whole body: for testing, before the poses are in.", 0, 1, LEANS),
     [OVERLAY]      = TOG("Debug overlay", "Mode, speed, the last ray, time per frame, parts that are off.", 0),
     [DETAILS]      = TOG("Detailed log", "A line twice a second while Link is held.", 1),
 };
@@ -73,7 +74,8 @@ bool settings_start(void) {
 float settings_volume(void) { return part(VOLUME); }
 bool settings_move_by_velocity(void) { return items[MOVE].value == 1; }
 bool settings_turn(void) { return items[TURN].value; }
-bool settings_lean(void) { return items[LEAN].value == 1; }
+bool settings_poses(void) { return items[POSES].value; }
+bool settings_webs(void) { return items[WEBS].value; }
 bool settings_overlay(void) { return items[OVERLAY].value; }
 bool settings_details(void) { return items[DETAILS].value; }
 
@@ -129,7 +131,7 @@ unsigned settings_pressed(const KaeInput *seen, const KaeInput *real) {
 }
 
 // What the game doesn't get to see. A combination only while all of it is held; the shoot button only while the web
-// shooters are on; and while they hold Link everything he could start something with, but not the camera stick or + and -.
+// shooters are on (and never with its switch off); and while they hold Link everything he could start something with, but not the camera stick or + and -.
 void settings_hide(KaeInput *seen, const KaeInput *real, bool worn, bool holds) {
     if (kae_menu_open())
         return;
@@ -138,10 +140,12 @@ void settings_hide(KaeInput *seen, const KaeInput *real, bool worn, bool holds) 
         seen->buttons &= ~toggle;
     if (worn && camera && (real->buttons & camera) == camera)
         seen->buttons &= ~camera;
+    uint64_t through = items[BLOCK].value ? 0 : seen->buttons & shoot;
     if (worn && shoot && (real->buttons & shoot) == shoot)
         seen->buttons &= ~shoot;
     if (holds) {
         seen->buttons &= KAE_PLUS | KAE_MINUS | KAE_R3 | KAE_RS_LEFT | KAE_RS_UP | KAE_RS_RIGHT | KAE_RS_DOWN;
         seen->lx = seen->ly = 0;
     }
+    seen->buttons |= through;
 }

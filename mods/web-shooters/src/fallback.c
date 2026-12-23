@@ -8,6 +8,9 @@
 WEAK bool web_anim_init(void) { return false; }
 WEAK void web_anim_apply(uint64_t link_actor, const WebOut *o) { (void)link_actor, (void)o; }
 WEAK bool web_anim_hand(int hand, V3 *world) { (void)hand, (void)world; return false; }
+WEAK bool web_anim_root(V3 *world) { (void)world; return false; }
+WEAK uint32_t web_anim_count(void) { return 0; }
+WEAK void web_anim_release(uint64_t link_actor) { (void)link_actor; }
 WEAK int web_opt_aim = 1, web_opt_real = 0, web_opt_dust = 1, web_opt_own_sounds = 1, web_opt_lag = 1, web_opt_wrist = 0;
 WEAK bool web_strand_init(void) { return false; }
 WEAK void web_strand_draw(const WebOut *o, const V3 hand[2]) { (void)o, (void)hand; }

@@ -3,7 +3,7 @@
 How a mod asks the game's physics what is in a line, which actor that is, what Link is busy with, and how to turn him. Found on 22
 December 2026 for [Web Shooters](../mods/web-shooters/README.md) by disassembling the 1.1.1 `main` (`E0F3CCFA`) and reading the decoded
 Phive config in the romfs. **Read from the files; none of it has been seen working in the game yet.** The module tests use a
-stand-in for the ray function, so they don't prove it either. 1.0.0 hasn't been looked at.
+stand-in for the ray function, so they don't prove it either. 1.0.0 hasn't been looked at, except for the bones.
 
 Addresses use the base `0x80020000`. Offsets are in bytes.
 
@@ -81,9 +81,9 @@ position and hands the rotation to the same function (slot `+0x250`) that `CctCh
 `+0xE8`, so a mod can check the vtable's layout by comparing that slot with Core's address, and then needs no address for turning. The game's own
 `OneShotCctChangeRotation` (`0x828dda70`) calls the slot. Rows of the rotation: the third column is where he faces, the second is up.
 
-## Names for the symbol pack
+## Names in the symbol pack
 
-Not added: a new name is compiled into Core and needs a Core release. Until then the mod has these offsets itself, for 1.1.1 only.
+In the packs from Core 0.9.5 (not released yet). Web Shooters runs on 0.9.4 too, so it also has the offsets itself.
 
 | Name | Address | How sure |
 |---|---|---|
@@ -93,4 +93,12 @@ Not added: a new name is compiled into Core and needs a Core release. Until then
 | `XLinkSearchAndEmit`, `ELinkHandleFade`, `SLinkHandleFade` | `0x8045fd50`, `0x807dd920`, `0x807ec800` | high: how they were found is in [the webs' notes](../mods/web-shooters/tools/README.md), checked again in the dump |
 | `XLinkEventPools`, `XLinkEventPoolStrides` | `0x84ea41b0`, `0x84ea41c0` | high: both fade functions read them |
 | `ActorCreateRequest`, `ActorCreateMgrPtr`, `ActorTreeMgrPtr` | `0x80392a70`, `0x84eb1888`, `0x84eb0d90` | medium; only for the real webs, which are off |
+| `ModelUnitFindBone`, `ModelUnitSetLocal`, `ModelUnitGetLocal`, `ModelUnitGetWorld`, `ModelUnitCalcWorld` | `0x80755430`, `0x835b6300`, `0x80923230`, `0x803a1360`, `0x802ce300` (1.0.0 offsets are in its pack) | high for what they do: slots `0x40`, `0x58`, `0x68`, `0x78`, `0x298` of the table `0x84b41960`; that Link's body goes through the last one each frame hasn't been seen |
 | fields of Link's component, the body and the actor, as above | | status bits high, event and riding medium |
+
+## Link's bones
+
+`[components+0x08]` is his model component, its `+0x18` the model: count at `+0x20`, and at `+0x28` an array of pointers to pointers to units
+(`gsys::ModelUnit`, function table `0x84b41960`, `0x330` bytes; two more classes, `0x84c28cc8` and `0x84c772e0`, have the same five functions). A unit has its
+skeleton at `+0xF8` (`+0x18` local matrices, `0x60` bytes each; `+0x20` world matrices, `0x40` bytes each) and what `FindBone` looks in at `+0xD8`. If `+0x48` isn't
+0, `CalcWorld` ignores the root it is given. Found from the event query `ModelGetBoneLocalMatrix` (name `0x82a82640`, code `0x82a82420`).

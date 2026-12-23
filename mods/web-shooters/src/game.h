@@ -34,7 +34,7 @@ void game_rays_begin(void);                                   // a new frame's r
 bool game_grounded(void);
 float game_body_height(void);
 V3 game_facing(void);
-void game_turn(V3 fwd, V3 up);                                // up = (0, 1, 0): only his heading
+void game_turn(V3 fwd);                                       // only his heading
 void game_clear_fall(void);                                   // what he has fallen so far counts as nothing
 const char *game_busy(void);                                  // why Link isn't free, or null
 void game_forget(void);                                       // Link was rebuilt: drop the actors webs hold on to
@@ -49,4 +49,4 @@ void settings_hide(KaeInput *seen, const KaeInput *real, bool worn, bool held);
 enum { WEB_IN_TOGGLE = 1, WEB_IN_CAMERA = 2, WEB_IN_JUMP = 4, WEB_IN_FIRE = 8 };
 unsigned settings_pressed(const KaeInput *seen, const KaeInput *real);   // toggle, camera, jump: just now; fire: held
 float settings_volume(void);
-bool settings_move_by_velocity(void), settings_turn(void), settings_lean(void), settings_overlay(void), settings_details(void);
+bool settings_move_by_velocity(void), settings_turn(void), settings_poses(void), settings_webs(void), settings_overlay(void), settings_details(void);

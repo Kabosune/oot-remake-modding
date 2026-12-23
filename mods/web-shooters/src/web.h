@@ -56,6 +56,9 @@ bool web_anim_init(void);
 void web_anim_apply(uint64_t link_actor, const WebOut *out);  // after the game posed him, before he is drawn
 bool web_anim_hand(int hand, V3 *world);                      // where the web leaves the wrist
 bool web_anim_elbow(int hand, V3 *world);                     // the elbow of that arm; false when unknown
+bool web_anim_root(V3 *world);                                // where his model stood when those two were measured
+uint32_t web_anim_count(void);                                // how often his pose was worked out so far
+void web_anim_release(uint64_t link_actor);                   // his model gets the game's own function table back
 
 // ---- webs, web shooters, effects (strand.c) and sounds (sound.c) ----
 bool web_strand_init(void);

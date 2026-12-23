@@ -757,3 +757,97 @@ source = "disassembly (Equip Anything, 17 Nov 2026), tested (Equip Anything 1.0.
 offset = 0x49
 type   = "bool; set-here byte at +0x4C"
 source = "disassembly (Equip Anything, 17 Nov 2026), tested (Equip Anything 1.0.1, 18 Nov): IsUsableAdult"
+
+# ---- a model's bones: gsys::ModelUnit (Web Shooters, 22 Dec). Read from the files, not seen in the game ----
+
+[function.ModelUnitFindBone]
+offset = 0x735430
+args   = "unit, const char **name"
+note   = "slot 0x40 of the unit's function table; returns the bone's number, -1 without one"
+source = "disassembly (from the event query ModelGetBoneLocalMatrix, 0x82a82640)"
+
+[function.ModelUnitSetLocal]
+offset = 0x3596300
+args   = "unit, matrix 3x4, bone"
+note   = "slot 0x58 of the unit's function table"
+source = "disassembly (from the event query ModelGetBoneLocalMatrix, 0x82a82640)"
+
+[function.ModelUnitGetLocal]
+offset = 0x903230
+args   = "unit, matrix 3x4 out, scale out, bone"
+note   = "slot 0x68 of the unit's function table"
+source = "disassembly (from the event query ModelGetBoneLocalMatrix, 0x82a82640)"
+
+[function.ModelUnitGetWorld]
+offset = 0x381360
+args   = "unit, matrix 3x4 out, bone"
+note   = "slot 0x78 of the unit's function table"
+source = "disassembly (from the event query ModelGetBoneLocalMatrix, 0x82a82640)"
+
+[function.ModelUnitCalcWorld]
+offset = 0x2AE300
+args   = "unit, root matrix 3x4, scale"
+note   = "slot 0x298 of the unit's function table; works out every bone's world matrix from the locals"
+source = "disassembly (from the event query ModelGetBoneLocalMatrix, 0x82a82640)"
+
+# ---- physics rays, effects and sounds by name, live actors (Web Shooters, 22 Dec; docs/physics-rays.md). 1.1.1 only so far.
+# Read from the files, not seen in the game ----
+
+[function.PhysicsRayCast]
+offset = 0xE66730
+args   = "query, 0"
+note   = "casts a ray and fills the answer into the query"
+source = "disassembly (three of its 535 callers build the query the same way)"
+
+[vtable.RayQuery]
+offset = 0x497FBA0
+note   = "of the query"
+source = "disassembly (the same callers)"
+
+[vtable.RayFilter]
+offset = 0x4C31470
+note   = "of the filter at the query's +0x128"
+source = "disassembly (the same callers)"
+
+[global.RidingPtr]
+offset = 0x4E7CFA8
+note   = "[ptr]+0x58A, a u16: bit 3 = Link is riding"
+source = "disassembly, medium: one reader"
+
+[function.XLinkSearchAndEmit]
+offset = 0x43FD50
+args   = "xlink, const char **name, handles out, kind"
+note   = "starts an effect or sound by name"
+source = "disassembly (OneShotXLinkSearchAndEmit, main+0xC0DBD0)"
+
+[function.ELinkHandleFade]
+offset = 0x7BD920
+note   = "ends an effect"
+source = "disassembly"
+
+[function.SLinkHandleFade]
+offset = 0x7CC800
+note   = "ends a sound"
+source = "disassembly"
+
+[global.XLinkEventPools]
+offset = 0x4E841B0
+note   = "where the handles' events are"
+source = "disassembly (both fade functions read it)"
+
+[global.XLinkEventPoolStrides]
+offset = 0x4E841C0
+note   = "their sizes"
+source = "disassembly (both fade functions read it)"
+
+[function.ActorCreateRequest]
+offset = 0x372A70
+source = "disassembly, medium"
+
+[global.ActorCreateMgrPtr]
+offset = 0x4E91888
+source = "disassembly, medium"
+
+[global.ActorTreeMgrPtr]
+offset = 0x4E90D90
+source = "disassembly, medium"

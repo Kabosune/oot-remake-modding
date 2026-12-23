@@ -11,6 +11,15 @@ one (0.8.1, 0.8.2, ...). 1.0 comes when the basics won't need a redesign (the mo
 event and settings shapes, how mods are loaded, real hardware, the 1.0.0 symbol pack), not when
 every feature is in: after 1.0, new Cores never break older mods.
 
+## Core 0.9.5 (not released): names for bones, rays and effects (22 December 2026; passes the module tests, not tried in the game)
+
+Only the symbol packs changed. No mod needs it: [Web Shooters](../mods/web-shooters/README.md), which they were found for, also runs on 0.9.4.
+
+- 1.1.1 and 1.0.0: `ModelUnitFindBone`, `ModelUnitSetLocal`, `ModelUnitGetLocal`, `ModelUnitGetWorld`, `ModelUnitCalcWorld`.
+- 1.1.1 only: `PhysicsRayCast`, `vtable.RayQuery`, `vtable.RayFilter`, `RidingPtr`, `XLinkSearchAndEmit`, `ELinkHandleFade`, `SLinkHandleFade`,
+  `XLinkEventPools`, `XLinkEventPoolStrides`, `ActorCreateRequest`, `ActorCreateMgrPtr`, `ActorTreeMgrPtr`.
+- They were read from the game's files ([how](../docs/physics-rays.md)); nothing that uses them has been seen in the game.
+
 ## Slopped Up Sloperina 0.4.2: stays on where the game's code can't be read (22 December 2026; works in Fritchii on 1.1.1, not tried on a real Switch 2; `releases/slopped-up-sloperina.zip`)
 
 Core is unchanged (0.9.4), and nothing else in the mod changed.

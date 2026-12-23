@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Web Shooters' game side in the module tests' fake game: the real module next to the real Core.
 
-    python3 tests/test_web_shooters_game.py [1.1.1 | 1.0.0] [--plain | --console] [--log]
+    python3 tests/test_web_shooters_game.py [1.1.1 | 1.0.0] [--plain | --console] [child] [adult] [rest] [--log]
 
 Needs what tests/test_kaegae_modules.py needs (clang, lld, llvm, Unicorn) and no game files. The physics ray is a stand-in
 at the real one's address (tests/web-shooters-game/fake_rays.c). It checks how the mod treats the game, not the
 swinging itself: that Link is taken and given back, what the game sees of the buttons, and every reason to let go.
 """
+import json
+import math
 import struct
 import subprocess
 import sys
@@ -23,19 +25,26 @@ TURN = 0x806d8910 - BASE
 FAKE = 0x46000000
 A, L, ZR, LEFT, RIGHT = 1 << 0, 1 << 6, 1 << 9, 1 << 12, 1 << 14
 F8 = 0x41
+# Link's model unit: its function table, the slots the mod knows and what is in them
+UNIT_TABLE = 0x84b41960 - BASE
+UNIT_SLOTS = {0x40: ("model_find", 0x735430), 0x58: ("model_set_local", 0x3596300), 0x68: ("model_get_local", 0x903230),
+              0x78: ("model_get_world", 0x381360), 0x298: ("model_calc", 0x2AE300)}
+SKELETONS = json.loads((tm.REPO / "mods" / "web-shooters" / "tools" / "anim" / "link.json").read_text())
 
 
 def build_fake_rays(tmp):
-    obj, elf, script = tmp / "fake_rays.o", tmp / "fake_rays.elf", tmp / "fake_rays.ld"
-    tm.run("clang", "--target=aarch64-none-elf", "-O1", "-fno-pic", "-ffreestanding", "-fno-builtin", "-Wall", "-Werror",
-           "-std=c11", "-c", HERE / "web-shooters-game" / "fake_rays.c", "-o", obj)
+    objs, elf, script = [], tmp / "fake_rays.elf", tmp / "fake_rays.ld"
+    for name in ("fake_rays", "fake_model"):
+        objs.append(tmp / f"{name}.o")
+        tm.run("clang", "--target=aarch64-none-elf", "-O1", "-fno-pic", "-ffreestanding", "-fno-builtin", "-Wall", "-Werror",
+               "-std=c11", "-c", HERE / "web-shooters-game" / f"{name}.c", "-o", objs[-1])
     script.write_text(f"""SECTIONS {{
   . = {FAKE:#x}; .text : {{ *(.text .text.*) }} .rodata : {{ *(.rodata .rodata.*) }}
   .data : {{ *(.data .data.*) }} .bss : {{ *(.bss .bss.* COMMON) }}
   . = {tm.MAIN_BASE + RAY_CAST:#x}; .fake_ray : {{ *(.fake_ray) }}
   /DISCARD/ : {{ *(.comment) *(.note*) }}
 }}""")
-    tm.run("ld.lld", "-static", "-e", "0", "-T", script, "-o", elf, obj)
+    tm.run("ld.lld", "-static", "-e", "0", "-T", script, "-o", elf, *objs)
     out = subprocess.run(["llvm-nm", str(elf)], check=True, capture_output=True, text=True).stdout
     syms = {line.split()[2]: int(line.split()[0], 16) for line in out.splitlines() if len(line.split()) == 3}
     assert syms["ray_cast"] == tm.MAIN_BASE + RAY_CAST
@@ -50,12 +59,15 @@ class World:
     CART, CART_BODY, CART_USER, CART_FILTER, WALL_BODY, RIDE = (0x40030000 + i * 0x1000 for i in range(6))
     VIEW, CAMERA, CMGR, CAMERAS, CAM0, CELL, OUT = (0x41000000 + i * 0x1000 for i in range(7))
 
-    def __init__(self, fakes, files, rays, settings=""):
+    MODEL, GSYS, UNITS, ENTRY = (0x40036000 + i * 0x100 for i in range(4))
+    UNIT = 0x40037000                                           # and 0x1000 on: the next Link's
+
+    def __init__(self, fakes, files, rays, settings="", child=False):
         pack = tm.PACK
         self.g = g = tm.Game(fakes, files)
         main, vt = tm.MAIN_BASE, lambda n: tm.MAIN_BASE + pack["vtable"][n]["offset"]
         elf, self.sym = rays
-        for at, size in ((0x40000000, 0x40000), (0x41000000, 0x10000), (FAKE, 0x10000)):
+        for at, size in ((0x40000000, 0x40000), (0x41000000, 0x10000), (FAKE, 0x20000)):
             g.p.uc.mem_map(at, size)
         for vaddr, data, memsz in tm.emu.elf_segments(elf):
             g.p.write(vaddr, data + bytes(memsz - len(data)))
@@ -91,7 +103,9 @@ class World:
         g.p.write(main + pack["function"]["BodySetLinearVelocity"]["offset"], struct.pack("<3I", 0x3DC00020, 0x3D808000, 0xD65F03C0))
         # his heading: ldp q0, q1, [x1] ; stp q0, q1, [x0, #0x300] ; ldr s0, [x1, #32] ; str s0, [x0, #0x320] ; ret
         g.p.write(main + TURN, struct.pack("<5I", 0xAD400420, 0xAD180400, 0xBD402020, 0xBD032000, 0xD65F03C0))
-        g.p.write(main + pack["function"]["IsChildLink"]["offset"], struct.pack("<2I", 0x52800000, 0xD65F03C0))   # adult
+        g.p.write(main + pack["function"]["IsChildLink"]["offset"], struct.pack("<2I", 0x52800000 | child << 5, 0xD65F03C0))
+        self.model(child)
+        self.calc_late = False
         if settings:
             text = f"[kabosune.web-shooters]\n{settings}"
             g.p.write(g.sdk.exports["sdk_file"], text.encode())
@@ -111,6 +125,58 @@ class World:
                (self.PLAYER + 0x1D50 + 0x18, actor), (self.PARTP + 0x18, actor), (self.PARTC + 0x1340, actor))
         self.g.p.write(actor + 0x328, struct.pack("<9f", 1, 0, 0, 0, 1, 0, 0, 0, 1))
 
+    def model(self, child, unit=UNIT):
+        """Link's body: a unit with the bones of that age, reached from his components as in the game."""
+        g, main, sk = self.g, tm.MAIN_BASE, self.sym["model_skeleton"] + (0 if child else self.sym_size)
+        self.unit, self.sk = unit, sk
+        for slot, (name, at) in UNIT_SLOTS.items():
+            g.p.write(main + at, struct.pack("<2IQ", 0x58000050, 0xD61F0200, self.sym[name]))      # ldr x16, #8 ; br x16
+            self.q((main + UNIT_TABLE + slot, main + at))
+        self.q((self.COMP + 8, self.MODEL), (self.MODEL + 0x18, self.GSYS), (self.GSYS + 0x28, self.UNITS), (self.UNITS, self.ENTRY),
+               (self.ENTRY, unit), (unit, main + UNIT_TABLE), (unit + 0xD8, sk), (unit + 0xF8, sk))
+        g.p.write(self.GSYS + 0x20, struct.pack("<i", 1))
+        d = SKELETONS["child" if child else "adult"]
+        order = ["Root"]
+        def put(b):                                                          # noqa: E306
+            if b not in order:
+                put(d[b]["parent"])
+                order.append(b)
+        for b in d:
+            if "rot" in d[b]:
+                put(b)
+        self.bones = {b: i for i, b in enumerate(order)}
+        self.locals = b""
+        for b in order:
+            x, y, z, w = d[b]["rot"] if b != "Root" else (0, 0, 0, 1)
+            p = d[b]["pos"] if b != "Root" else (0, 0, 0)
+            self.locals += struct.pack("<12f", 1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), p[0],
+                                       2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), p[1],
+                                       2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y), p[2])
+        g.p.write(sk, struct.pack("<i", len(order)) + b"".join(
+            struct.pack("<i", -1 if b == "Root" else self.bones[d[b]["parent"]]) for b in order))
+        for i, b in enumerate(order):
+            g.p.write(sk + 4 + 4 * 128 + 24 * i, b.encode().ljust(24, b"\0"))
+
+    sym_size = 4 + 4 * 128 + 24 * 128 + 2 * 48 * 128
+
+    def pose(self):
+        """What the game does with his model each frame: its own animation, then the matrices through the unit's table."""
+        g, at = self.g, self.sk + 4 + 4 * 128 + 24 * 128
+        g.p.write(at, self.locals)
+        root = self.OUT + 0x800
+        m = self.f(self.CCT + 0x300, 9) if any(self.f(self.CCT + 0x300, 9)) else (1, 0, 0, 0, 1, 0, 0, 0, 1)
+        g.p.write(root, struct.pack("<15f", *m[:3], self.pos[0], *m[3:6], self.pos[1], *m[6:], self.pos[2], 1, 1, 1))
+        g.p.call(g.p.u64(g.p.u64(self.unit) + 0x298), self.unit, root, root + 48)
+        now = struct.unpack(f"<{len(self.locals) // 4}f", g.p.read(at, len(self.locals)))
+        world = struct.unpack(f"<{len(self.locals) // 4}f", g.p.read(at + 48 * 128, len(self.locals)))
+        assert all(math.isfinite(v) for v in now + world), "a bone without a place"
+        assert g.p.u32(self.sym["model_bad"]) == 0, "a bone he doesn't have"
+        self.posed = max(abs(a - b) for a, b in zip(now, struct.unpack(f"<{len(now)}f", self.locals)))
+        self.wrist = tuple(world[self.bones["Wrist_R"] * 12 + 4 * i + 3] for i in range(3))
+
+    def taken(self):
+        return self.g.p.u64(self.unit) != tm.MAIN_BASE + UNIT_TABLE
+
     def box(self, i, lo, hi, body=0, material=0, on=1):
         self.g.p.write(self.sym["ray_boxes"] + 40 * i, struct.pack("<6fQII", *lo, *hi, body or self.WALL_BODY, material, on))
 
@@ -129,8 +195,11 @@ class World:
         g.frame(actor=0xABC000 if gone else self.link)
         self.pos = list(self.f(self.CCT + 0x100, 3))
         self.set_speed = self.f(self.BODY + 0x200, 3)
+        if not gone and not self.calc_late:
+            self.pose()
         b, e = self.back, self.eye
-        r = (b[2], 0.0, -b[0]) if abs(b[1]) < 0.9 else (1.0, 0.0, 0.0)
+        flat = math.hypot(b[0], b[2])
+        r = (b[2] / flat, 0.0, -b[0] / flat) if flat > 0.4 else (1.0, 0.0, 0.0)
         u = (b[1] * r[2] - b[2] * r[1], b[2] * r[0] - b[0] * r[2], b[0] * r[1] - b[1] * r[0])
         rows = [(*v, -sum(x * y for x, y in zip(v, e))) for v in (r, u, b)]
         p.write(self.VIEW + 8, struct.pack("<12f", *sum(rows, ())))
@@ -141,6 +210,8 @@ class World:
         p.write(self.VIEW + 0x130, struct.pack("<5f", 0.87266463, 0.42261826, 0.90630779, 0.46630766, 16 / 9))
         p.write(self.CAMERA + 0x13C, struct.pack("<2f", 0.87266463, 16 / 9))
         g.game("game_view", self.CAMERA, self.VIEW, self.OUT)
+        if not gone and self.calc_late:
+            self.pose()
         self.fov = self.f(self.CAMERA + 0x13C)[0]
         assert 0.7 < self.fov < 1.6, self.fov
         return g.states(0)[-1]
@@ -168,7 +239,103 @@ class World:
         assert self.held(), "a web holds, but Link isn't"
 
 
-def check_web_shooters(fakes, tmp):
+def check_journey(fakes, files, rays, child, late):
+    """Put on, shoot, swing, let go, land, skid, a new area in mid swing, take off, with his bones looked at all the way."""
+    w = World(fakes, files, rays, "Cuffs on his wrists = 1\n", child)
+    w.calc_late = late                                                       # his model worked out after the camera
+    g, age = w.g, "child" if child else "adult"
+    w.box(0, (-900, -1, -900), (900, 0, 900))
+    w.box(1, (-900, 0, -31), (900, 90, -30))
+    g.expect("web shooters: poses ready", "web shooters: webs ready", "web shooters: sounds ready")
+    w.frames(5, ZR)
+    assert not w.taken() and w.posed == 0 and not g.logged("anim:"), "his model was touched before they were put on"
+    w.frame(L | RIGHT)
+    assert w.taken() and g.logged(f"anim: on Link's bones ({age}, unit 0)"), g.p.log[-3:]
+    w.frames(30)
+    w.swing()
+    w.frames(12, ZR)
+    assert w.held() and w.posed > 0.05, "a swing without a pose"
+    step = math.dist(w.pos, w.wrist)
+    assert 0.2 < step < 2.5, ("his hand isn't where he is", step)
+    seen = len(g.logged("his model"))
+    w.frames(40, ZR)
+    lines = g.logged("his model")[seen:]
+    want = "worked out 1 times a frame, %d before the camera; 0.00 m from where he was put" % (not late)
+    assert lines and all(want in x for x in lines), lines
+    gap = max(float(x.split("hand ")[1].split()[0]) for x in lines)
+    assert gap < 0.45, ("the web doesn't start at his hand", gap)
+    # let go: flying, then the floor
+    for _ in range(900):
+        w.frame()
+        if not w.held():
+            break
+    assert not w.held() and w.pos[1] < 2, w.pos
+    ways = " ".join(g.logged(" -> "))
+    # again from something high up ahead, let go in full swing: he lands fast and skids
+    for hold in (30, 40, 50, 60):
+        if "-> skid" in ways:
+            break
+        w.pos, w.eye, w.back = [0.0, 0.0, 200.0], (0.0, 2.0, 205.0), (0.0, -0.6, 0.8)
+        w.box(1, (-900, 15, 170), (900, 90, 171))
+        w.frames(60)
+        w.frames(hold, ZR, ly=32767)
+        for _ in range(400):
+            w.frame()
+            if not w.held():
+                break
+        ways = " ".join(g.logged(" -> "))
+    assert "-> skid" in ways and g.logged("landed"), ways[-600:]
+    w.frames(90)
+    assert w.taken() and w.posed == 0, "on the ground the game's own pose must be there again"
+    # another area in mid swing: his model goes, and the memory is used for something else; he comes back with another one
+    w.pos, w.eye, w.back = [0.0, 0.0, 200.0], (0.0, 2.0, 205.0), (0.0, 0.0, 1.0)
+    w.box(1, (-900, 0, 170), (900, 90, 171))
+    w.swing()
+    w.frames(5, ZR)
+    old = w.unit
+    w.frames(2, gone=True)
+    g.p.write(old, b"\xA5" * 0x330)
+    w.frames(20, gone=True)
+    w.link_at(w.LINK + 0x800)
+    w.model(not child, w.UNIT + 0x1000)                                      # and the other age, as at the Master Sword
+    w.pos = [3.0, 0.0, 1.0]
+    w.frame()
+    assert not w.held() and w.pos == [3.0, 0.0, 1.0]
+    assert g.p.read(old, 0x330) == b"\xA5" * 0x330, "something was written to a model that is gone"
+    w.frames(3)
+    assert w.taken() and g.logged(f"anim: on Link's bones ({'adult' if child else 'child'}, unit 0)")
+    # the same unit with other bones in it (a change of clothes): never the old numbers
+    w.pos, w.eye = [0.0, 0.0, 200.0], (0.0, 2.0, 205.0)
+    w.swing()
+    w.frames(5, ZR)
+    assert w.posed > 0.05
+    table = g.p.u64(w.unit)
+    w.model(child, w.unit)
+    w.q((w.unit, table))                                                     # only the skeleton changed, not the unit
+    w.pose()
+    assert w.posed == 0
+    w.frames(3, ZR)
+    assert g.p.u32(w.sym["model_bad"]) == 0
+    # taken off: his model is the game's alone again, table included
+    w.frame(L | RIGHT)
+    assert w.said("taken off") == 1
+    for _ in range(400):                                                     # in the air: he still gets down safely
+        w.frame()
+        if not w.held():
+            break
+    w.frames(70)
+    assert not w.taken() and w.posed == 0 and g.logged("anim: Link's bones are the game's again")
+    # and with the mod's events gone (Core switches a mod off) the pose fades by itself
+    w.frame(L | RIGHT)
+    w.swing()
+    w.frames(5, ZR)
+    for _ in range(25):
+        w.pose()
+    assert w.taken() and w.posed == 0, "a mod that is off still poses him"
+    assert not g.p.unresolved, g.p.unresolved
+
+
+def check_web_shooters(fakes, tmp, parts=("child", "adult", "rest")):
     files = tm.kaemod.build([tm.kaemod.Mod(tm.REPO / "mods" / "web-shooters")], False, tmp / "web-shooters")
     if tm.PACK["version"] != "1.1.1":
         g = tm.Game(fakes, files)
@@ -182,6 +349,12 @@ def check_web_shooters(fakes, tmp):
     rays = build_fake_rays(tmp)
     wall = ((-50, 0, -31), (50, 60, -30))
 
+    for age in ("child", "adult"):                                           # on one his model is worked out before the camera, on one after
+        if age in parts:
+            check_journey(fakes, files, rays, age == "child", age == "child")
+            print(f"Web Shooters: ok (a whole journey on the {age}'s bones: on, a swing, landing, a skid, another area in mid swing, off)")
+    if "rest" not in parts:
+        return
     w = World(fakes, files, rays)
     g, sym = w.g, w.sym
     g.expect("web shooters: rays ready, events ready, riding ready", "mod kabosune.web-shooters 0.1.0 started")
@@ -302,6 +475,14 @@ def check_web_shooters(fakes, tmp):
     assert w.frames(3, 2)[0] == 0 and w.said("a web holds") == 1 and w.frame(2 | ZR)[0] == 0
     assert w.f(w.CCT + 0x300, 9) == (0.0,) * 9, "turned with Turn Link off"
     assert [r for r in w.g.rects() if r[4] == 0x101418], "no overlay"
+
+    # every risky piece off: he swings, but nothing is drawn, his model isn't touched and the game sees the shoot button
+    w = World(fakes, files, rays, "Animations = 0\nWebs = 0\nAim marker = 0\nDust = 0\nOwn sounds = 0\nSwing camera = 0\n"
+              "Keep the shoot button from the game = 0\n")
+    w.box(1, *wall)
+    w.swing()
+    assert w.frames(20, ZR | A, lx=9000)[:2] == (ZR, 0) and w.held()
+    assert not w.g.rects() and not w.taken() and w.posed == 0 and abs(w.fov - 0.87266463) < 1e-6
     assert not w.g.p.unresolved, w.g.p.unresolved
     if "--log" in sys.argv:
         print("  " + "\n  ".join(w.g.p.log))
@@ -311,13 +492,14 @@ def check_web_shooters(fakes, tmp):
 
 def main():
     versions = [v for v in ("1.1.1", "1.0.0") if v in sys.argv] or ["1.1.1", "1.0.0"]
+    parts = [p for p in ("child", "adult", "rest") if p in sys.argv] or ["child", "adult", "rest"]
     modes = [c for c, flag in ((False, "--plain"), (True, "--console")) if flag in sys.argv] or [False, True]
     for version in versions:
         for tm.CONSOLE in modes:
             tm.PACK = tm.PACKS[version]
             print(f"--- game version {version}{', strict console mode' if tm.CONSOLE else ''} ---")
             with tempfile.TemporaryDirectory() as tmp:
-                check_web_shooters(tm.build_fakes(Path(tmp)), Path(tmp))
+                check_web_shooters(tm.build_fakes(Path(tmp)), Path(tmp), parts)
     print("all Web Shooters game side tests passed")
 
 
