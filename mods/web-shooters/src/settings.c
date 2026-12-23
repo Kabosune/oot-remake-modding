@@ -10,10 +10,13 @@
 #define TOG(label, help, def) { KAE_TOGGLE, label, help, def, def, 0, 0, 0, 0, 0, 0, changed, 0 }
 #define PICK(label, help, def, last, names) { KAE_CHOICE, label, help, def, def, 0, last, 0, names, 0, 0, changed, 0 }
 
+// The choices of Animations. 0 and 1 are what they were when it was a switch, so saved settings keep their meaning.
+static const char *const STYLES[] = { "Off", "Full", "Minimal" };
+
 static void changed(KaeItem *item, void *user);
 static void wear(KaeItem *item, void *user);
 
-static const char *const MOVES[] = { "By position", "By velocity" }, *const STYLES[] = { "Off", "Full", "Minimal" };   // 0 and 1 as when it was a switch: saved settings keep their meaning
+static const char *const MOVES[] = { "By position", "By velocity" };
 
 enum { WEAR, TOGGLE, SHOOT, CAMERA_KEY, JUMP, KEYS, POSES, WEBS, BLOCK, SCALE, RANGE, SWING, GRAVITY, WAIT, CAMERA, CAMERA_POWER, VOLUME, OWN_SOUNDS, MARKER, DUST, WRIST, LAG,
        MOVE, TURN, OVERLAY, DETAILS, COUNT };
