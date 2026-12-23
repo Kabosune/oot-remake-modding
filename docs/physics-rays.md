@@ -1,0 +1,93 @@
+# Rays, Link's state and turning him
+
+How a mod asks the game's physics what is in a line, which actor that is, what Link is busy with, and how to turn him. Found on 22
+December 2026 for [Web Shooters](../mods/web-shooters/README.md) by disassembling the 1.1.1 `main` (`E0F3CCFA`) and reading the decoded
+Phive config in the romfs. **Read from the files; none of it has been seen working in the game yet.** The module tests use a
+stand-in for the ray function, so they don't prove it either. 1.0.0 hasn't been looked at.
+
+Addresses use the base `0x80020000`. Offsets are in bytes.
+
+## The ray cast: `f_80e86730`
+
+`bool f_80e86730(Query *query, int 0)`: casts a ray and fills the answer into the query. 535 places call it, among them the event query
+`QueryPhysicsRayCastEntity` (`f_8094ab70`), `f_82adf030` and `f_82813a50`, which all build the query on the stack. The layout below is
+what those three write and read.
+
+| Offset | What |
+|---|---|
+| `+0x00` | vtable `0x8499fba0` |
+| `+0x08`, `+0x14` | from, to (3 floats each) |
+| `+0x20` | u8: something was hit |
+| `+0x24`, `+0x30` | where, and the surface's normal |
+| `+0x3C`, `+0x40` | fraction of the way (set to -1 before), distance |
+| `+0x48` | material number (27 = `Material_AirWall`; 28 to 33 are waters, lava and bog) |
+| `+0x60` | pointer to the filter, `+0x128` |
+| `+0x90`, `+0x114` | u32, both 1 |
+| `+0x94`, `+0x98` | the ignored group and whether there is one (the filter has them too) |
+| `+0x118` | flags: 0. Bit 3 = asynchronous, which this function refuses. Some callers set bit 2; what it does isn't known |
+| `+0x128` | the filter: vtable `0x84c51470` |
+| `+0x130` | u32: the asker's layer, its sub-layer << 6, bit 12 = there is an ignored group |
+| `+0x134` | u32: the ignored group |
+| `+0x138`, `+0x140` | u64 each: layers and sub-layers that can be hit. `+0x148`, `+0x150`: a second pair, left at `0x3FFFFF` and `0x07FFFFFFEEFFFFFF` |
+| `+0x158` | u64: 1 |
+| `+0x178` | the rigid body that was hit |
+
+Everything else is zero. Size: `0x180`.
+
+- **Leaving Link out:** his controller's body has a filter at `+0x150`; its `+0x0C` is his group, and there is one if any of the bits `0xF0` of `+0x09`
+  are set. `f_83036c90` reads it and `f_80e86ac0` writes it into a query.
+- **Layers:** 0 Object, 1 SmallObject, 2 GroundObject, 3 Player, 4 Character, 5 Water, 6 GroundHighRes, 7 GroundHighResSmooth, 8 GroundHighResRough,
+  9 GroundStaticTree, 10 HitOnlyGround, 11 CharacterSight, 12 CameraSight, 13 CameraBody, 14 NoHit, 15 CustomReceiver, 16 Fluid,
+  17 Smoke, 18 Gas, 19 LowTree, 20 IK, 21 CameraAlphaCtrlCheck. Sub-layers include 5 ClimbingPlayer, 7 Arrow, 11 AirWall and 35 Hookshot.
+- **Ready-made masks:** `f_803f3bf0(filter, n)` loads the config's n-th. Callers then clear bits 14 and 15. Web Shooters uses `0x802D5`, which is
+  `CheckEnoughSpaceForPlayer` without bit 15.
+- **Threads:** the function takes the physics world's reader / writer lock itself (slots `+0x18` and `+0x20` of the world's vtable `0x84c56688`), and a
+  thread that already has it for writing gets in again. So it should be safe from Core's `player_move`. It needs several kB of stack,
+  so keep it off the render thread, whose stack size isn't known.
+- **Cost:** not measured. Web Shooters shows it in its overlay and log.
+
+### From the body to the actor
+
+`[body+0x108]` is the body's user, `[user+8]` its actor (the game checks the user's type first; Web Shooters checks that the
+result has the actor vtable). `body+0x70`: bit 6 = never moves, bit 7 and neither = the two moving kinds, bit 11 = "no hit" is forced.
+For an actor: state `+0x2C` (2 to 6 = alive), id `+0x458`, position `+0x31C`, rotation (3 rows of 3) `+0x328`. Compare the id before
+using a kept pointer: the memory is used again.
+
+## What Link is busy with
+
+`[components+0x358]` is Link's own component (its `+0x18` is his actor). The u32 at `+0xE4C` has a bit for each kind of main action. The actions'
+own code sets them.
+
+| Bits | Meaning |
+|---|---|
+| `0x4` | lifting, carrying, throwing |
+| `0x8`, `0x20000000` | a reaction: hurt, eaten, falling into the abyss, dying |
+| `0x10` | many ordinary ones (falling, crawling, doors): no use as a test |
+| `0x200`, `0x4000` | climbing, ladders |
+| `0x400`, `0x800`, `0x2000` | on or over a ledge |
+| `0x8000` to `0x100000`, `0x800000`, `0x1000000`, `0x2000000` | in or getting out of water |
+| `0x200000`, `0x400000` | changing boots |
+| `0x40000000` | gliding with an animal, swim dash |
+
+- **An event or a talk is running:** `[EventMgr+0x68]` isn't 0 (`EventMgrPtr` in the symbol pack).
+- **Riding:** bit 3 of the u16 at `+0x58A` of the object `0x84e9cfa8` points to.
+- **Dead:** the s32 at `[[components+0x2B8]+0x1C10]+8` is 0 or less.
+- **On the ground:** results = `[controller+0x48]`, slot = u32 at `results+0x58` (0 to 2), and the u32 at `[results+0x40+8*slot]+0x10` is 0.
+
+## Turning him
+
+The character controller's vtable slot `+0x110` is `void turn(controller, const float rotation[9])` (`0x806d8910` on 1.1.1): it keeps his
+position and hands the rotation to the same function (slot `+0x250`) that `CctChangePosition` uses. `CctChangePosition` itself is slot
+`+0xE8`, so a mod can check the vtable's layout by comparing that slot with Core's address, and then needs no address for turning. The game's own
+`OneShotCctChangeRotation` (`0x828dda70`) calls the slot. Rows of the rotation: the third column is where he faces, the second is up.
+
+## Names for the symbol pack
+
+Not added: a new name is compiled into Core and needs a Core release. Until then the mod has these offsets itself, for 1.1.1 only.
+
+| Name | Address | How sure |
+|---|---|---|
+| `PhysicsRayCast` | `0x80e86730` | high: three callers read the same way |
+| `vtable.RayQuery`, `vtable.RayFilter` | `0x8499fba0`, `0x84c51470` | high: the same callers |
+| `RidingPtr` | `0x84e9cfa8` | medium |
+| fields of Link's component, the body and the actor, as above | | status bits high, event and riding medium |

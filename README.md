@@ -108,6 +108,7 @@ say what's wrong with it.
 - [Tuning data](docs/tuning.md): Link's movement, damage, healing, Epona, songs and the scene / item tables as data files; the script node catalogue; leftover debug modes; how enum hashes work.
 - [Models, skeletons, animations and cloth](docs/assets-models.md): how an actor finds its model and clips, what can be swapped or imported today, and with which tools.
 - [Animation graphs](docs/asb.md): the ASB format (version 0x41B), how a playback rate is attached, rules for editing by hand.
+- [Rays and Link's state](docs/physics-rays.md): asking the physics what is in a line and which actor it is, what Link is busy with, turning him (read from the files, not seen in the game yet).
 - [Dynamic lights](docs/lights.md): the LocationalLight manager (point, spot and Navi's lights), a light's fields, making one at run time, how far lights reach, and Navi's glow.
 - [Camera](docs/camera.md): the camera's parameter files, FOV, distances, and Link's heights.
 - [Script commands](docs/script-commands.md): all ~5,200 AI / logic commands mapped to their code in `main`.
@@ -179,7 +180,8 @@ themselves to it.
   [Slopped Up Sloperina](mods/slopped-up-sloperina/README.md) is a port of.
 
 Licences: MIT ([LICENSE](LICENSE)), except `mods/slopped-up-sloperina/`, which is sloperinaGZ's code
-and stays GPL-3.0 ([its LICENSE](mods/slopped-up-sloperina/LICENSE)).
+and stays GPL-3.0 ([its LICENSE](mods/slopped-up-sloperina/LICENSE)), and `mods/web-shooters/`, a port of a GPL-3.0
+mod ([its LICENSE](mods/web-shooters/LICENSE)).
 
 An unofficial fan project, not affiliated with or endorsed by Nintendo. The Legend of Zelda and
 Ocarina of Time are trademarks of Nintendo.

@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Web Shooters: what game.c (Link, rays, actors) and settings.c offer to main.c. Nothing here is for the other parts.
+#pragma once
+#include <kaegae.h>
+
+#include "web.h"
+#include "web_tune.h"
+
+static inline float web_sqrt(float v) {   // __builtin_sqrtf would become an import
+    float out;
+    __asm__("fsqrt %s0, %s1" : "=w"(out) : "w"(v));
+    return out;
+}
+
+// ---- game.c ----
+typedef struct {
+    bool rays, turn, falls, status, events, riding;   // which of the game's things were found at start
+} GameParts;
+extern GameParts game_parts;
+
+typedef struct {
+    int count;            // rays since the last game_rays_begin
+    float us;             // what they took, in microseconds
+    int refused;          // rays asked for on the render thread that had no answer yet
+    bool hit;             // the newest ray
+    WebHit last;
+    int layer, material;  // of what it hit
+} RayStats;
+extern RayStats ray_stats;
+
+uint64_t game_ticks(void);                                    // the system's clock, 19.2 MHz
+bool game_start(void);                                        // false: not a game version this mod knows
+void game_link(const KaePlayer *link);                        // Link this frame (game's thread), before anything below
+void game_rays_begin(void);                                   // a new frame's rays, on the game's thread
+void game_draw_begin(void);                                   // the render thread starts drawing
+bool game_grounded(void);
+float game_body_height(void);
+V3 game_facing(void);
+void game_turn(V3 fwd, V3 up);                                // up = (0, 1, 0): only his heading
+void game_clear_fall(void);                                   // what he has fallen so far counts as nothing
+const char *game_busy(void);                                  // why Link isn't free, or null
+void game_forget(void);                                       // Link was rebuilt: drop the actors webs hold on to
+
+// ---- settings.c ----
+bool settings_start(void);
+void settings_read_keys(bool allowed);                        // once a frame, on the game's thread
+void settings_hide(KaeInput *seen, const KaeInput *real, bool worn, bool held);
+enum { WEB_IN_TOGGLE = 1, WEB_IN_CAMERA = 2, WEB_IN_JUMP = 4, WEB_IN_FIRE = 8 };
+unsigned settings_pressed(const KaeInput *seen, const KaeInput *real);   // toggle, camera, jump: just now; fire: held
+bool settings_camera(void);
+float settings_camera_strength(void), settings_volume(void);
+bool settings_move_by_velocity(void), settings_turn(void), settings_lean(void), settings_overlay(void), settings_details(void);

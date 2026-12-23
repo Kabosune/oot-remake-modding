@@ -1,0 +1,28 @@
+# Web Shooters' manifest: a core mod (no patches of its own; it runs on KaeGae Core).
+# A port of dreddsy's GTA-6-Webshooters, so it is GPL-3.0 (LICENSE here), unlike the rest of this repository.
+manifest = 1
+
+id       = "kabosune.web-shooters"
+name     = "Web Shooters"
+version  = "0.1.0"
+authors  = ["KaboWabo/Kabosune", "dreddsy (GTA-6-Webshooters)"]
+license  = "GPL-3.0-only"
+homepage = "https://github.com/Kabosune/oot-remake-modding"
+ship     = ["LICENSE", "SOURCE.txt"]   # in the zip: GPL-3.0 and where the source is
+
+[game]
+title = "0400486024DEC000"
+
+[core]
+api     = "0.8"
+sources = ["src/*.c"]
+events  = ["frame", "input", "draw", "view", "player_move"]
+symbols = ["function:CctChangePosition", "function:IsChildLink", "global:EventMgrPtr", "vtable:vtable.Actor",
+           "field:Actor.position", "field:Actor.rotation", "field:Actor.components"]
+
+[core.imports]                # system functions the mod imports itself, and which module exports them
+snprintf = "sdk"
+vsnprintf = "sdk"
+_ZN2nn3hid18InitializeKeyboardEv = "sdk"
+_ZN2nn3hid16GetKeyboardStateEPNS0_13KeyboardStateE = "sdk"
+_ZN2nn3hid14GetMouseStatesEPNS0_10MouseStateEi = "sdk"

@@ -1222,6 +1222,10 @@ def suite():
         check_adventure_log(fakes, tmp)
         # Flashlight & Lantern: lights from the game's LocationalLight manager (a fake one), next to Link
         check_flashlight_lantern(fakes, tmp)
+        # Web Shooters: its own test file, on this one's fake game
+        import test_web_shooters_game
+        test_web_shooters_game.tm = sys.modules[__name__]
+        test_web_shooters_game.check_web_shooters(fakes, tmp)
 
         # the view event (0.8) and the two mods on it: First Person 2 and FPV Drone 2. The fake view
         # update fills the registers, passes Core's hook point and stores them: they must come back.

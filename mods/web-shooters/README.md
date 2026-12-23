@@ -1,0 +1,66 @@
+# Web Shooters
+
+Spider-Man's web shooters with Fortnite's way of swinging, for Link in the Ocarina of Time remake, running on
+[KaeGae Core](../../api/README.md). A port of [GTA-6-Webshooters](https://github.com/dreddsy/GTA-6-Webshooters) by dreddsy.
+
+**Status, 22 December 2026: version 0.1.0, in the making. Not tried in the game yet and not released.** The game side (this page) passes its module tests.
+Until the swing core, the webs, the sounds and the poses are joined in, [src/fallback.c](src/fallback.c) stands in for them with a plain rope,
+no visible webs, no sound and the game's own animations. **1.1.1 only**: on 1.0.0 it says so in the log and stays off.
+
+## Controls
+
+| | Controller | Keyboard and mouse |
+|---|---|---|
+| Put them on / take them off | L + D-pad right | F8 |
+| Shoot a web (hold; let go to fly off) | ZR | left mouse button |
+| Steer | left stick | |
+| Swing camera on / off | L + D-pad left | F7 |
+| Jump off a skid | A | Space |
+
+Every button can be changed on the mod's page in the Mods menu (- and + together), and given another key. The keys above are read by the
+mod itself and can be switched off there. F7 stands in for the original's F9, which also changes Fritchii's GPU accuracy. Core's Keyboard switch has to be on
+for the keys, and the emulator has to pass the mouse on for the mouse button.
+
+While the web shooters are on, the game doesn't see ZR. While they hold Link it sees only the right stick, + and -.
+Mouse Grab uses the left mouse button too: switch one of them off.
+
+## Settings
+
+Size of the world, web range, swing strength, gravity, wait between webs, swing camera and its strength, sound volume, web look, aim marker, and for
+testing: how Link is moved, whether he is turned, whether his whole body leans, a debug overlay and a detailed log.
+
+## How it works
+
+| File | What it does |
+|---|---|
+| [src/web.h](src/web.h) | the interface between the parts |
+| [src/web_tune.h](src/web_tune.h) | the player's settings, for the parts that use them |
+| [src/main.c](src/main.c) | joins the parts on Core's events, moves Link, the camera, the overlay |
+| [src/game.c](src/game.c) | the game's physics rays, the actors they hit, turning Link, his fall distance, whether he is free |
+| [src/settings.c](src/settings.c) | the settings page, buttons, keyboard and mouse |
+| [src/fallback.c](src/fallback.c) | weak stand-ins: a part that is linked in replaces its own |
+
+In every one of Link's movement updates the core gets where he is and last frame's camera, and answers where he should be. The mod puts him there with
+`kae_player_move` and sets his speed to zero, so that the game's gravity doesn't add up; when he is let go he gets the core's speed. All rays are
+cast on the game's thread. A ray asked for while drawing gets its answer one frame later. What was found in the game for this is in
+[docs/physics-rays.md](../../docs/physics-rays.md).
+
+He is let go at once in events and talks, menus, water, on ladders and ledges, while riding, carrying, hurt or dead, when an area loads, and after 3 seconds
+with nothing under him. The web shooters stay on.
+
+The mod claims no code cave and no memory of the game.
+
+## Building and testing
+
+```
+python3 tools/kaemod.py mods/web-shooters --no-core --name "Web Shooters" --out web-shooters.zip
+python3 tests/test_web_shooters_game.py
+```
+
+## Licence and credits
+
+GPL-3.0 ([LICENSE](LICENSE)), unlike most of this repository, because it is a port of GPL-3.0 code. No files from Fortnite, GTA or Marvel are in it.
+
+- [dreddsy](https://github.com/dreddsy/GTA-6-Webshooters): the original, commit `59bf974`
+- KaboWabo/Kabosune (me :3): idea, direction, in-game testing
+- AI assistance (Claude Opus 5.6)
