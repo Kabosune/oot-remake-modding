@@ -178,6 +178,8 @@ static void *named(const char *name, uintptr_t offset) {
     return base ? (void *)(base + offset) : 0;
 }
 
+void *web_named(const char *name, uintptr_t offset) { return named(name, offset); }
+
 static char *xlink_of(void *actor) {
     if (!actor || !kae_readable((char *)actor + 0x270, 8)) return 0;
     char *components = *(char **)((char *)actor + 0x270);
@@ -232,6 +234,14 @@ static void link_update(const KaePlayer *link, void *user) {
         if (wishes[i].keep) *wishes[i].keep = h;
     }
     web_spent(WEB_T_MOVE, start);
+}
+
+bool web_actor_sound(void *actor, const char *name) {
+    char *xlink = fn.emit ? xlink_of(actor) : 0;
+    if (!xlink || !*(void **)(xlink + 0x78)) return false;
+    Handles h = NOTHING;
+    fn.emit(xlink, &name, &h, EMIT_SOUND);
+    return h.sound.index >= 0;
 }
 
 // ---------------------------------------------------------------- the real thread

@@ -77,9 +77,36 @@ Fields: an actor's XLink is `[[actor+0x270]+0x68]`, with its effect user at +0x7
 {s8 pool, s16 index, u32 id}; an event has its id at +0x20, scale at +0xD4, a 3 x 4 matrix at +0xE0 (y along the thread, the start in
 the last column), the thread's length at +0x13C and flags at +0x1AC.
 
+## The hookshot look
+
+Read from the 1.1.1 files and `main`, and tried with stand-ins in `tests/test_web_shooters_game.py`. **Not seen in the game yet.**
+
+The game has two actors that are only a model, for its cutscenes. Neither needs a mod's files, an inventory item or a flag:
+
+| Actor | Model | What we use |
+|---|---|---|
+| `Dm_Weapon_Range_Longshot` | `Item_Hookshot_Body` | the grip is at the root, the muzzle points along -x, the hook in it hangs on the bone `Tip_HookShot` (x = -0.335 m). The Longshot's parts are hidden unless an animation shows them |
+| `Dm_Shootable_HookLong` | `Item_Hookshot_Chain` | the hook at the root, along +z; behind it 23 m of chain on `MainLine_00` to `_59`, each 0.383 m from the one before. Sounds `Dm_0150_HookChainMovement` and `Dm_0150_ChainReturn` in its own list |
+
+One body and two chains are asked for when the web shooters are put on, stay with Link, and are deleted when they are taken off. A web reaches 48 m: the second
+chain starts where the first one ends, and past 46 m the links are spaced wider. Bones that aren't needed yet wait in the muzzle.
+
+| What | Offset | How it was found |
+|---|---|---|
+| Request's handle: done / failed / release | `0x3AAEF60` / `0xB2FB90` / `0xB2FBC0` | what `ExecuteGenericRequestCreateActor` does with its handle; they compare its state with 3 and 4 |
+| handle to link | `0x26E6500` | the same place: (handle, link) |
+| link to actor / give it back / clear | `0x13D130` / `0xC660` / `0x20B6F0` | the same place; the first answers through x8 with {actor, counted}, and only for an actor that is alive |
+| delete | `0x945E80` | (that answer, 0); jumps to the actor's own delete at `0xA6490` |
+| `ActorSetTransform` | `0xC6FD60` | in Core's symbol pack |
+| ModelUnit: show a bone | `0x3595810` | slot 0x90 of the function table at `0x4B21960`; sets a bit per bone at unit + 0xE0 |
+| ModelUnit: find, set local, get local, work out | see `src/anim.c` | |
+
+A link is 24 bytes and starts as zeros with -1 at +0x10.
+
 ## Ways that don't work
 
-- The Hookshot's chain: its effects and sounds belong to the Hookshot's own actor, and an animation stretches its model.
+- The chain of the Hookshot itself (`Weapon_Range_Hookshot`): its effects and sounds belong to that actor, and an animation stretches its model. The cutscene
+  props do work on paper, see the next part.
 - The engine's debug lines: the functions are empty in this build.
 
 ## Tools and tests

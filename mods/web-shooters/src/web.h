@@ -69,5 +69,15 @@ void web_anim_release(uint64_t link_actor);                   // his model gets 
 // ---- webs, web shooters, effects (strand.c) and sounds (sound.c) ----
 bool web_strand_init(void);
 void web_strand_draw(const WebOut *out, const V3 hand[2]);
+// ---- the hookshot instead of webs (hookshot.c): only a look ----
+bool web_hook_init(void);
+bool web_hook_tick(const WebOut *out, void *link, V3 at, float dt, bool want, bool sounds); // once a frame; true: the hookshot stands in for the webs
+bool web_hook_sounds(void);                                   // and its chain is heard instead of them
+void web_hook_one_hand(WebOut *out);                          // poses for two hands become those for one
+bool web_hook_busy(void);                                     // its models are still in the game, though not wanted any more
+bool web_hook_held(void);                                     // any thread: it is in his right hand
+void web_hook_posed(const float wrist[12], const V3 *root, bool adult); // from anim.c: his right wrist, as soon as it is known
+void *web_named(const char *name, uintptr_t offset);          // strand.c: a name of Core's, else 1.1.1's own offset
+bool web_actor_sound(void *actor, const char *name);          // strand.c: one of an actor's own sounds, now; the actor must be alive
 bool web_sound_init(void);
 void web_sound_tick(const WebOut *out, float volume);

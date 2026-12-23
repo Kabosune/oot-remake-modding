@@ -22,6 +22,7 @@ enum { REPORT_S = 10 };            // seconds between two lines about the frame 
 
 static struct {
     bool strand, sound, anim, view;     // parts that started
+    bool hook;                          // the hookshot stands in for the webs: the last tick's answer
     int since_move, since_view, read;   // frames; read: this frame's controller was read
     uint64_t tick;
     void *actor;
@@ -272,7 +273,7 @@ static void place_hands(V3 at) {
 
 static void step(const KaePlayer *link, uint64_t now) {
     // off, nothing asked for and nothing left to fade: this is all
-    if (m.mode == WEB_OFF && !m.settle && !m.pose_left && !m.holding && !(m.pressed & (WEB_IN_TOGGLE | WEB_IN_CAMERA)) && m.actor == link->actor) {
+    if (m.mode == WEB_OFF && !m.settle && !m.pose_left && !m.holding && !web_hook_busy() && !(m.pressed & (WEB_IN_TOGGLE | WEB_IN_CAMERA)) && m.actor == link->actor) {
         m.since_move = 0, m.tick = now, m.pressed = 0;
         return;
     }
@@ -345,23 +346,39 @@ static void step(const KaePlayer *link, uint64_t now) {
     if (m.holding || out.safe_fall)
         game_clear_fall();
     say_changes();
+    if (m.hook)
+        web_hook_one_hand(&out);
     part = web_ticks();
     pose(link);
     web_spent(WEB_T_POSE, part);
     part = web_ticks();
     V3 at = seen_at();
     place_hands(at);
+    bool hook = web_hook_tick(&out, link->actor, at, dt, m.anim && settings_poses() && settings_webs(), settings_volume() > 0);
+    if (hook != m.hook)
+        web_log("web shooters: %s", hook ? "the hookshot instead of webs" : "webs, not the hookshot");
+    m.hook = hook;
     if (m.strand) {
         static WebOut look;
         look = out, look.pos = at;
         if (!settings_webs())                   // the marker, dust and cuffs have their own switches
             look.strand[0].on = look.strand[1].on = false;
+        if (hook) {                             // his chain is a model of the game; the marker stays away while it is out, as with a web
+            look.aim_ok &= !look.strand[0].on || look.strand[0].loose;
+            look.strand[0].on = look.strand[1].on = false;
+        }
         web_strand_draw(&look, hands);
     }
     web_spent(WEB_T_WEBS, part);
     part = web_ticks();
     if (m.sound)
-        web_sound_tick(&out, settings_volume());
+    {
+        static WebOut heard;
+        heard = out;
+        if (hook && web_hook_sounds())          // the chain is heard instead; wind, landings and the rest stay
+            heard.events &= ~(uint32_t)(WEB_EV_FIRE | WEB_EV_SWING_START | WEB_EV_RELEASE), heard.loop_rope = 0;
+        web_sound_tick(&heard, settings_volume());
+    }
     web_spent(WEB_T_SOUND, part);
     if (out.mode != WEB_OFF || out.safe_fall || out.cam_on)
         m.settle = SETTLE;
@@ -467,6 +484,7 @@ static int start(void) {
     web_log("web shooters: sounds %s", m.sound ? "ready" : "OFF");
     m.anim = web_anim_init();
     web_log("web shooters: poses %s", m.anim ? "ready" : "OFF, the game's own animations");
+    web_log("web shooters: hookshot look %s", web_hook_init() ? "ready" : "OFF: always webs");
     if (kae_on_draw(on_draw, 0, 0) != KAE_OK)
         web_log("web shooters: Core can't draw here: no overlay");
     if (!settings_start())
