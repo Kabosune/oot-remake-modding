@@ -1,9 +1,9 @@
-# Emotes' manifest: a core mod (no patches of its own; it runs on KaeGae Core). A prototype: one emote, not released.
+# Emotes' manifest: a core mod (no patches of its own; it runs on KaeGae Core). A prototype, not released.
 manifest = 1
 
 id       = "kabosune.emotes"
 name     = "Emotes"
-version  = "0.2.0"
+version  = "0.3.0"
 authors  = ["KaboWabo/Kabosune"]
 license  = "MIT"
 homepage = "https://github.com/Kabosune/oot-remake-modding"
@@ -12,12 +12,12 @@ homepage = "https://github.com/Kabosune/oot-remake-modding"
 title  = "0400486024DEC000"
 
 [input]
-play = "L+X"
+wheel = "L+X"
 
 [core]
 api     = "0.8"
 sources = ["src/*.c"]
-events  = ["frame", "input", "player_move"]
+events  = ["frame", "draw", "input", "player_move"]
 symbols = ["global:EventMgrPtr", "field:Actor.components", "function:ModelUnitFindBone", "function:ModelUnitSetLocal", "function:ModelUnitGetLocal",
            "function:ModelUnitGetWorld", "function:ModelUnitCalcWorld"]
 
@@ -29,3 +29,16 @@ _ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci = "sdk"
 _ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvm = "sdk"
 _ZN2nn2fs9CloseFileENS0_10FileHandleE = "sdk"
 _ZN2nn2fs19SetEnabledAutoAbortEb = "sdk"
+_ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE = "sdk"
+_ZN2nn2os12CreateThreadEPNS0_10ThreadTypeEPFvPvES3_S3_mi = "sdk"
+_ZN2nn2os11StartThreadEPNS0_10ThreadTypeE = "sdk"
+_ZN2nn2os20SetThreadNamePointerEPNS0_10ThreadTypeEPKc = "sdk"
+_ZN2nn2os11SleepThreadENS_8TimeSpanE = "sdk"
+# the music's own output stream (src/music.c)
+aligned_alloc = "main"
+_ZN2nn5audio29GetDefaultVirtualOutputDeviceEPNS0_15AudioDeviceNameE = "sdk (weak)"
+_ZN2nn5audio16OpenOutputStreamEPNS0_16OutputStreamTypeEPNS_2os11SystemEventEPvmRKNS0_15AudioDeviceNameERKNS0_12StreamFormatEii = "sdk (weak)"
+_ZN2nn5audio17StartOutputStreamEPNS0_16OutputStreamTypeE = "sdk (weak)"
+_ZN2nn5audio17CloseOutputStreamEPNS0_16OutputStreamTypeE = "sdk (weak)"
+_ZN2nn5audio29GetOutputStreamFreeFrameCountEPKNS0_16OutputStreamTypeE = "sdk (weak)"
+_ZN2nn5audio17WriteOutputStreamEPNS0_16OutputStreamTypeEPKvi = "sdk (weak)"

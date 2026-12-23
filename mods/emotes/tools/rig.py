@@ -1,11 +1,8 @@
 """Link's bones and the maths the emote tools share. Quaternions are (x, y, z, w), right-handed, y up, facing +z, his left = +x.
 
-A clip is stored as turns away from a T pose (arms out, palms down, legs straight down), in the character's own space. `REST_T` is how
-each of Link's bones stands in that pose, so  bone in the world = turn * REST_T."""
+A clip is stored as turns away from a T pose (arms out, palms down, legs straight down), in the character's own space, so
+bone in the world = turn * how that bone of Link's stands in a T pose (src/rest.c)."""
 import math
-import struct
-import sys
-from pathlib import Path
 
 JOINTS = ["Skl_Root", "Waist", "Spine_1", "Spine_2", "Neck", "Head", "Clavicle_L", "Arm_1_L", "Arm_2_L", "Wrist_L", "Clavicle_R",
           "Arm_1_R", "Arm_2_R", "Wrist_R", "Leg_1_L", "Leg_2_L", "Ankle_L", "Leg_1_R", "Leg_2_R", "Ankle_R"]
@@ -51,35 +48,3 @@ def degrees_apart(a, b): return math.degrees(2 * math.acos(min(1, abs(dot(a, b))
 def nlerp(a, b, t):
     k = -t if dot(a, b) < 0 else t
     return unit(add(mul(a, 1 - t), mul(b, k)))
-
-
-class Skeleton:
-    """Bone names, parents and rest pose out of the player's own romfs (Model/<name>.bfres.zs); layout: docs/assets-models.md."""
-
-    def __init__(self, romfs, name):
-        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
-        import zstool
-        romfs = Path(romfs)
-        d = zstool.unzs((romfs / f"Model/{name}.{name}.bfres.zs").read_bytes(), zstool.load_dicts(romfs / "Pack/ZsDic.pack.zs"))
-        u64 = lambda at: struct.unpack_from("<Q", d, at)[0]      # noqa: E731
-        fskl = u64(u64(0x28) + 0x18)
-        if d[fskl:fskl + 4] != b"FSKL":
-            raise ValueError(f"{name}: no skeleton where one was expected")
-        bones, count = u64(fskl + 0x10), struct.unpack_from("<H", d, fskl + 0x38)[0]
-        names, self.parent, self.rot, self.pos = [], {}, {}, {}
-        for i in range(count):
-            at = bones + 0x58 * i
-            text = u64(at)
-            names.append(d[text + 2:text + 2 + struct.unpack_from("<H", d, text)[0]].decode())
-            up = struct.unpack_from("<h", d, at + 0x22)[0]
-            x, y, z = struct.unpack_from("<3f", d, at + 0x3C)            # angles: about x first, then y, then z
-            self.parent[names[i]] = names[up] if up >= 0 else None
-            self.rot[names[i]] = qm(about((0, 0, 1), z), qm(about((0, 1, 0), y), about((1, 0, 0), x)))
-            self.pos[names[i]] = struct.unpack_from("<3f", d, at + 0x4C)
-
-    def world(self, bone):
-        up = self.parent[bone]
-        if up is None:
-            return self.rot[bone], self.pos[bone]
-        q, p = self.world(up)
-        return qm(q, self.rot[bone]), add(p, qr(q, self.pos[bone]))

@@ -1,13 +1,15 @@
-// Emotes on KaeGae Core: Link plays one emote, from a clip file on the SD card.
+// Emotes on KaeGae Core: a wheel of dances from the SD card, Link's body, and a song to go with it.
 //
-//   input        the button combination, and whether the player wants anything else (which ends the emote; the game always gets that)
-//   player_move  is he free, has he moved, is he hurt: starts and ends the emote, and says what his bones do now
-//   (the game)   works out his model: pose.c puts the emote on his bones just before that
+//   input        the button combination and the stick for the wheel, and whether the player wants anything else (which ends the dance)
+//   player_move  is he free, has he moved, is he hurt: starts and ends the dance, and says what his bones do now
+//   (the game)   works out his model: pose.c puts the dance on his bones just before that
 //   frame        notices a pause or a loading screen, where player_move stops
-// Nothing about Link himself is changed: not his place, his state or a save. Only his picture dances.
+//   draw         the wheel and its messages (wheel.c)
+// Reading files and feeding the music have threads of their own (pack.c, music.c). Nothing about Link himself is changed: not his place,
+// his state or a save. Only his picture dances.
 #include "emotes.h"
 
-#define VERSION "0.2.0"
+#define VERSION "0.3.0"
 #define AT(p, off, type) (*(type *)((char *)(p) + (off)))
 
 enum { QUIET_FRAMES = 3 };                  // frames without Link's movement update: paused or loading
@@ -18,32 +20,48 @@ enum { CAMERA = KAE_R3 };                   // may be pressed while he dances, l
 
 // What he is busy with (docs/physics-rays.md), offsets in 1.1.1
 enum { RIDING_PTR = 0x84e9cfa8 - 0x80020000, PARTS_BASE = 0x2B8, PARTS_PLAYER = 0x358, PLAYER_STATUS = 0xE4C, BASE_LIFE = 0x1C10,
-       BODY_FLAGS = 0x70, CCT_RESULTS = 0x48, EVENT_RUNNING = 0x68 };
+       BODY_FLAGS = 0x70, CCT_RESULTS = 0x48, EVENT_RUNNING = 0x68,
+       PARTS_LIFTER = 0x2C8, LIFTER_STATE = 0x2B0 };      // 0: his hands are free, 2: he lifts, others: something is in them
 static const struct { uint32_t bits; const char *why; } STATUS[] = {
     { 0x00000008 | 0x20000000, "he is hurt or grabbed" }, { 0x00000004, "he is carrying something" }, { 0x00004200, "he is climbing" },
     { 0x00002C00, "he is on a ledge" }, { 0x039F8000, "he is in the water" }, { 0x40000000, "he is gliding or diving" }, { 0x00600000, "he is changing boots" },
 };
 
-enum { PLAY, DETAILS, ITEMS };
+enum { OPEN, MUSIC, VOLUME, QUIET, DETAILS, ITEMS };
 static KaeItem items[ITEMS] = {
-    [PLAY] = { KAE_BINDING, "Play / stop the emote", "Moving, or any other button, stops it too.", 0, 0, 0, 0, 0, 0, KAE_L | KAE_X, KAE_L | KAE_X, 0, 0 },
-    [DETAILS] = { KAE_TOGGLE, "Detailed log", "Bones, feet and time taken, four times a second, for testing.", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    [OPEN] = { KAE_BINDING, "Emote wheel", "Hold it, pick with the left stick, let go to dance. Moving or any button ends a dance.", 0, 0, 0, 0, 0, 0,
+               KAE_L | KAE_X, KAE_L | KAE_X, 0, 0 },
+    [MUSIC] = { KAE_TOGGLE, "Music", "The song that comes with a dance.", 1, 1, 0, 0, 0, 0, 0, 0, 0, 0 },
+    [VOLUME] = { KAE_NUMBER, "Music volume", "In percent, next to the game's own sounds.", 60, 60, 0, 100, 5, 0, 0, 0, 0, 0 },
+    [QUIET] = { KAE_TOGGLE, "Quieten the game's music", "Only while a dance has its own song.", 1, 1, 0, 0, 0, 0, 0, 0, 0, 0 },
+    [DETAILS] = { KAE_TOGGLE, "Detailed log", "Bones, feet, music and time taken, four times a second, for testing.", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
 
+typedef enum { IDLE, WAITING, LOADING, DANCING } Phase;     // waiting: chosen, but he still walks or the last dance is fading out
 float tick_seconds;
 static struct {
-    bool ready, playing;
+    Phase phase;
+    int chosen;                             // an index in pack_emote
+    float wait;                             // seconds left for it to begin
+    bool with_song;
+    uint32_t song;
     void *actor;
-    float t, weight;                        // seconds into the emote; how much of it his bones show
+    double t;                               // seconds into the dance
+    float weight, silent;                   // how much of it his bones show; how long the song has kept it waiting
     float from[3];                          // where he stood when it began
-    int life, since_move, bad_frames;
+    int life, since_move;
     uint64_t tick;
     float log_wait, longest;
+    double apart;                           // dance and song, seconds
     int frames;
     // from the input event, for the next player_move
     bool was_held, asked, other;
-    uint64_t still_down;                    // buttons held since before the emote began: not a wish to stop it
-} m = { .since_move = 1000 };
+    int picked;                             // let go of the wheel with this one, -1: none
+    uint64_t still_down;                    // buttons held since before it began: not a wish to stop it
+    uint64_t eaten;                         // buttons the wheel used: the game gets them when they are pressed again
+    uint64_t part_from, stick_from;
+    bool page_held;
+} m = { .since_move = 1000, .picked = -1 };
 static void **event_mgr;
 static char *base;
 
@@ -90,6 +108,12 @@ static const char *busy(const KaePlayer *link) {
     char *player = part(link->actor, PARTS_PLAYER, 0x18, PLAYER_STATUS + 4);
     if (!player)
         return "his state can't be read";
+    char *parts = AT(link->actor, kae_field("Actor.components"), char *);        // read before, in part()
+    char *lifter = readable(parts + PARTS_LIFTER, 8) ? AT(parts, PARTS_LIFTER, char *) : 0;
+    if (!readable(lifter, LIFTER_STATE + 4))
+        return "his hands can't be read";
+    if (AT(lifter, LIFTER_STATE, uint32_t))
+        return "he is carrying something";
     uint32_t now = AT(player, PLAYER_STATUS, uint32_t);
     for (unsigned i = 0; i < sizeof STATUS / sizeof *STATUS; i++)
         if (now & STATUS[i].bits)
@@ -104,29 +128,51 @@ static float speed(const KaePlayer *link) {
     return kae_player_velocity(link, v) == KAE_OK ? size_of(v[0]) + size_of(v[2]) : 0;
 }
 
-// ---- the emote ----
-static void stop(const char *why) {
-    if (m.playing)
-        KAE_LOG("emotes: stopped after %.1f s: %s", (double)m.t, why);
-    m.playing = false;
+// ---- the dance ----
+static void end(const char *why) {          // whatever it was doing, for any reason. Also from the frame event
+    if (m.phase == DANCING)
+        KAE_LOG("emotes: stopped after %.1f s: %s", m.t, why);
+    else if (m.phase != IDLE)
+        KAE_LOG("emotes: not started: %s", why);
+    m.phase = IDLE;
+    music_stop();
+    game_music_back();
 }
+static void refuse(const char *why) { toast("Not now: ", why, 0); }
 
-static void start_emote(const KaePlayer *link) {
-    const char *why = busy(link);
-    if (!why && speed(link) > 1.0f)
-        why = "he is moving";
-    if (!why && !clip_load())
-        why = "there is no emote file";
-    if (!why)
-        why = pose_take(link->actor);
-    if (why) {
-        KAE_LOG("emotes: not now: %s", why);
+static void choose(int which) {
+    const Emote *e = &pack_emote[which];
+    end("another one is chosen");
+    if (e->problem) {
+        toast(e->name, ": ", e->problem);
         return;
     }
-    m.playing = true, m.t = 0, m.life = life_of(link->actor), m.log_wait = 0, m.other = false;
+    m.chosen = which, m.phase = WAITING, m.wait = 0.6f;
+}
+
+static void begin(const KaePlayer *link) {
+    const Emote *e = &pack_emote[m.chosen];
+    const char *why = pack_failed ? 0 : pose_take(link->actor);
+    if (pack_failed || why) {
+        end(pack_failed ? pack_failed : why);
+        if (why)
+            refuse(why);
+        else
+            toast(e->name, ": ", pack_failed);
+        return;
+    }
+    if (m.with_song && e->music[0] && pack_no_song)
+        toast(e->name, ": ", pack_no_song);
+    m.with_song = m.with_song && e->music[0] && !pack_no_song;
+    if (m.with_song) {
+        music_play(m.song, e->volume);
+        if (items[QUIET].value)
+            game_music_quiet();
+    }
+    m.phase = DANCING, m.t = 0, m.silent = 0, m.apart = 0, m.life = life_of(link->actor), m.log_wait = 0;
     for (int i = 0; i < 3; i++)
         m.from[i] = link->position[i];
-    KAE_LOG("emotes: '%s' starts at %.2f %.2f %.2f", clip.name, (double)m.from[0], (double)m.from[1], (double)m.from[2]);
+    KAE_LOG("emotes: '%s' starts at %.2f %.2f %.2f, %s", e->id, (double)m.from[0], (double)m.from[1], (double)m.from[2], m.with_song ? "with music" : "no music");
 }
 
 static const char *over(const KaePlayer *link) {
@@ -143,17 +189,51 @@ static const char *over(const KaePlayer *link) {
     return 0;
 }
 
+// The song is the clock: the dance runs on the game's, and is led after what can be heard. Without a song it is on its own.
+static void go_on(float dt) {
+    double heard, start = (double)clip.loop_from / (double)clip.fps, end_at = (double)clip.frames / (double)clip.fps, loop = end_at - start;
+    if (m.with_song && music_time(&heard)) {
+        double off = heard - (m.t + (double)dt);
+        if (clip.loops) {                   // both go round; only where in the round they are counts
+            while (off > loop / 2) off -= loop;
+            while (off < -loop / 2) off += loop;
+        }
+        m.apart = off, m.silent = 0;
+        double most = 0.1 * (double)dt, step = off * 2 * (double)dt;
+        m.t += (double)dt + (off > 0.15 || off < -0.15 ? off : step > most ? most : step < -most ? -most : step);
+    } else if (m.with_song && m.silent < 1 && !music_failed()) {
+        m.silent += dt;                     // it has only just been asked for
+        if (m.t > 0)
+            m.t += (double)dt;
+    } else {
+        if (m.with_song) {
+            KAE_LOG("emotes: the music doesn't come: dancing without it");
+            m.with_song = false;
+            music_stop();
+            game_music_back();
+        }
+        m.t += (double)dt;
+    }
+    if (m.t < 0)
+        m.t = 0;
+    while (clip.loops && m.t >= end_at)     // small numbers stay exact
+        m.t -= loop;
+}
+
 static void details(float dt) {
     m.log_wait -= dt, m.frames++, m.longest = dt > m.longest ? dt : m.longest;
     if (!items[DETAILS].value || m.log_wait > 0)
         return;
     PoseSeen s = *(PoseSeen *)&pose_seen;
     KAE_LOG("emotes: t %.2f weight %.2f, ankles L %.3f %.3f %.3f R %.3f %.3f %.3f, toes %.3f %.3f, hips %.3f %.3f %.3f, head %.3f, off by %.2f deg",
-            (double)m.t, (double)m.weight, (double)s.ankle[0].x, (double)s.ankle[0].y, (double)s.ankle[0].z, (double)s.ankle[1].x, (double)s.ankle[1].y,
+            m.t, (double)m.weight, (double)s.ankle[0].x, (double)s.ankle[0].y, (double)s.ankle[0].z, (double)s.ankle[1].x, (double)s.ankle[1].y,
             (double)s.ankle[1].z, (double)s.toe[0], (double)s.toe[1], (double)s.hips.x, (double)s.hips.y, (double)s.hips.z, (double)s.head.y, (double)s.wrong);
     static uint32_t before;
+    int flags = 0, asked = game_music_state(&flags);
     KAE_LOG("emotes: %d updates, model worked out %d times, longest frame %.1f ms, the pose took %.0f us", m.frames, (int)(s.count - before),
             (double)m.longest * 1000, (double)s.us);
+    KAE_LOG("emotes: song %.2f s heard, dance %.1f ms behind it, %d holes, fed every %.1f ms at worst; the game's music: asked to be quiet %d times, flags 0x%x",
+            (double)music_seen.heard / RATE, m.apart * 1000, (int)music_seen.holes, (double)music_seen.most_late * 1000 / RATE, asked, flags);
     before = s.count, m.frames = 0, m.longest = 0, m.log_wait = 0.25f;
 }
 
@@ -164,62 +244,135 @@ static void on_player_move(const KaePlayer *link, void *user) {
     m.tick = now, m.since_move = 0;
     dt = dt > 0.1f ? 0.1f : dt;
     if (link->actor != m.actor) {           // another area, another Link: the old model is gone
-        stop("Link was made again");
+        end("Link was made again");
+        wheel_close();
         pose_forget();
         m.actor = link->actor, m.weight = 0;
     }
-    bool asked = m.asked;
-    m.asked = false;
-    if (m.playing) {
-        const char *why = asked ? "the player pressed it again" : over(link);
-        const char *taken = why ? 0 : pose_take(link->actor);        // also finds his model again if it was rebuilt
+    bool asked = m.asked, other = m.other;
+    int picked = m.picked;
+    m.asked = false, m.picked = -1;
+    if (asked) {                            // the wheel can be opened over a dance, to pick another
+        const char *why = busy(link);
+        if (why)
+            refuse(why);
+        else
+            wheel_open();
+    } else if (wheel_is_open()) {
+        const char *why = busy(link);
+        if (why)
+            wheel_close(), refuse(why);
+    }
+    if (picked >= 0)
+        choose(picked);
+    if (m.phase == WAITING) {
+        const char *why = other ? 0 : busy(link);
+        if (!why && speed(link) > 1.0f)
+            why = "he is moving";
+        if (other) {
+            end("the player does something else");
+        } else if (!why && m.weight <= 0 && pack_ready()) {
+            m.with_song = items[MUSIC].value && items[VOLUME].value > 0 && !music_failed();
+            m.song = pack_fetch(m.chosen, m.with_song), m.phase = LOADING, m.wait = 5;
+        } else if (why && (m.wait -= dt) <= 0) {
+            end(why), refuse(why);
+        }
+    } else if (m.phase == LOADING) {
+        const char *why = other ? "the player does something else" : busy(link);
+        if (why)
+            end(why);
+        else if (pack_ready())
+            begin(link);
+        else if ((m.wait -= dt) <= 0)
+            end("the SD card is too slow"), refuse("the SD card doesn't answer");
+    } else if (m.phase == DANCING) {
+        const char *why = over(link), *taken = why ? 0 : pose_take(link->actor);     // also finds his model again if it was rebuilt
         if (why || taken)
-            stop(why ? why : taken);
-    } else if (asked) {
-        start_emote(link);
+            end(why ? why : taken);
     }
     m.other = false;
-    if (!m.playing && m.weight <= 0) {
+    bool dancing = m.phase == DANCING;
+    if (!dancing && m.weight <= 0) {
         pose_show(0, 0);
         pose_release(link->actor);
         return;
     }
-    float step = dt / (m.playing ? FADE_IN : -FADE_OUT);
+    float step = dt / (dancing ? FADE_IN : -FADE_OUT);
     m.weight = m.weight + step > 1 ? 1 : m.weight + step < 0 ? 0 : m.weight + step;
-    m.t += dt;
+    go_on(dt);
     int a, b;
     float mix;
-    if (m.playing && !clip_at(m.t, &a, &b, &mix))
-        stop("it is over");
-    pose_show(m.t, m.weight * m.weight * (3 - 2 * m.weight));
+    if (dancing && !clip_at((float)m.t, &a, &b, &mix))
+        end("it is over");
+    pose_show((float)m.t, m.weight * m.weight * (3 - 2 * m.weight));
     details(dt);
 }
 
 static void on_frame(void *user) {
     (void)user;
-    if (m.since_move < 1000 && ++m.since_move == QUIET_FRAMES + 1 && (m.playing || m.weight > 0)) {
-        stop("the game is paused or loading");
-        m.weight = 0, m.tick = 0;
-        pose_show(0, 0);
+    music_beat();
+    music_volume(items[MUSIC].value ? items[VOLUME].value : 0);
+    if (m.since_move < 1000 && ++m.since_move == QUIET_FRAMES + 1) {
+        wheel_close();
+        m.asked = false, m.picked = -1;
+        if (m.phase != IDLE || m.weight > 0) {
+            end("the game is paused or loading");
+            m.weight = 0, m.tick = 0;
+            pose_show(0, 0);
+        }
     }
 }
 
 // ---- buttons ----
+static bool pushed(int32_t x, int32_t y) { return size_of((float)x) > STICK || size_of((float)y) > STICK; }
+static float since(uint64_t tick) { return (float)(os_tick() - tick) * tick_seconds; }
+
 static void on_input(KaeInput *seen, const KaeInput *real, void *user) {
     (void)user;
     if (!real->connected || (real->controller != 0 && real->controller != 0x20))
         return;
-    uint64_t combo = items[PLAY].binding, down = real->buttons & 0xFFFF;
-    bool held = kae_binding_held(&items[PLAY]), by_buttons = combo && (real->buttons & combo) == combo;
-    if (held && !m.was_held && m.since_move <= QUIET_FRAMES)
-        m.asked = true, m.still_down = down;
+    uint64_t combo = items[OPEN].binding & 0xFFFF, down = real->buttons & 0xFFFF;
+    bool held = kae_binding_held(&items[OPEN]), by_buttons = combo && (real->buttons & combo) == combo, menu = kae_menu_open();
+    m.eaten &= down, m.still_down &= down;
+    if (wheel_is_open()) {                  // everything is the wheel's
+        if (!held || menu || down & KAE_B) {
+            if (!held && !menu && !(down & KAE_B))
+                m.picked = wheel_picked();
+            wheel_close();
+            m.eaten = m.still_down = down, m.stick_from = os_tick() | 1;
+        } else {
+            if (down & KAE_R & ~combo && !m.page_held)
+                wheel_page();
+            wheel_point(real->lx, real->ly);
+        }
+        m.page_held = (down & KAE_R) != 0, m.was_held = held;
+        if (!menu)
+            seen->buttons = 0, seen->lx = seen->ly = seen->rx = seen->ry = 0;
+        return;
+    }
+    if (held && !m.was_held && !menu && m.since_move <= QUIET_FRAMES)
+        m.asked = true, m.still_down = down, m.eaten |= by_buttons ? combo : 0, m.part_from = 0;
     m.was_held = held;
-    m.still_down &= down;
-    if (down & ~m.still_down & ~(uint64_t)CAMERA || size_of((float)real->lx) > STICK || size_of((float)real->ly) > STICK)
+    // the stick that chose is still pushed: Link gets it when it has been let go, or after a second
+    bool still_pushed = m.stick_from && pushed(real->lx, real->ly) && since(m.stick_from) < 1;
+    if (!still_pushed)
+        m.stick_from = 0;
+    uint64_t fresh = down & ~m.still_down & ~(uint64_t)CAMERA, hide = m.eaten;
+    // one button of the combination while he dances: the other one may be on its way
+    if (m.phase == DANCING && fresh && !(fresh & ~combo) && !held) {
+        m.part_from = m.part_from ? m.part_from : os_tick() | 1;
+        if (since(m.part_from) < 0.25f)
+            hide |= fresh, fresh = 0;
+    } else if (m.part_from) {
+        m.other |= !held, m.part_from = 0;
+    }
+    if (fresh || (!still_pushed && pushed(real->lx, real->ly)))
         m.other = true;
-    // the game doesn't get the combination, nor what is left of it while the player lets go of it one button after the other
-    if (!kae_menu_open())
-        seen->buttons &= ~(by_buttons ? combo : m.still_down & combo);
+    if (menu)
+        return;
+    seen->buttons &= ~hide;
+    if (still_pushed)
+        seen->lx = seen->ly = 0, seen->buttons &= ~(uint64_t)(KAE_LS_LEFT | KAE_LS_UP | KAE_LS_RIGHT | KAE_LS_DOWN);
 }
 
 // ---- start ----
@@ -241,9 +394,14 @@ static int start(void) {
         KAE_LOG("emotes: Core has no player_move event here: doing nothing");
         return 2;
     }
+    if (!wheel_start() || !pack_start()) {
+        KAE_LOG("emotes: no wheel without drawing and the SD card: doing nothing");
+        return 2;
+    }
+    music_start();
     if (kae_settings("Emotes", items, ITEMS) != KAE_OK)
-        KAE_LOG("emotes: Core refused the settings page: L + X it is");
-    KAE_LOG("emotes " VERSION ": ready, L + X plays the emote");
+        KAE_LOG("emotes: Core refused the settings page: L + X and the usual volume it is");
+    KAE_LOG("emotes " VERSION ": ready, hold L + X for the wheel");
     return 0;
 }
 

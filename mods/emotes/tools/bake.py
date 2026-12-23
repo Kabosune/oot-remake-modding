@@ -70,7 +70,7 @@ def pack(clip):
     start = int(clip.get("loop_start_frame", 0)) if loops else 0
     if not 0 <= start < len(frames):
         raise ValueError("loop_start_frame is outside the clip")
-    data = HEAD.pack(b"KEMO", VERSION, len(JOINTS + FINGERS), len(frames), start, float(clip["fps"]), int(loops)) + clip["name"].encode()[:31].ljust(32, b"\0")
+    data = HEAD.pack(b"KEMO", VERSION, len(JOINTS + FINGERS), len(frames), start, float(clip["fps"]), int(loops)) + clip["name"].encode()[:31].decode(errors="ignore").encode().ljust(32, b"\0")
     for turn, move, feet in frames:
         data += struct.pack(f"<{4 * len(turn)}h", *(max(-32767, min(32767, round(v * 32767))) for q in turn for v in q))
         data += struct.pack("<9f", *move, *feet[0], *feet[1])

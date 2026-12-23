@@ -1,4 +1,4 @@
-// A stand-in for Link's model unit (gsys::ModelUnit), for tests/test_web_shooters_game.py. The test puts jumps to these five
+// A stand-in for Link's model unit (gsys::ModelUnit), for tests/test_web_shooters_game.py and tests/test_emotes.py. The test puts jumps to these five
 // functions where the real ones sit in main, and fills in the bones from tools/anim/link.json. Field offsets are the real ones.
 #include <stdint.h>
 
@@ -29,7 +29,7 @@ static int right(void *unit, int bone) {
 }
 
 int model_find(void *unit, const char *const *name) {
-    Skeleton *s = *(Skeleton **)((char *)unit + 0xD8);
+    Skeleton *s = SKELETON(unit);
     for (int i = 0; i < s->bones; i++) {
         const char *a = s->name[i], *b = *name;
         while (*a && *a == *b) a++, b++;
@@ -50,4 +50,19 @@ void model_calc(void *unit, const Mtx *root, const float scale[3]) {
     model_calcs++;
     for (int b = 0; b < s->bones; b++)
         s->world[b] = times(s->parent[b] < 0 ? root : &s->world[s->parent[b]], &s->local[b]);
+}
+
+// The sound system's way to turn the game's music down (tests/test_emotes.py): a count for the reason, as in the game.
+int duck_count, duck_requests, duck_bad;
+char duck_reason[0x110];
+static int right_name(const char *const *name) { return (*name)[0] == 'D' && (*name)[1] == 'm' && (*name)[2] == ':'; }
+void *duck_request(void *manager, const char *const *name) {
+    duck_bad += !right_name(name) || *(int *)manager != 0x1234;
+    duck_requests++;
+    *(int *)(duck_reason + 0xF0) = ++duck_count;
+    return duck_reason;
+}
+void duck_release(void *manager, const char *const *name, int now) {
+    duck_bad += !right_name(name) || *(int *)manager != 0x1234 || now || duck_count < 1;
+    *(int *)(duck_reason + 0xF0) = --duck_count;
 }
