@@ -43,7 +43,7 @@ enum { LAYERS = sizeof layers / sizeof *layers };
 
 typedef struct { float low, band; } Filter;
 typedef struct { const Layer *l; float t, pitch, phase, gain; Filter f; } Voice;
-typedef struct { float vol, want; Filter a, b; float slow, grit; } Loop;
+typedef struct { float vol, want; Filter a, b; float slow, grit, sway, pan; } Loop;
 
 static struct { Voice voice[VOICES]; Loop loop[LOOPS]; uint32_t rnd; float t, dull; } s = { .rnd = 0x1234567 };
 
@@ -89,11 +89,18 @@ static float voice(Voice *v) {
     return band(&v->f, white(), hz, l->q) * 2.2f * e * l->gain * v->gain;
 }
 
+// The slow swaying of a loop, worked out once for every SWAY samples: nothing in it is faster than three times a second
+enum { SWAY = 32 };
+static void sway(int i, Loop *l) {
+    l->sway = 1 + 0.18f * sine(s.t * (0.31f + 0.13f * (float)i)) + 0.09f * sine(s.t * (1.13f + 0.21f * (float)i));
+    l->pan = 0.35f * sine(s.t * (0.17f + 0.07f * (float)i) + 0.2f * (float)i);
+}
+
 // The loops in WebOut's order: rushing down, rushing along, rope, speed, the lowest point, skid. *wide is the stereo part.
 static float loop(int i, Loop *l, float *wide) {
     l->vol += (l->want - l->vol) * (1.0f / (0.05f * RATE));
     if (l->vol < 0.0005f && l->want <= 0) { l->vol = 0; return 0; }
-    float v = l->vol, n = white(), sway = 1 + 0.18f * sine(s.t * (0.31f + 0.13f * (float)i)) + 0.09f * sine(s.t * (1.13f + 0.21f * (float)i)), out;
+    float v = l->vol, n = white(), sway = l->sway, out;
     switch (i) {
     case 0: out = band(&l->a, n, (260 + 380 * v) * sway, 0.55f) * 2.6f; break;
     case 1: out = band(&l->a, n, (520 + 620 * v) * sway, 0.45f) * 2.4f; break;
@@ -111,7 +118,7 @@ static float loop(int i, Loop *l, float *wide) {
         out = band(&l->a, n * l->grit, 2100 * sway, 0.7f) * 1.7f + band(&l->b, n, 300, 0.5f) * 2.0f;
     }
     out *= v * 0.5f;
-    *wide += out * 0.35f * sine(s.t * (0.17f + 0.07f * (float)i) + 0.2f * (float)i);
+    *wide += out * l->pan;
     return out;
 }
 
@@ -120,6 +127,7 @@ void web_synth_render(int16_t *out, int frames, float volume) {
     for (int n = 0; n < frames; n++) {
         float v = 0, wide = 0;
         s.t += 1.0f / RATE; if (s.t > 100) s.t -= 100;
+        if (n % SWAY == 0) for (int i = 0; i < LOOPS; i++) if (s.loop[i].vol > 0 || s.loop[i].want > 0) sway(i, &s.loop[i]);
         for (int i = 0; i < VOICES; i++) if (s.voice[i].l) v += voice(&s.voice[i]);
         for (int i = 0; i < LOOPS; i++) v += loop(i, &s.loop[i], &wide);
         for (int side = 0; side < 2; side++) {

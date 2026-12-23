@@ -19,7 +19,7 @@ extern GameParts game_parts;
 
 typedef struct {
     int count;            // rays since the last game_rays_begin
-    float us;             // what they took, in microseconds
+    uint64_t ticks;       // what they took, on the system's clock
     bool hit;             // the newest ray
     WebHit last;
     int layer, material;  // of what it hit
@@ -27,7 +27,6 @@ typedef struct {
 } RayStats;
 extern RayStats ray_stats;
 
-uint64_t game_ticks(void);                                    // the system's clock, 19.2 MHz
 bool game_start(void);                                        // false: not a game version this mod knows
 void game_link(const KaePlayer *link);                        // Link this frame (game's thread), before anything below
 void game_rays_begin(void);                                   // a new frame's rays, on the game's thread
@@ -44,7 +43,7 @@ extern int web_opt_aim, web_opt_real, web_opt_dust, web_opt_own_sounds, web_opt_
 
 // ---- settings.c ----
 bool settings_start(void);
-void settings_read_keys(bool allowed);                        // once a frame, on the game's thread
+void settings_read_keys(bool allowed, bool worn);             // once a frame, on the game's thread; the mouse only while worn
 void settings_hide(KaeInput *seen, const KaeInput *real, bool worn, bool held);
 enum { WEB_IN_TOGGLE = 1, WEB_IN_CAMERA = 2, WEB_IN_JUMP = 4, WEB_IN_FIRE = 8 };
 unsigned settings_pressed(const KaeInput *seen, const KaeInput *real);   // toggle, camera, jump: just now; fire: held

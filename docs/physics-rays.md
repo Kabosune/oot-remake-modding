@@ -44,7 +44,7 @@ Everything else is zero. Size: `0x180`.
 - **Threads:** the function takes the physics world's reader / writer lock itself (slots `+0x18` and `+0x20` of the world's vtable `0x84c56688`), and a
   thread that already has it for writing gets in again. So it should be safe from Core's `player_move`. It needs several kB of stack,
   so keep it off the render thread, whose stack size isn't known.
-- **Cost:** not measured. Web Shooters shows it in its overlay and log.
+- **Cost:** 5 to 12 microseconds a ray, 8 in the middle, for 92 to 321 rays a frame (from the log of one test in Fritchii v6.5, 22 December 2026).
 
 ### From the body to the actor
 
@@ -80,6 +80,15 @@ The character controller's vtable slot `+0x110` is `void turn(controller, const 
 position and hands the rotation to the same function (slot `+0x250`) that `CctChangePosition` uses. `CctChangePosition` itself is slot
 `+0xE8`, so a mod can check the vtable's layout by comparing that slot with Core's address, and then needs no address for turning. The game's own
 `OneShotCctChangeRotation` (`0x828dda70`) calls the slot. Rows of the rotation: the third column is where he faces, the second is up.
+
+## The clock, and when he is drawn
+
+- **The system's clock runs at 31.25 MHz**, not the 19.2 MHz of the first Switch. `nn::os::GetSystemTickFrequency` in the 1.1.1 `sdk` (`+0x1663a0`) returns the constant
+  `0x1DCD650`, and `nn::os::GetSystemTick` (`+0x166370`) reads `cntpct_el0`; `main` imports both, so a mod can too. The first Web Shooters test agrees: its log had
+  times that were 1.6 times as long as the emulator's own. Ask for the frequency instead of writing it down.
+- **His model is a frame behind `CctChangePosition`.** Moved to a new place in every movement update, he was drawn at the place from the update before: at 21.7 m/s and 178 ms a
+  frame the model was 3.80 m away, and that is 3.86 m of way. `Actor.position` in the next movement update is one more frame old. Seen in the log of that same test. What a
+  mod draws at his hands has to use the place from the frame before.
 
 ## Names in the symbol pack
 

@@ -96,11 +96,14 @@ static bool readable(const void *p, size_t size) {
 static bool finite1(float v) { return v > -1e6f && v < 1e6f; }
 static bool finite3(V3 v) { return finite1(v.x) && finite1(v.y) && finite1(v.z); }
 
-uint64_t game_ticks(void) {
-    register uint64_t x0 __asm__("x0");
-    __asm__ volatile("svc #0x1e" : "=r"(x0) : : "x1", "x2", "x3", "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
-    return x0;
-}
+// The clock as the game reads it. Its speed is the system's to say: 31.25 MHz here (sdk+0x1663A0 returns 0x1DCD650), where the
+// first Switch has 19.2. 0.1.0 assumed the latter and ran 1.63 times too fast.
+uint64_t os_tick(void) __asm__("_ZN2nn2os13GetSystemTickEv");
+int64_t os_tick_frequency(void) __asm__("_ZN2nn2os22GetSystemTickFrequencyEv");
+static float tick_s;
+
+uint64_t web_ticks(void) { return os_tick(); }
+float web_seconds(uint64_t ticks) { return (float)ticks * tick_s; }
 
 static uintptr_t this_thread(void) {
     uintptr_t tls;
@@ -119,6 +122,13 @@ void web_log(const char *format, ...) {
 
 // ---- start ----
 bool game_start(void) {
+    int64_t hz = os_tick_frequency();
+    if (hz < 1000000) {
+        web_log("web shooters: the system's clock has no usable speed (%d): doing nothing", (int)hz);
+        return false;
+    }
+    tick_s = 1.0f / (float)hz;
+    web_log("web shooters: the system's clock runs at %d Hz", (int)hz);
     const char *build = kae_game_build();
     for (int i = 0; i < 8; i++)
         if ((build[i] & ~0x20) != (BUILD_111[i] & ~0x20)) {   // same letter, either case; a digit stays the same digit
@@ -299,7 +309,7 @@ static uintptr_t game_thread;
 
 void game_rays_begin(void) {
     game_thread = this_thread();
-    ray_stats.count = 0, ray_stats.us = 0;
+    ray_stats.count = 0, ray_stats.ticks = 0;
 }
 
 // Only on the game's thread: the query needs several kB of stack, and the render thread's size isn't known
@@ -309,7 +319,7 @@ bool web_ray(V3 from, V3 to, int kind, WebHit *hit) {
     float dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, len = web_sqrt(dx * dx + dy * dy + dz * dz);
     if (len < 1e-4f)
         return false;
-    uint64_t start = game_ticks();
+    uint64_t start = web_ticks();
     WebHit h = { 0 };
     bool got = false;
     float gone = 0;
@@ -326,7 +336,7 @@ bool web_ray(V3 from, V3 to, int kind, WebHit *hit) {
             break;
     }
     h.dist += gone;
-    ray_stats.us += (float)(game_ticks() - start) / 19.2f;
+    ray_stats.ticks += web_ticks() - start;
     ray_stats.hit = got;
     if (got) {
         *hit = ray_stats.last = h;

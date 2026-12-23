@@ -79,6 +79,8 @@ bool web_anim_hand(int hand, V3 *world) { *world = wrist[hand]; return have_hand
 bool web_anim_elbow(int hand, V3 *world) { *world = elbow_[hand]; return have_hands; }
 #endif
 static char last_log[256];
+uint64_t web_ticks(void) { return 0; }
+void web_spent(int account, uint64_t start) { (void)account; (void)start; }
 void web_log(const char *fmt, ...) { va_list a; va_start(a, fmt); vsnprintf(last_log, sizeof last_log, fmt, a); va_end(a); }
 
 // ---------------------------------------------------------------- Core and the game
@@ -311,7 +313,7 @@ static void test_picture(void) {
     // day, evening and night
     uint32_t rgb[3]; int hour[3] = { 12, 18, 1 };
     for (int i = 0; i < 3; i++) {
-        nothing(hand, &c); day_seconds = hour[i] * 3600; o = web(hand[0], to, v3(0, 0, 1)); frames(8, &o, hand, &c);
+        nothing(hand, &c); day_seconds = hour[i] * 3600; o = web(hand[0], to, v3(0, 0, 1)); frames(38, &o, hand, &c);
         rgb[i] = rects[rect_count / 2].rgb >> 8 & 255;
     }
     CHECK(rgb[0] > rgb[1] && rgb[1] > rgb[2] && rgb[2] > 40, "%u %u %u", rgb[0], rgb[1], rgb[2]);

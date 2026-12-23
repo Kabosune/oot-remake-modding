@@ -9,7 +9,7 @@
 //  - The body comes from body_h; at 1.8 m it is the original's. The web's units are metres / web_tune.scale (see to_core).
 //  - A vehicle is any movable actor. Its speed is measured from the point the web sticks to.
 //  - Water, parachutes, ladders and death are the game side's `allowed`.
-//  - Added: a hitch is run in steps of 0.1 s; a line test from the old to the new place on every step, so that nothing puts him behind
+//  - Added: at most four steps a frame, however long it was; a line test from the old to the new place on every step, so that nothing puts him behind
 //    a wall; a top falling speed; giving him back when he is stuck, when there is no ground at all, or when the game moved him itself;
 //    no aiming further than the web may be long; the camera stays out of walls closer than 0.3 m too; room for his head under a ceiling;
 //    feet out of a slope that climbs faster than he does.
@@ -56,8 +56,8 @@ static const struct { float height, middle, top, low, side, reach, wall, foot, f
     .foot_ray = 1.2f, .hand = 0.5f, .eye = 0.6f, .head = 0.85f,
 };
 // Ours, not in the original.
-static const struct { float fall_max, stuck_after, stuck_move, void_ray, void_after, moved, frame_max, hitch_max, child_h; } X = {
-    .fall_max = 60, .stuck_after = 1.0f, .stuck_move = 0.3f, .void_ray = 1000, .void_after = 0.5f, .moved = 6, .frame_max = 0.1f, .hitch_max = 0.5f,
+static const struct { float fall_max, stuck_after, stuck_move, void_ray, void_after, moved, steps, hitch_max, child_h; } X = {
+    .fall_max = 60, .stuck_after = 1.0f, .stuck_move = 0.3f, .void_ray = 1000, .void_after = 0.5f, .moved = 6, .steps = 4, .hitch_max = 4 / 30.0f,
     .child_h = 1.45f, // m; shorter than this he gets the original's second set of skid poses
 };
 static const float REEL_CURVE[][2] = { { 0, 0.75f }, { 0.1f, 0.75f }, { 0.4f, 0.7375f }, { 1.0f, 0.8125f }, { 2.5f, 0.842f } }; // WestSausage_Curve
@@ -124,7 +124,7 @@ static struct {
     // clip
     int id, shown; double clip_t; float clip_from, clip_blend; bool clip_loop;
     // camera
-    bool cam_wanted, cam_on, cam_new, rel_known, boost; float cam_w, cam_fov; V3 cam_v, cam_p, cam_rel, cam_rest; double boost_t; float boost_len, boost_far;
+    bool cam_wanted, cam_on, cam_new, rel_known, boost; float cam_w, cam_fov; V3 cam_v, cam_off, cam_him, cam_rel, cam_rest; double boost_t; float boost_len, boost_far;
     // events of this step
     uint32_t events; V3 ev_pos, ev_normal; int ev_rank;
     uint32_t seed;
@@ -565,23 +565,24 @@ static void camera(float dt, const Cam *cam, V3 pos) { // pos = his middle as th
     back = wm_clamp(back, -3.5f, 0);
     if (W.boost) { float k = since(W.boost_t) / W.boost_len; if (k > 1) W.boost = false; else back += curve(ZOOM_CURVE, 4, k) * W.boost_far; }
     float k = W.cam_w * W.cam_w * (3 - 2 * W.cam_w) * strength;
-    // the game's camera stands where he was a frame ago; frames of uneven length would shake the picture, so: its place relative to him,
-    // evened out, added to where he is now
+    // Frames of uneven length would shake the picture, so: the camera's place relative to him, evened out. All of this is about the frame
+    // the game's camera was last in, with `pos` where he was then: the result is an offset on the newest camera, and that has moved on
+    // with him by itself. (From where he is now, as in 0.1.0, it ran ahead of him by two frames of his way)
     V3 base;
     if (W.held) {
         V3 o = v_sub(cam->base, pos), q = v3(v_dot(o, cam->f), v_dot(o, cam->r), v_dot(o, cam->u));
         if (!W.rel_known || v_len(v_sub(q, W.cam_rel)) > 3) W.cam_rel = q;
         W.rel_known = true; W.cam_rel = v_mad(W.cam_rel, v_sub(q, W.cam_rel), 1 - wm_exp(-10 * dt));
-        base = v_mad(v_mad(v_mad(W.p, cam->f, W.cam_rel.x), cam->r, W.cam_rel.y), cam->u, W.cam_rel.z);
+        base = v_mad(v_mad(v_mad(pos, cam->f, W.cam_rel.x), cam->r, W.cam_rel.y), cam->u, W.cam_rel.z);
         W.cam_rest = v_sub(base, cam->base);
     } else { W.rel_known = false; W.cam_rest = v_mul(W.cam_rest, wm_exp(-10 * dt)); base = v_add(cam->base, W.cam_rest); } // no jump when he is given back
     V3 p = v_mad(v_mad(v_mad(base, cam->f, back * k), cam->r, -0.7f * side * k), cam->u, (-0.3f - 0.6f * rise) * k);
-    V3 me = W.held ? W.p : pos; me.y += B.eye * W.k;
+    V3 me = pos; me.y += B.eye * W.k;
     V3 d = v_sub(p, me); float far = v_len(d); Hit h; // not through walls
     if (far > 0.01f && ray(me, v_mad(p, d, 0.25f / far), WEB_RAY_SOLID, &h) && h.d < far + 0.25f) p = v_mad(me, d, wm_max(wm_min(0.3f, h.d * 0.5f), h.d - 0.25f) / far);
     float wide = 2 * wm_atan(wm_tan(remap(speed, 0, 21, 80, 106) / WM_DEG / 2) * 9 / 16), normal = 2 * wm_atan(wm_tan(80 / WM_DEG / 2) * 9 / 16); // Fortnite counts the width
     float fov = want ? cam->base_fov * mix(1, wide / normal, strength) : cam->base_fov;
-    W.cam_fov += (fov - W.cam_fov) * (1 - wm_exp(-2.5f * dt)); W.cam_p = p;
+    W.cam_fov += (fov - W.cam_fov) * (1 - wm_exp(-2.5f * dt)); W.cam_off = v_sub(p, cam->base); W.cam_him = v_sub(p, pos);
 }
 
 // ---- a frame ----
@@ -599,7 +600,9 @@ static void web_checks(const Cam *cam, bool fire, int why) { // when the web com
     }
 }
 static void fly(const Cam *cam, V3 ip, float dt, bool fire) {
-    int n = (int)wm_max(1, -wm_floor(-(dt * 60 - 0.001f))), why = WHY_NONE; Web *b = &W.web; V3 move = v3(0, 0, 0);
+    // 60 steps a second, but never more than four a frame: a slow frame must not make the next one slower. Below 30 frames a second
+    // the steps get longer (up to 1/30 s), below 7.5 he flies slower than the clock
+    int n = (int)wm_clamp(-wm_floor(-(dt * 60 - 0.001f)), 1, X.steps), why = WHY_NONE; Web *b = &W.web; V3 move = v3(0, 0, 0);
     if (W.web_on && b->actor) { // the web stays on the actor
         V3 at;
         if (!b->gone && web_actor_to_world(b->actor, b->local, &at) && v_finite(at)) {
@@ -643,7 +646,7 @@ static bool read_camera(const WebIn *in, Cam *cam) {
         W.cam_last.base_fov = in->cam_fov > 0.05f && in->cam_fov < 3 ? in->cam_fov : 50 / WM_DEG;
         W.cam_known = true;
     }
-    *cam = W.cam_last; cam->p = W.cam_on ? W.cam_p : cam->base;
+    *cam = W.cam_last; cam->p = W.cam_on ? v_add(v_add(to_core(in->pos), v3(0, W.mid, 0)), W.cam_him) : cam->base; // where the picture is taken from, as the player sees it
     return W.cam_known;
 }
 static void toggle(void) {
@@ -658,14 +661,14 @@ static void toggle(void) {
     }
     web_log("web shooters %s", W.on ? "on" : "off");
 }
-static void frame(const WebIn *in, float dt, bool first) {
+static void frame(const WebIn *in, float dt) {
     bool fire = in->fire_held && W.on, press = fire && !W.fire_was; Cam cam;
     W.now += (double)dt;
     if (W.safe && W.now > W.safe_until) W.safe = false;
-    if (first && in->toggle_pressed && (in->allowed || W.on)) { toggle(); fire = in->fire_held && W.on; press = fire && !W.fire_was; }
-    if (first && in->camera_toggle_pressed) { W.cam_wanted = !W.cam_wanted; web_log("swing camera %s", W.cam_wanted ? "on" : "off"); }
+    if (in->toggle_pressed && (in->allowed || W.on)) { toggle(); fire = in->fire_held && W.on; press = fire && !W.fire_was; }
+    if (in->camera_toggle_pressed) { W.cam_wanted = !W.cam_wanted; web_log("swing camera %s", W.cam_wanted ? "on" : "off"); }
     bool allowed = in->allowed && v_finite(in->pos);
-    if (allowed && W.held && first) { // the game put him somewhere else (a door, a fall into the void): it's right
+    if (allowed && W.held) { // the game put him somewhere else (a door, a fall into the void): it's right
         W.moved = v_len(v_sub(in->pos, W.last_out)) > (X.moved + 0.25f * v_len(W.v)) * wm_max(W.scale, 1) ? W.moved + 1 : 0;
         if (W.moved >= 3) { give_back("moved by the game"); W.used = true; }
     }
@@ -678,7 +681,7 @@ static void frame(const WebIn *in, float dt, bool first) {
     }
     V3 pos = to_core(in->pos); pos.y += W.mid;
     if (W.equipping && (W.held || clip_done(0.25f))) { W.equipping = false; if (!W.held) stop_clip(); }
-    W.jump = first && in->jump_pressed && W.held && W.mode == WEB_SKID;
+    W.jump = in->jump_pressed && W.held && W.mode == WEB_SKID;
 
     if (press) W.used = false;
     bool cool = W.shot_known && since(W.shot_t) < T.wait * web_tune.wait;
@@ -733,7 +736,7 @@ static void write_out(const WebIn *in, WebOut *o) {
     o->aim_ok = W.on && W.aim.ok && !cool; if (o->aim_ok) o->aim = to_game(W.aim.p);
     if (W.events) { o->event_pos = to_game(W.ev_pos); o->event_normal = W.ev_normal; }
     o->cam_on = W.cam_on;
-    if (W.cam_on) { o->cam_offset = to_game(v_sub(W.cam_p, W.cam_last.base)); o->cam_fov = W.cam_fov - W.cam_last.base_fov; }
+    if (W.cam_on) { o->cam_offset = to_game(W.cam_off); o->cam_fov = W.cam_fov - W.cam_last.base_fov; }
 }
 
 void web_core_reset(void) {
@@ -754,12 +757,6 @@ void web_core_step(const WebIn *in, WebOut *out) {
     now.jump_pressed |= W.late_jump; now.toggle_pressed |= W.late_toggle; now.camera_toggle_pressed |= W.late_camera;
     bool wait = dt <= 0 && in->allowed;
     W.late_jump = wait && now.jump_pressed; W.late_toggle = wait && now.toggle_pressed; W.late_camera = wait && now.camera_toggle_pressed;
-    bool first = true;
-    if (!wait)
-        do {
-            float part = dt > X.frame_max * 1.001f ? X.frame_max : dt;
-            frame(&now, part, first);
-            dt -= part; first = false;
-        } while (dt > 1e-4f);
+    if (!wait) frame(&now, dt);
     write_out(in, out);
 }

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The real anim.c on a PC, with a stand-in for the game's model unit. test_anim.py drives it.
-#define WEB_ANIM_TEST
 #include "../../mods/web-shooters/src/anim.c"
 
 #include <stdarg.h>
@@ -23,7 +22,10 @@ static char *strdup(const char *s) { static char pool[1 << 16]; static size_t us
 #define API __attribute__((visibility("default")))
 #endif
 
-uint64_t web_anim_test_tick;
+static uint64_t test_tick;
+uint64_t web_ticks(void) { return test_tick; }
+float web_seconds(uint64_t ticks) { return (float)ticks / 31250000.f; }
+void web_spent(int account, uint64_t start) { (void)account; (void)start; }
 enum { MAX_BONES = 128 };
 typedef struct { uintptr_t *table; char pad[0x40]; void *ignores_root; char pad2[0x100]; int bones; const char *name[MAX_BONES]; int parent[MAX_BONES]; Mtx local[MAX_BONES], world[MAX_BONES]; } Unit;
 _Static_assert(offsetof(Unit, ignores_root) == 0x48, "field");
@@ -95,7 +97,7 @@ API void t_apply(float dt, int clip, float phase, float time, float blend, int l
     memcpy(&o.fwd, fwd, 12), memcpy(&o.up, up, 12);
     o.strand[0].on = strand, o.strand[0].hand = hand;
     memcpy(&o.strand[0].to, to, 12);
-    web_anim_test_tick += (uint64_t)(dt * 19200000.f + .5f);
+    test_tick += (uint64_t)(dt * 31250000.f + .5f);
     web_anim_apply((uint64_t)(uintptr_t)&actor, &o);
 }
 API int t_hand(int hand, float *at) { return web_anim_hand(hand, (V3 *)at); }

@@ -15,7 +15,6 @@
 // - web_anim_apply and web_anim_release follow pointers from Link's actor, so they are only for Core's player_move: there he exists.
 // - What belongs to one unit (bones, the game's locals) is in a Body. A new unit gets another one, so a calc() that is still
 //   running for the old unit never sees the new one's bone numbers. Bones are only used while the unit has the skeleton they came from.
-#include <kae_svc.h>
 #include <kaegae.h>
 
 #include "anim_data.h"
@@ -177,17 +176,8 @@ static struct {
 
 static float dt_since_last(void) {
     static uint64_t last;
-    uint64_t now;
-#if defined(__aarch64__) && !defined(WEB_ANIM_TEST)
-    // svcGetSystemTick, 19.2 MHz (as FPV Drone does: not every emulator has the counter registers)
-    register uint64_t x0 __asm__("x0");
-    __asm__ volatile("svc #0x1e" : "=r"(x0) : : "x1", "x2", "x3", "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
-    now = x0;
-#else
-    extern uint64_t web_anim_test_tick;
-    now = web_anim_test_tick;
-#endif
-    float dt = last ? (float)(now - last) / 19200000.f : 1 / 60.f;
+    uint64_t now = web_ticks();
+    float dt = last ? web_seconds(now - last) : 1 / 60.f;
     last = now;
     return clampf(dt, 0, .1f);
 }
@@ -470,6 +460,7 @@ static void put_pose(Body *b, const Frame *f, const Mtx *root, float size) {
 static void calc(void *unit, const Mtx *root, const V3 *scale) {
     Body *b = __atomic_load_n(&body, __ATOMIC_ACQUIRE);
     int n = __atomic_load_n(&newest, __ATOMIC_ACQUIRE);
+    uint64_t start = web_ticks();
     bool link = b && n >= 0 && frames[n].body == b && b->unit == unit && same_bones(b);
     if (link) {
         static Frame f;                                   // one unit, one thread at a time
@@ -482,8 +473,10 @@ static void calc(void *unit, const Mtx *root, const V3 *scale) {
             for (int i = 0; i < WEB_FINGERS; i++) bone_back(b, WEB_JOINTS + i, b->finger[i]);
         }
     }
+    if (link) web_spent(WEB_T_MODEL, start);
     game_calc(unit, root, scale);
     if (link) {
+        start = web_ticks();
         for (int h = 0; h < 2; h++) {                     // [0] right, [1] left: the end of the forearm, a little into the hand
             Mtx w;
             get_world(unit, &w, b->bone[h ? J_WRIST_L : J_WRIST_R]);
@@ -495,6 +488,7 @@ static void calc(void *unit, const Mtx *root, const V3 *scale) {
         hands.root = mpos(root);
         __atomic_store_n(&idle, 0, __ATOMIC_RELAXED);
         __atomic_fetch_add(&hands.count, 1, __ATOMIC_RELEASE);
+        web_spent(WEB_T_MODEL, start);
     }
 }
 

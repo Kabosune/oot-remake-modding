@@ -222,6 +222,7 @@ static void link_update(const KaePlayer *link, void *user) {
     (void)user;
     int n = wish_count; wish_count = 0;
     if (!n || !fn.emit) return;
+    uint64_t start = web_ticks();
     char *xlink = xlink_of(link->actor);
     if (!xlink) return;
     for (int i = 0; i < n; i++) {
@@ -230,6 +231,7 @@ static void link_update(const KaePlayer *link, void *user) {
         fn.emit(xlink, &wishes[i].name, &h, wishes[i].kind);
         if (wishes[i].keep) *wishes[i].keep = h;
     }
+    web_spent(WEB_T_MOVE, start);
 }
 
 // ---------------------------------------------------------------- the real thread
@@ -403,7 +405,9 @@ static void cuffs(const WebOut *out, V3 eye, bool have_eye, Cuff to[2]) {
 
 // ---------------------------------------------------------------- once a frame, on the game's thread
 
-static float daylight(void) {            // 0 night .. 1 day; 1 if the clock can't be read
+uint32_t web_rects;
+
+static float read_daylight(void) {       // 0 night .. 1 day; 1 if the clock can't be read
     char *wm = fn.world && kae_readable(fn.world, 8) ? *fn.world : 0;
     if (!wm || fn.world_state < 0 || fn.time_slot < 0 || !kae_readable(wm + fn.world_state, 8)) return 1;
     char *state = *(char **)(wm + fn.world_state);
@@ -414,6 +418,11 @@ static float daylight(void) {            // 0 night .. 1 day; 1 if the clock can
     if (seconds < 0) return 1;
     float hour = (float)(seconds % 86400) / 3600;
     return clamp(minf(hour - 4, 19 - hour) / 2, 0, 1);
+}
+static float daylight(void) {            // looked at twice a second: it takes four system calls
+    static float light; static uint32_t turn;
+    if (turn++ % 30 == 0) light = read_daylight();
+    return light;
 }
 
 // The swing core needs most of the rays, so only a few here: 4 points of the live web a frame, 2 of the loose one, spread
@@ -525,6 +534,7 @@ void web_strand_draw(const WebOut *out, const V3 hand[2]) {
 
 static void seen_from(KaeView *view, void *user) {
     (void)user;
+    uint64_t start = web_ticks();
     uint32_t n = shot_count;
     Shot *s = &shots[n % SCENES];
     for (int i = 0; i < 12; i++) s->m[i] = view->matrix[i];
@@ -533,6 +543,7 @@ static void seen_from(KaeView *view, void *user) {
     s->hands = web_opt_wrist && web_anim_hand(0, &s->hand[0]) && web_anim_hand(1, &s->hand[1]) && finite3(s->hand[0]) && finite3(s->hand[1]);
     s->aspect = view->aspect; s->scene = __atomic_load_n(&scene_now, __ATOMIC_ACQUIRE);
     __atomic_store_n(&shot_count, n + 1, __ATOMIC_RELEASE);
+    web_spent(WEB_T_VIEW, start);
 }
 
 // ---------------------------------------------------------------- lines on the picture
@@ -770,14 +781,19 @@ static void draw(const KaeFrame *frame, void *user) {
     static uint32_t last_scene, still;   // nothing new for a second: the game stands still or has gone elsewhere
     still = shot->scene == last_scene ? still + 1 : 0; last_scene = shot->scene;
     if (still > 60) return;
+    uint64_t start = web_ticks();
     for (int i = 0; i < 2; i++) if (s->strand[i].on) draw_strand(&c, &s->strand[i]);
     for (int i = 0; i < FANS; i++) draw_fan(&c, &s->fan[i]);
+    int rects = c.rects;
     if (shot->hands) for (int i = 0; i < 2; i++) {
         c.rects = RECT_BUDGET - 250;     // each has its own room: 1900 in one picture at the very most
         draw_cuff(&c, &s->cuff[i], shot->hand[i]);
-        c.rects = 0;
+        rects += c.rects - (RECT_BUDGET - 250); c.rects = 0;
     }
+    c.rects = 0;
     if (s->aim_on) draw_aim(&c, s->aim);
+    web_rects += (uint32_t)(rects + c.rects);
+    web_spent(WEB_T_DRAW, start);
 }
 
 bool web_strand_init(void) {

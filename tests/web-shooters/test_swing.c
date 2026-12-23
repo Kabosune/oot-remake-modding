@@ -23,10 +23,11 @@ static const char *clip_name(int c) {
 }
 
 // ---- things that must hold on every frame, whatever is pressed ----
-static V3 last_mid; static bool last_held; static float worst_speed, worst_up, top; static uint32_t events; static int most_rays; static long held_rays, held_frames; static bool clip_used[WEB_CLIP_COUNT];
+static V3 last_mid; static bool last_held; static float worst_speed, worst_up, top; static uint32_t events; static int most_rays, most_slow; static long held_rays, held_frames; static bool clip_used[WEB_CLIP_COUNT];
 static void run(float dt) {
     long r0 = rays; game_step(dt); const WebOut *o = &L.out; const WebIn *i = &L.in; float s = web_tune.scale;
     if (rays - r0 > most_rays && dt <= 0.034f) most_rays = (int)(rays - r0);
+    most_slow = (int)wm_max((float)most_slow, (float)(rays - r0)); check(rays - r0 <= 130, "%ld rays in one frame of %.0f ms", rays - r0, dt * 1000);
     if (o->holds_link && dt <= 0.034f) { held_rays += rays - r0; held_frames++; }
     check(v_finite(o->pos) && v_finite(o->vel) && v_finite(o->fwd) && v_finite(o->up) && v_finite(o->cam_offset) && wm_finite(o->cam_fov) && v_finite(o->aim), "a number is not finite");
     check(fabsf(v_len(o->fwd) - 1) < 1e-3f && fabsf(v_len(o->up) - 1) < 1e-3f, "fwd or up is not of length 1");
@@ -67,21 +68,27 @@ static void test_maths(void) {
     float nan = wm_from_bits(0x7fc00000);
     check(wm_clamp(nan, 2, 3) == 2 && !wm_finite(nan) && !wm_finite(1 / 0.0f * 1) && wm_mod(-1, 4) == 3, "clamp, finite or mod");
 }
-static void test_city(void) { // a chain of swings down the street
-    static const float DT[3] = { 1 / 60.f, 1 / 30.f, 0 }; float far[3];
-    for (int d = 0; d < 3; d++) {
-        clear_world(); city(1); begin(v3(0, 0, 0), 1.8f); L.in.stick_y = 1; int swings = 0; float t = 0; uint32_t r = 7;
-        for (int k = 0; k < 9; k++) {
-            aim(k % 2 ? 0.35f : -0.35f, 0.45f); L.in.fire_held = true;
-            for (float e = t + 1.3f; t < e;) { r = r * 1664525u + 1013904223u; float dt = DT[d] > 0 ? DT[d] : 0.004f + (float)(r >> 24) / 255 * 0.09f; run(dt); t += dt; if (L.out.events & WEB_EV_SWING_START) swings++; }
-            L.in.fire_held = false;
-            for (float e = t + 0.45f; t < e;) { float dt = DT[d] > 0 ? DT[d] : 0.05f; run(dt); t += dt; }
+static void test_city(void) { // chains of swings down the street, from 24 places: one flight alone hangs on a single web that just hits or misses
+    static const float DT[4] = { 1 / 60.f, 1 / 30.f, 1 / 10.f, 0 }; static const char *const NAME[4] = { "60 FPS", "30 FPS", "10 FPS", "uneven frames" }; float far[4];
+    enum { STARTS = 24 };
+    for (int d = 0; d < 4; d++) {
+        int swings = 0, few = 0; float sum = 0, high = 0, fast = 0, up = 0; uint32_t r = 7;
+        for (int n = 0; n < STARTS; n++) {
+            float t = 0, from = -(float)(n / 8) * 6; int mine = 0;
+            clear_world(); city(1); begin(v3((float)(n % 8) - 3.5f, 0, from), 1.8f); L.in.stick_y = 1;
+            for (int k = 0; k < 9; k++) {
+                aim(k % 2 ? 0.35f : -0.35f, 0.45f); L.in.fire_held = true;
+                for (float e = t + 1.3f; t < e;) { r = r * 1664525u + 1013904223u; float dt = DT[d] > 0 ? DT[d] : 0.004f + (float)(r >> 24) / 255 * 0.09f; run(dt); t += dt; if (L.out.events & WEB_EV_SWING_START) mine++; }
+                L.in.fire_held = false;
+                for (float e = t + 0.45f; t < e;) { float dt = DT[d] > 0 ? DT[d] : 0.05f; run(dt); t += dt; }
+            }
+            sum += from - L.in.pos.z; swings += mine; few += mine < 8; high = wm_max(high, top); fast = wm_max(fast, worst_speed); up = wm_max(up, worst_up);
+            L.in.stick_y = 0; run_for(12, 1 / 60.f); check(!L.out.holds_link && L.out.mode == WEB_READY, "not back on his feet, mode %d", L.out.mode);
         }
-        far[d] = -L.in.pos.z; printf("  city, %s: %.0f m in %.0f s, %d swings, top %.0f m, fastest %.1f m/s level, %.1f up\n", d == 0 ? "60 FPS" : d == 1 ? "30 FPS" : "uneven frames", far[d], t, swings, top, worst_speed, worst_up);
-        check(swings >= 8 && far[d] > 120, "only %d swings, %.0f m", swings, far[d]); check(worst_speed < 27 && worst_up < 25, "too fast"); check(top < 90, "too high");
-        L.in.stick_y = 0; run_for(12, 1 / 60.f); check(!L.out.holds_link && L.out.mode == WEB_READY, "not back on his feet, mode %d", L.out.mode);
+        far[d] = sum / STARTS; printf("  city, %s: %.0f m in 16 s, %.1f swings (%d of %d flights under 8), top %.0f m, fastest %.1f m/s level, %.1f up\n", NAME[d], far[d], (float)swings / STARTS, few, STARTS, high, fast, up);
+        check(swings >= 8 * STARTS && far[d] > 150, "only %.1f swings, %.0f m", (float)swings / STARTS, far[d]); check(fast < 27 && up < 25, "too fast"); check(high < 90, "too high: %.0f m", high);
     }
-    check(fabsf(far[0] - far[1]) < 0.35f * far[0], "30 and 60 FPS differ: %.0f and %.0f m", far[0], far[1]);
+    for (int d = 1; d < 4; d++) check(fabsf(far[0] - far[d]) < 0.15f * far[0], "%s differs from 60: %.0f and %.0f m", NAME[d], far[d], far[0]);
 }
 static void test_hang(void) { // keep holding: one swing, then he comes to rest under the web
     static const float Q[4][2] = { { 0.35f, 0.55f }, { 0.35f, 1.0f }, { -0.35f, 0.8f }, { 0.8f, 0.6f } };
@@ -246,7 +253,7 @@ int main(int argc, char **argv) {
         TEST(test_maths()); TEST(test_city()); TEST(test_hang()); TEST(test_taps()); TEST(test_ways_out()); TEST(test_skid()); TEST(test_actor()); TEST(test_scale()); TEST(test_robust()); TEST(test_grating());
     }
     printf("  clips not seen:"); for (int c = 0; c < WEB_CLIP_COUNT; c++) if (!clip_used[c]) printf(" %s", clip_name(c));
-    printf("\n  rays in a frame of up to 1/30 s while flying: %.0f on average, at most %d\n", (double)held_rays / (double)(held_frames ? held_frames : 1), most_rays);
+    printf("\n  rays in a frame of up to 1/30 s while flying: %.0f on average, at most %d; at most %d in the slowest frames\n", (double)held_rays / (double)(held_frames ? held_frames : 1), most_rays, most_slow);
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

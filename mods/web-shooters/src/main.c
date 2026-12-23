@@ -10,13 +10,15 @@
 //   (the game)   works out his model; the pose goes onto his bones just before that (anim.c)
 //   view         the swing camera on top of the game's
 //   draw         the debug overlay, on the render thread, from a copy of the core's answer (strand.c draws the webs itself)
+// While they are off almost none of this runs: the buttons are looked at, and player_move returns at once.
 #include "game.h"
 
-#define VERSION "0.1.0"
-#define TICK_S (1.0f / 19200000.0f)
+#define VERSION "0.1.1"
 
 enum { QUIET_FRAMES = 3 };         // frames without Link's movement update: the game is paused or loading
 enum { POSE_OUT = 60 };            // frames the poses get to blend out: the longest blend is far shorter
+enum { SETTLE = 200 };             // frames after taking off until nothing is left to do: threads on the wall stay for 150
+enum { REPORT_S = 10 };            // seconds between two lines about the frame rate and our share of it
 
 static struct {
     bool strand, sound, anim, view;     // parts that started
@@ -38,15 +40,27 @@ static struct {
     WebMode mode;
     int pose_left;                      // frames his pose still has to blend out before his model is the game's again; 0: it is
     // how his model keeps up with him: measured, because the files don't say when the game works it out
-    V3 put;                             // where this mod put him last frame
+    V3 put[2];                          // where this mod put him: [0] in this frame, [1] in the one before
+    int lag;                            // how many frames his model is behind that: 1 in the game (seen in its log), learned from it
     uint32_t posed, posed_view;         // web_anim_count at the last player_move, and by the camera after it
-    float model_gap, hand_gap;          // metres: his model from `put`; his right hand from where the web was drawn from
+    float model_gap, hand_gap;          // metres: his model from where it was expected; his right hand from where the web was drawn from
     int per_frame, before_camera;       // how often his model was worked out last frame, and how often before the camera
     float lost;                         // seconds with nothing under him
     int look_down;
     float step_us, log_wait;
+    int settle;                         // frames there is still something to do though they are off
     int bad;
-} m = { .since_move = 1000, .since_view = 1000 };
+} m = { .since_move = 1000, .since_view = 1000, .lag = 1 };
+
+// What the frames and this mod's part of them took, for a line every REPORT_S seconds
+static struct {
+    uint64_t start, last, longest;
+    int frames, steps;                  // steps: frames in which more than a look at the buttons was done
+    uint32_t own, most_own;             // ours by the start of this frame, all events; the most in one frame
+    uint32_t rays, most_rays, rects;
+    uint32_t before[WEB_T_COUNT];
+} stat;
+static uint32_t spent[WEB_T_COUNT];     // clock ticks; they may wrap, only differences count
 
 static WebOut out;                      // the core's answer, the game's thread only
 static WebOut shown[3];                 // copies for the other threads; the newest is shown[newest]
@@ -60,6 +74,9 @@ static const char *mode_name(WebMode mode) { return (unsigned)mode < 5 ? MODES[m
 static bool ok1(float v) { return v > -1e6f && v < 1e6f; }
 static bool ok3(V3 v) { return ok1(v.x) && ok1(v.y) && ok1(v.z); }
 static float length(V3 v) { return web_sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
+
+void web_spent(int account, uint64_t start) { __atomic_fetch_add(&spent[account], (uint32_t)(web_ticks() - start), __ATOMIC_RELAXED); }
+static uint32_t spent_on(int account) { return __atomic_load_n(&spent[account], __ATOMIC_RELAXED); }
 
 static void publish(void) {
     int next = (newest + 1) % 3;
@@ -78,19 +95,56 @@ static void let_go(const char *why) {
 }
 
 // ---- frame ----
+// Answers "is it this mod?" from a log alone, so it is there while they are off too.
+static void report(uint64_t now) {
+    uint32_t own = 0;
+    for (int i = 0; i < WEB_T_EVENTS; i++)
+        own += spent_on(i);
+    if (stat.start) {
+        uint64_t took = now - stat.last;
+        stat.longest = took > stat.longest ? took : stat.longest;
+        stat.most_own = own - stat.own > stat.most_own ? own - stat.own : stat.most_own;
+        stat.frames++;
+    }
+    stat.own = own, stat.last = now;
+    float seconds = web_seconds(now - stat.start);
+    if (stat.start && seconds < REPORT_S)
+        return;
+    if (stat.start && stat.frames) {
+        float n = (float)stat.frames, us[WEB_T_COUNT], all = 0;
+        for (int i = 0; i < WEB_T_COUNT; i++) {
+            us[i] = web_seconds(spent_on(i) - stat.before[i]) * 1e6f / n;
+            all += i < WEB_T_EVENTS ? us[i] : 0;
+        }
+        float frame_us = seconds * 1e6f / n;
+        web_log("web shooters: %.0f s, %s, at work in %d of %d frames: %.1f ms a frame, longest %.0f; ours %.3f ms (%.2f %%), longest %.2f; %.1f rays, most %d; %.0f rectangles",
+                seconds, mode_name(m.mode), stat.steps, stat.frames, frame_us / 1000, web_seconds(stat.longest) * 1000, all / 1000, all * 100 / frame_us,
+                web_seconds(stat.most_own) * 1000, (float)stat.rays / n, (int)stat.most_rays, (float)(web_rects - stat.rects) / n);
+        web_log("web shooters: ours, us a frame: frame %.1f, input %.1f, move %.1f (swing %.1f with rays %.1f, pose %.1f, webs %.1f, sound %.1f), model %.1f, view %.1f, draw %.1f",
+                us[WEB_T_FRAME], us[WEB_T_INPUT], us[WEB_T_MOVE], us[WEB_T_CORE], us[WEB_T_RAYS], us[WEB_T_POSE], us[WEB_T_WEBS], us[WEB_T_SOUND],
+                us[WEB_T_MODEL], us[WEB_T_VIEW], us[WEB_T_DRAW]);
+    }
+    stat.start = now, stat.longest = 0, stat.frames = stat.steps = 0, stat.most_own = 0, stat.rays = stat.most_rays = 0, stat.rects = web_rects;
+    for (int i = 0; i < WEB_T_COUNT; i++)
+        stat.before[i] = spent_on(i);
+}
+
 static void on_frame(void *user) {
     (void)user;
+    uint64_t start = web_ticks();
+    report(start);
     m.read = 0;
     if (m.since_view < 1000)
         m.since_view++;
     if (m.since_move < 1000 && ++m.since_move == QUIET_FRAMES + 1) {
         // paused or loading: nothing is drawn or heard, and the swing waits. If Link comes back as another actor it is over
         m.tick = 0, m.pressed = 0;
-        if (m.strand)
+        if (m.strand && m.settle)
             web_strand_draw(&NOTHING, hands);
-        if (m.sound)
+        if (m.sound && m.settle)
             web_sound_tick(&NOTHING, 0);
     }
+    web_spent(WEB_T_FRAME, start);
 }
 
 // ---- input ----
@@ -102,10 +156,11 @@ static float stick(int32_t raw) {
 
 static void on_input(KaeInput *seen, const KaeInput *real, void *user) {
     (void)user;
+    uint64_t start = web_ticks();
     bool live = m.since_move <= QUIET_FRAMES;
     if (!m.read && real->connected && (real->controller == 0 || real->controller == 0x20)) {
         m.read = 1;
-        settings_read_keys(!kae_menu_open());
+        settings_read_keys(!kae_menu_open(), m.mode != WEB_OFF);
         unsigned now = settings_pressed(seen, real);
         m.fire = now & WEB_IN_FIRE;     // in a pause too: a web is still held if the button is
         if (live)
@@ -113,6 +168,7 @@ static void on_input(KaeInput *seen, const KaeInput *real, void *user) {
         m.stick_x = stick(real->lx), m.stick_y = stick(real->ly);
     }
     settings_hide(seen, real, live && m.mode != WEB_OFF, live && m.holding);
+    web_spent(WEB_T_INPUT, start);
 }
 
 // ---- Link ----
@@ -173,14 +229,20 @@ static float apart(V3 a, V3 b) { return length((V3){ a.x - b.x, a.y - b.y, a.z -
 // his model is the game's alone, its function table included.
 static void pose(const KaePlayer *link) {
     bool on = settings_poses(), worn = on && out.mode != WEB_OFF;
+    V3 before[2] = { m.put[0], m.put[1] };
+    m.put[1] = m.put[0], m.put[0] = out.pos;
     if (!m.anim)
         return;
     uint32_t count = web_anim_count();
     m.per_frame = (int)(count - m.posed), m.before_camera = (int)(m.posed_view - m.posed), m.posed = m.posed_view = count;
     V3 root, hand;
-    if (web_anim_root(&root) && web_anim_hand(0, &hand))
-        m.model_gap = apart(root, m.put), m.hand_gap = apart(hand, hands[0]);
-    m.put = out.pos;
+    if (web_anim_root(&root) && web_anim_hand(0, &hand)) {
+        // his model is from the frame before this one: is it where he was put then, or still a frame further back?
+        float at[2] = { apart(root, before[0]), apart(root, before[1]) };
+        if (m.was_holding && apart(before[0], before[1]) > 0.05f)
+            m.lag = at[1] < at[0];
+        m.model_gap = at[m.lag], m.hand_gap = apart(hand, hands[0]);
+    }
     if (worn)
         m.pose_left = POSE_OUT;
     if (!m.pose_left)
@@ -190,12 +252,16 @@ static void pose(const KaePlayer *link) {
         web_anim_release((uint64_t)(uintptr_t)link->actor);
 }
 
-static void place_hands(void) {
-    V3 at = out.pos, root;
+// Where the game will draw him in this frame. It draws his model where he was put a frame ago, and its camera, his shadow and what
+// he carries go with that; so the webs, hands and cuffs go there too, instead of pushing the model ahead of the rest.
+static V3 seen_at(void) { return m.holding ? m.put[m.lag] : out.pos; }
+
+static void place_hands(V3 at) {
+    V3 root;
     bool posed = m.anim && web_anim_root(&root) && ok3(root);
     for (int i = 0; i < 2; i++) {
         V3 hand;
-        if (posed && web_anim_hand(i, &hand) && ok3(hand)) {   // from his last pose: his model hasn't followed him to `at` yet
+        if (posed && web_anim_hand(i, &hand) && ok3(hand)) {   // from his last pose
             hands[i] = (V3){ hand.x + at.x - root.x, hand.y + at.y - root.y, hand.z + at.z - root.z };
         } else {   // about where a raised hand is
             float side = i ? -0.25f : 0.25f;
@@ -204,9 +270,12 @@ static void place_hands(void) {
     }
 }
 
-static void on_player_move(const KaePlayer *link, void *user) {
-    (void)user;
-    uint64_t now = game_ticks();
+static void step(const KaePlayer *link, uint64_t now) {
+    // off, nothing asked for and nothing left to fade: this is all
+    if (m.mode == WEB_OFF && !m.settle && !m.pose_left && !m.holding && !(m.pressed & (WEB_IN_TOGGLE | WEB_IN_CAMERA)) && m.actor == link->actor) {
+        m.since_move = 0, m.tick = now, m.pressed = 0;
+        return;
+    }
     game_link(link);
     const char *rebuilt = 0;
     if (m.actor != link->actor) {   // another area: the core lets go of him in this step, and the web shooters stay on
@@ -216,11 +285,12 @@ static void on_player_move(const KaePlayer *link, void *user) {
         m.holding = false;
     }
     m.since_move = 0;
-    float dt = m.tick ? (float)(now - m.tick) * TICK_S : 1.0f / 60;
+    float dt = m.tick ? web_seconds(now - m.tick) : 1.0f / 60;
     m.tick = now;
     if (dt < 1e-4f)
         return;                                 // called twice in a frame
     dt = dt > 0.5f ? 0.5f : dt;
+    stat.steps++;
     game_rays_begin();
     if (!m.have_view) {
         pose(link);
@@ -248,7 +318,9 @@ static void on_player_move(const KaePlayer *link, void *user) {
         .camera_toggle_pressed = m.pressed & WEB_IN_CAMERA, .allowed = !busy,
     };
     m.pressed = 0;
+    uint64_t part = web_ticks();
     web_core_step(&in, &out);
+    web_spent(WEB_T_CORE, part);
     if (!ok3(out.pos) || !ok3(out.vel) || !ok3(out.fwd) || !ok3(out.up)) {
         if (!m.bad++)
             web_log("web shooters: the swing core's answer has no usable numbers");
@@ -273,33 +345,54 @@ static void on_player_move(const KaePlayer *link, void *user) {
     if (m.holding || out.safe_fall)
         game_clear_fall();
     say_changes();
+    part = web_ticks();
     pose(link);
-    place_hands();
-    if (m.strand && settings_webs()) {
-        web_strand_draw(&out, hands);
-    } else if (m.strand) {                      // the marker, dust and cuffs have their own switches
-        static WebOut bare;
-        bare = out, bare.strand[0].on = bare.strand[1].on = false;
-        web_strand_draw(&bare, hands);
+    web_spent(WEB_T_POSE, part);
+    part = web_ticks();
+    V3 at = seen_at();
+    place_hands(at);
+    if (m.strand) {
+        static WebOut look;
+        look = out, look.pos = at;
+        if (!settings_webs())                   // the marker, dust and cuffs have their own switches
+            look.strand[0].on = look.strand[1].on = false;
+        web_strand_draw(&look, hands);
     }
+    web_spent(WEB_T_WEBS, part);
+    part = web_ticks();
     if (m.sound)
         web_sound_tick(&out, settings_volume());
-    m.step_us = (float)(game_ticks() - now) / 19.2f;
+    web_spent(WEB_T_SOUND, part);
+    if (out.mode != WEB_OFF || out.safe_fall || out.cam_on)
+        m.settle = SETTLE;
+    else if (m.settle)
+        m.settle--;
+    stat.rays += (uint32_t)ray_stats.count, stat.most_rays = (uint32_t)ray_stats.count > stat.most_rays ? (uint32_t)ray_stats.count : stat.most_rays;
+    __atomic_fetch_add(&spent[WEB_T_RAYS], (uint32_t)ray_stats.ticks, __ATOMIC_RELAXED);
+    m.step_us = web_seconds(web_ticks() - now) * 1e6f;
     m.log_wait -= dt;
     if (m.holding && settings_details() && m.log_wait <= 0) {
         m.log_wait = 0.5f;
         web_log("web shooters: %s %.1f %.1f %.1f (game %.1f %.1f %.1f) speed %.1f up %.1f clip %d, %d rays %.0f us, step %.0f us, dt %.1f ms, ground %d",
                 mode_name(out.mode), out.pos.x, out.pos.y, out.pos.z, pos.x, pos.y, pos.z, length(out.vel), out.vel.y, out.clip,
-                ray_stats.count, ray_stats.us, m.step_us, dt * 1000, game_grounded());
-        web_log("web shooters: his model: worked out %d times a frame, %d before the camera; %.2f m from where he was put, hand %.2f m from the web's start",
-                m.per_frame, m.before_camera, m.model_gap, m.hand_gap);
+                ray_stats.count, web_seconds(ray_stats.ticks) * 1e6f, m.step_us, dt * 1000, game_grounded());
+        web_log("web shooters: his model: worked out %d times a frame, %d before the camera; %d frames behind him, %.2f m from there; hand %.2f m from the web's start",
+                m.per_frame, m.before_camera, m.lag, m.model_gap, m.hand_gap);
     }
     publish();
+}
+
+static void on_player_move(const KaePlayer *link, void *user) {
+    (void)user;
+    uint64_t start = web_ticks();
+    step(link, start);
+    web_spent(WEB_T_MOVE, start);
 }
 
 // ---- camera ----
 static void on_view(KaeView *view, void *user) {
     (void)user;
+    uint64_t start = web_ticks();
     float *a = view->matrix;
     m.eye = (V3){ -(a[0] * a[3] + a[4] * a[7] + a[8] * a[11]), -(a[1] * a[3] + a[5] * a[7] + a[9] * a[11]),
                   -(a[2] * a[3] + a[6] * a[7] + a[10] * a[11]) };
@@ -317,6 +410,7 @@ static void on_view(KaeView *view, void *user) {
             view->fovy = fov;
     }
     m.posed_view = web_anim_count();
+    web_spent(WEB_T_VIEW, start);
 }
 
 // ---- drawing ----
@@ -330,9 +424,9 @@ static void overlay(const WebOut *o) {
          ? (double)length((V3){ o->strand[0].to.x - o->strand[0].from.x, o->strand[0].to.y - o->strand[0].from.y, o->strand[0].to.z - o->strand[0].from.z }) : 0.0);
     LINE("aim %s, last ray %s %.1f m, layer %d, material %d%s\n", o->aim_ok ? "ok" : "none", ray_stats.hit ? "hit" : "missed",
          (double)ray_stats.last.dist, ray_stats.layer, ray_stats.material, ray_stats.last.actor ? ", an actor" : "");
-    LINE("%d rays %.0f us, step %.0f us\n", ray_stats.count, (double)ray_stats.us, (double)m.step_us);
+    LINE("%d rays %.0f us, step %.0f us\n", ray_stats.count, (double)web_seconds(ray_stats.ticks) * 1e6, (double)m.step_us);
     LINE("Link: %s\n", m.busy ? m.busy : "free");
-    LINE("model: %d a frame, %d before the camera, %.2f m from Link; hand %.2f m from the web\n", m.per_frame, m.before_camera,
+    LINE("model: %d a frame, %d before the camera, %d frames behind and %.2f m; hand %.2f m from the web\n", m.per_frame, m.before_camera, m.lag,
          (double)m.model_gap, (double)m.hand_gap);
     LINE("off:%s%s%s%s%s%s%s%s", game_parts.rays ? "" : " rays", m.strand ? "" : " webs", m.sound ? "" : " sound", m.anim ? "" : " poses",
          game_parts.turn ? "" : " turning", game_parts.falls ? "" : " fall damage", game_parts.events ? "" : " events", game_parts.riding ? "" : " riding");
@@ -344,8 +438,11 @@ static void overlay(const WebOut *o) {
 static void on_draw(const KaeFrame *frame, void *user) {
     (void)frame, (void)user;
     const WebOut *o = &shown[__atomic_load_n(&newest, __ATOMIC_ACQUIRE)];
-    if (settings_overlay())
-        overlay(o);
+    if (!settings_overlay())
+        return;
+    uint64_t start = web_ticks();
+    overlay(o);
+    web_spent(WEB_T_DRAW, start);
 }
 
 // ---- start ----

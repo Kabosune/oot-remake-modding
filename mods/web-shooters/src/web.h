@@ -13,6 +13,12 @@ bool web_ray(V3 from, V3 to, int kind, WebHit *hit);   // never hits Link himsel
 bool web_actor_to_world(uint64_t actor, V3 local, V3 *world); // false: the actor is gone
 bool web_actor_to_local(uint64_t actor, V3 world, V3 *local);
 void web_log(const char *fmt, ...);
+uint64_t web_ticks(void);                              // the system's clock
+float web_seconds(uint64_t ticks);                     // ticks of it as time: its speed is asked for, never assumed
+// What the mod itself takes, for the log: time since `start` goes on that account. The lower ones are parts of WEB_T_MOVE
+enum { WEB_T_FRAME, WEB_T_INPUT, WEB_T_MOVE, WEB_T_MODEL, WEB_T_VIEW, WEB_T_DRAW, WEB_T_EVENTS, WEB_T_CORE = WEB_T_EVENTS, WEB_T_RAYS, WEB_T_POSE, WEB_T_WEBS, WEB_T_SOUND, WEB_T_COUNT };
+void web_spent(int account, uint64_t start);           // any thread
+extern uint32_t web_rects;                             // in strand.c: rectangles drawn so far
 
 // ---- swing core (swing.c): no game calls except the ones above, no allocation, no libc beyond what the SDK has ----
 typedef enum { WEB_OFF, WEB_READY, WEB_SWING, WEB_AIR, WEB_SKID } WebMode;

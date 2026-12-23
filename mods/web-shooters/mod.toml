@@ -4,7 +4,7 @@ manifest = 1
 
 id       = "kabosune.web-shooters"
 name     = "Web Shooters"
-version  = "0.1.0"
+version  = "0.1.1"
 authors  = ["KaboWabo/Kabosune", "dreddsy (GTA-6-Webshooters)"]
 license  = "GPL-3.0-only"
 homepage = "https://github.com/Kabosune/oot-remake-modding"
@@ -23,6 +23,8 @@ symbols = ["function:CctChangePosition", "function:IsChildLink", "global:EventMg
 [core.imports]                # system functions the mod imports itself, and which module exports them
 snprintf = "sdk"
 vsnprintf = "sdk"
+_ZN2nn2os13GetSystemTickEv = "sdk"            # the clock and how fast it runs: 31.25 MHz on this system, not 19.2
+_ZN2nn2os22GetSystemTickFrequencyEv = "sdk"
 _ZN2nn3hid18InitializeKeyboardEv = "sdk"
 _ZN2nn3hid16GetKeyboardStateEPNS0_13KeyboardStateE = "sdk"
 _ZN2nn3hid14GetMouseStatesEPNS0_10MouseStateEi = "sdk"

@@ -42,7 +42,7 @@ static KaeItem items[] = {
     [LAG]          = NUM("Web timing (frames)", "If webs swim against the world while the camera turns, try another one.", 1, 0, 3, 1),
     [MOVE]         = PICK("Link is moved", "Try the other one if he shakes or gets stuck.", 0, 1, MOVES),
     [TURN]         = TOG("Turn Link", "Off: the game keeps his heading.", 1),
-    [OVERLAY]      = TOG("Debug overlay", "Mode, speed, the last ray, time per frame, parts that are off.", 0),
+    [OVERLAY]      = TOG("Debug overlay", "Mode, speed, the last ray, our time per frame, parts that are off.", 0),
     [DETAILS]      = TOG("Detailed log", "A line twice a second while Link is held.", 1),
 };
 _Static_assert(sizeof items / sizeof *items == COUNT, "items");
@@ -90,7 +90,7 @@ enum { KEY_SPACE = 0x2C, KEY_F7 = 0x40, KEY_F8 = 0x41 };
 
 static unsigned keys_now, was;   // WEB_IN_ bits
 
-void settings_read_keys(bool allowed) {
+void settings_read_keys(bool allowed, bool worn) {
     keys_now = 0;
     if (!allowed || !items[KEYS].value)
         return;
@@ -107,7 +107,7 @@ void settings_read_keys(bool allowed) {
                     (k.keys[KEY_SPACE >> 6] >> (KEY_SPACE & 63) & 1 ? WEB_IN_JUMP : 0);
     }
     Mouse m = { 0 };
-    if (hid_mouse(&m, 1) > 0 && m.buttons & 1)
+    if (worn && hid_mouse(&m, 1) > 0 && m.buttons & 1)
         keys_now |= WEB_IN_FIRE;
 }
 

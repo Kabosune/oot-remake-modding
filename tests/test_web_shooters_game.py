@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Web Shooters' game side in the module tests' fake game: the real module next to the real Core.
 
-    python3 tests/test_web_shooters_game.py [1.1.1 | 1.0.0] [--plain | --console] [child] [adult] [rest] [--log]
+    python3 tests/test_web_shooters_game.py [1.1.1 | 1.0.0] [--plain | --console] [child] [adult] [cost] [rest] [--log]
 
 Needs what tests/test_kaegae_modules.py needs (clang, lld, llvm, Unicorn) and no game files. The physics ray is a stand-in
 at the real one's address (tests/web-shooters-game/fake_rays.c). It checks how the mod treats the game, not the
@@ -14,6 +14,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+from unicorn import UC_HOOK_BLOCK
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -106,11 +108,15 @@ class World:
         g.p.write(main + pack["function"]["IsChildLink"]["offset"], struct.pack("<2I", 0x52800000 | child << 5, 0xD65F03C0))
         self.model(child)
         self.calc_late = False
+        self.behind = False                                                  # his model a frame behind him, as the real game has it
+        self.dt = 1 / 30
         if settings:
             text = f"[kabosune.web-shooters]\n{settings}"
             g.p.write(g.sdk.exports["sdk_file"], text.encode())
             g.p.write(g.sdk.exports["sdk_file_len"], struct.pack("<i", len(text)))
         self.pos = [0.0, 0.0, 0.0]
+        self.old = self.drawn = self.pos                                     # where he was a frame ago; where his model is
+        self.follow = None                                                   # a camera that stays this far from his model
         self.eye, self.back = (0.0, 2.0, 5.0), (0.0, 0.0, 1.0)              # behind him, looking along -z
         self.box(0, (-200, -1, -200), (200, 0, 200))                         # the floor
         g.game("game_boot")
@@ -165,8 +171,8 @@ class World:
         g, at = self.g, self.sk + 4 + 4 * 128 + 24 * 128
         g.p.write(at, self.locals)
         root = self.OUT + 0x800
-        m = self.f(self.CCT + 0x300, 9) if any(self.f(self.CCT + 0x300, 9)) else (1, 0, 0, 0, 1, 0, 0, 0, 1)
-        g.p.write(root, struct.pack("<15f", *m[:3], self.pos[0], *m[3:6], self.pos[1], *m[6:], self.pos[2], 1, 1, 1))
+        m, at_ = self.f(self.CCT + 0x300, 9) if any(self.f(self.CCT + 0x300, 9)) else (1, 0, 0, 0, 1, 0, 0, 0, 1), self.drawn
+        g.p.write(root, struct.pack("<15f", *m[:3], at_[0], *m[3:6], at_[1], *m[6:], at_[2], 1, 1, 1))
         g.p.call(g.p.u64(g.p.u64(self.unit) + 0x298), self.unit, root, root + 48)
         now = struct.unpack(f"<{len(self.locals) // 4}f", g.p.read(at, len(self.locals)))
         world = struct.unpack(f"<{len(self.locals) // 4}f", g.p.read(at + 48 * 128, len(self.locals)))
@@ -187,8 +193,9 @@ class World:
     def frame(self, buttons=0, lx=0, ly=0, gone=False):
         """One frame of the game. Returns what the game saw: (buttons, lx, ly, rx, ry)."""
         g, p = self.g, self.g.p
-        p.tick_step, p.ticks = 96, p.ticks + 640000                          # 30 frames a second, 5 us from one look to the next
-        p.write(self.link + self.position, struct.pack("<3f", *self.pos))
+        p.tick_step, p.ticks = 156, p.ticks + round(self.dt * 31250000)       # 5 us from one look at the clock to the next
+        was = self.pos
+        p.write(self.link + self.position, struct.pack("<3f", *(self.old if self.behind else was)))
         p.write(self.CCT + 0x100, struct.pack("<4f", *self.pos, 0))
         p.write(self.BODY + 0x200, struct.pack("<4f", 99, 99, 99, 0))        # not set
         p.write(g.sdk.exports["sdk_rect_count"], bytes(4))                   # it stays as it was when nothing is drawn
@@ -196,8 +203,11 @@ class World:
         g.frame(actor=0xABC000 if gone else self.link)
         self.pos = list(self.f(self.CCT + 0x100, 3))
         self.set_speed = self.f(self.BODY + 0x200, 3)
+        self.old, self.drawn = was, was if self.behind else self.pos
         if not gone and not self.calc_late:
             self.pose()
+        if self.follow:
+            self.eye = tuple(a + b for a, b in zip(self.drawn, self.follow))
         b, e = self.back, self.eye
         flat = math.hypot(b[0], b[2])
         r = (b[2] / flat, 0.0, -b[0] / flat) if flat > 0.4 else (1.0, 0.0, 0.0)
@@ -214,6 +224,8 @@ class World:
         if not gone and self.calc_late:
             self.pose()
         self.fov = self.f(self.CAMERA + 0x13C)[0]
+        v = self.f(self.VIEW + 8, 12)                                        # the camera as it is drawn, from his model
+        self.seen = tuple(-sum(v[r * 4 + i] * v[r * 4 + 3] for r in range(3)) - self.drawn[i] for i in range(3))
         assert 0.7 < self.fov < 1.6, self.fov
         return g.states(0)[-1]
 
@@ -244,6 +256,7 @@ def check_journey(fakes, files, rays, child, late):
     """Put on, shoot, swing, let go, land, skid, a new area in mid swing, take off, with his bones looked at all the way."""
     w = World(fakes, files, rays, "Cuffs on his wrists = 1\n", child)
     w.calc_late = late                                                       # his model worked out after the camera
+    w.behind = child                                                         # and on the child a frame behind him, as in the real game
     g, age = w.g, "child" if child else "adult"
     w.box(0, (-900, -1, -900), (900, 0, 900))
     w.box(1, (-900, 0, -31), (900, 90, -30))
@@ -256,12 +269,18 @@ def check_journey(fakes, files, rays, child, late):
     w.swing()
     w.frames(12, ZR)
     assert w.held() and w.posed > 0.05, "a swing without a pose"
-    step = math.dist(w.pos, w.wrist)
+    step = math.dist(w.drawn, w.wrist)
     assert 0.2 < step < 2.5, ("his hand isn't where he is", step)
-    seen = len(g.logged("his model"))
-    w.frames(40, ZR)
+    seen, w.follow, places = len(g.logged("his model")), (0.0, 1.6, 4.0), []
+    for _ in range(40):
+        w.frame(ZR)
+        places.append(w.seen)
+    w.follow = None
+    # the swing camera goes back from him with speed, and never runs ahead of the picture of him or shakes
+    assert all(3.7 < p[2] < 9 and abs(p[0]) < 2 for p in places), places
+    assert max(math.dist(a, b) for a, b in zip(places[2:], places[3:])) < 0.35, places
     lines = g.logged("his model")[seen:]
-    want = "worked out 1 times a frame, %d before the camera; 0.00 m from where he was put" % (not late)
+    want = "worked out 1 times a frame, %d before the camera; %d frames behind him, 0.00 m from there" % (not late, child)
     assert lines and all(want in x for x in lines), lines
     gap = max(float(x.split("hand ")[1].split()[0]) for x in lines)
     assert gap < 0.45, ("the web doesn't start at his hand", gap)
@@ -336,7 +355,42 @@ def check_journey(fakes, files, rays, child, late):
     assert not g.p.unresolved, g.p.unresolved
 
 
-def check_web_shooters(fakes, tmp, parts=("child", "adult", "rest")):
+def check_cost(fakes, files, rays):
+    """Off: next to nothing is done, and the line every 10 seconds says so. On: the frame rate, our part and the rays are in it."""
+    w = World(fakes, files, rays)
+    g, p = w.g, w.g.p
+    mod = [x for x in p.modules if x.name.startswith("subsdk") and x.name != "subsdk1"][-1]
+    done = [0]
+    p.uc.hook_add(UC_HOOK_BLOCK, lambda uc, at, size, _: done.__setitem__(0, done[0] + size // 4), None, mod.base, mod.base + mod.size - 1)
+    every = "web shooters: 10 s"
+    w.dt = 0.1
+    w.box(1, (-50, 0, -31), (50, 60, -30))
+    w.frames(10)
+    done[0] = 0
+    w.frames(92)
+    off = done[0] / 92
+    lines = g.logged(every)
+    assert len(lines) == 1 and "10 s, off, at work in 1 of 100 frames: 100." in lines[0] and "0.0 rays, most 0; 0 rectangles" in lines[0], lines
+    assert len(g.logged("ours, us a frame: frame ")) == 1 and off < 1500, f"{off:.0f} instructions a frame while off"
+    # on and swinging at 10 frames a second
+    w.swing()
+    n, done[0] = len(g.logged(every)), 0
+    w.frames(102, ZR)
+    on, line = done[0] / 102, g.logged(every)[n]
+    assert "10 s, swing, at work in" in line and int(line.split("work in ")[1].split()[0]) > 90 and 1 < int(line.split("most ")[1].split(";")[0]) <= 130, line
+    detail = g.logged(" step ")[-1]
+    assert "dt 100." in detail, detail
+    # and off again: after a while it is as if they had never been on
+    w.frame(L | RIGHT)
+    w.frames(260)
+    done[0] = 0
+    w.frames(10)
+    assert done[0] / 10 < off * 1.2, f"{done[0] / 10:.0f} instructions a frame after taking them off, {off:.0f} before"
+    assert not p.unresolved, p.unresolved
+    print(f"Web Shooters: ok (what it takes at 10 frames a second: {off:.0f} instructions a frame while off, {on:.0f} in a swing)")
+
+
+def check_web_shooters(fakes, tmp, parts=("child", "adult", "cost", "rest")):
     files = tm.kaemod.build([tm.kaemod.Mod(tm.REPO / "mods" / "web-shooters")], False, tmp / "web-shooters")
     if tm.PACK["version"] != "1.1.1":
         g = tm.Game(fakes, files)
@@ -354,11 +408,13 @@ def check_web_shooters(fakes, tmp, parts=("child", "adult", "rest")):
         if age in parts:
             check_journey(fakes, files, rays, age == "child", age == "child")
             print(f"Web Shooters: ok (a whole journey on the {age}'s bones: on, a swing, landing, a skid, another area in mid swing, off)")
+    if "cost" in parts:
+        check_cost(fakes, files, rays)
     if "rest" not in parts:
         return
     w = World(fakes, files, rays)
     g, sym = w.g, w.sym
-    g.expect("web shooters: rays ready, events ready, riding ready", "mod kabosune.web-shooters 0.1.0 started")
+    g.expect("web shooters: the system's clock runs at 31250000 Hz", "web shooters: rays ready, events ready, riding ready", "mod kabosune.web-shooters 0.1.1 started")
     seen = w.frames(3, ZR | A, lx=9000)
     g.expect("web shooters: Link found (adult), status ready, fall distance ready, turning ready")
     assert seen[0] == ZR | A and seen[1] == 9000 and not w.held(), "taken off, the mod must leave everything alone"
@@ -493,7 +549,7 @@ def check_web_shooters(fakes, tmp, parts=("child", "adult", "rest")):
 
 def main():
     versions = [v for v in ("1.1.1", "1.0.0") if v in sys.argv] or ["1.1.1", "1.0.0"]
-    parts = [p for p in ("child", "adult", "rest") if p in sys.argv] or ["child", "adult", "rest"]
+    parts = [p for p in ("child", "adult", "cost", "rest") if p in sys.argv] or ["child", "adult", "cost", "rest"]
     modes = [c for c, flag in ((False, "--plain"), (True, "--console")) if flag in sys.argv] or [False, True]
     for version in versions:
         for tm.CONSOLE in modes:

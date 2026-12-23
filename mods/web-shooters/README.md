@@ -3,8 +3,23 @@
 Spider-Man's web shooters with Fortnite's way of swinging, for Link in the Ocarina of Time remake, running on
 [KaeGae Core](../../api/README.md). A port of [GTA-6-Webshooters](https://github.com/dreddsy/GTA-6-Webshooters) by dreddsy.
 
-**Status, 22 December 2026: version 0.1.0, complete, but not tried in the game yet and not released.** It passes its tests, which use
-stand-ins for the game. The swing core, the webs, the sounds and Link's 71 animations are in. **1.1.1 only**: on 1.0.0 it says so in the log and stays off. It needs KaeGae Core 0.9.4.
+**Status, 22 December 2026: version 0.1.1, not released.** 0.1.0 was played once; 0.1.1 fixes what that test showed and has only passed its tests, which use
+stand-ins for the game. **1.1.1 only**: on 1.0.0 it says so in the log and stays off. It needs KaeGae Core 0.9.4.
+
+| | |
+|---|---|
+| **Seen in the game** (0.1.0, 1.1.1, Fritchii v6.5, about 50 seconds as child Link in one place, at around 10 frames a second) | putting them on, webs, swings, letting go, skids, landings, the mod's own sounds, the poses on his bones |
+| **Not seen yet** | anything of 0.1.1; adult Link; another area in mid swing; talking to someone in mid swing; being dragged by something that moves; a normal frame rate; a real console |
+
+What 0.1.1 changes:
+
+- **The clock.** 0.1.0 took the system's clock for 19.2 MHz, but it runs at 31.25 MHz here, so everything in the mod went 1.63 times too fast. Now the mod asks the
+  system. Swings are slower than in 0.1.0: that is the original's speed.
+- **A slow frame can't make the next one slower.** At most four steps of the swing are worked out per frame (in the tests at most 108 rays; 0.1.0 needed up to 320 in the
+  game). Below 7.5 frames a second he therefore flies slower than the clock.
+- **Taken off it does next to nothing**: it looks at the buttons and leaves. No rays, no sound, nothing about his model.
+- **Webs, hands and the swing camera go with the picture of him.** The game draws his model where he was put one frame ago; in 0.1.0 the webs and the camera were ahead of it.
+- **Two lines in the log every 10 seconds**, also while off: see below.
 
 ## Controls
 
@@ -58,6 +73,18 @@ Link himself stays upright: the leaning is in his pose. For the animations the b
 changed, from when the web shooters are put on until about a second after they are taken off. The rules that keep this safe are at the top of `src/anim.c`.
 
 The mod claims no code cave and no memory of the game.
+
+## Is it slow because of this mod?
+
+Every 10 seconds the log gets two lines, whether the web shooters are on or off:
+
+```
+web shooters: 10 s, off, at work in 0 of 600 frames: 16.7 ms a frame, longest 21; ours 0.004 ms (0.02 %), longest 0.09; 0.0 rays, most 0; 0 rectangles
+web shooters: ours, us a frame: frame 0.4, input 2.1, move 0.1 (swing 0.0 with rays 0.0, pose 0.0, webs 0.0, sound 0.0), model 0.0, view 0.3, draw 0.0
+```
+
+(The numbers here are made up.) The first compares a whole frame with this mod's part of it; the second splits that part by event. Long frames with a small "ours" come from
+somewhere else, with one exception: what our rectangles cost the graphics card isn't in it, only how many there are.
 
 ## Building and testing
 
