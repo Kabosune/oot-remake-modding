@@ -217,7 +217,8 @@ static void advance(const WebOut *out, float dt) {
                 for (int j = 0; j < WEB_JOINTS; j++) {
                     play.off.j[j] = qmul(play.now.j[j], qconj(next.j[j]));
                     float turn = len(way_from(play.now.j[j], next.j[j]));       // a long way round takes longer (a somersault cut short)
-                    play.fade[j] = turn / QUICK > blend ? turn / QUICK : blend;
+                    bool hinge = (j >= J_ARM2_L && j <= J_ARM2_R) || (j >= J_LEG2_L && j <= J_LEG2_R);    // fading longer, these would bend the wrong way
+                    play.fade[j] = turn / QUICK > blend && !hinge ? turn / QUICK : blend;
                 }
                 play.since = 0;
                 play.off.move = sub(play.now.move, next.move);
