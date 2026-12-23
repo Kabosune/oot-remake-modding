@@ -124,6 +124,7 @@ class World:
         p.write(self.link + self.position, struct.pack("<3f", *self.pos))
         p.write(self.CCT + 0x100, struct.pack("<4f", *self.pos, 0))
         p.write(self.BODY + 0x200, struct.pack("<4f", 99, 99, 99, 0))        # not set
+        p.write(g.sdk.exports["sdk_rect_count"], bytes(4))                   # it stays as it was when nothing is drawn
         g.set_controller(buttons, lx, ly, 1000, 0)
         g.frame(actor=0xABC000 if gone else self.link)
         self.pos = list(self.f(self.CCT + 0x100, 3))
@@ -206,6 +207,9 @@ def check_web_shooters(fakes, tmp):
     for at in (0x18D4, 0x18E0):
         g.p.write(w.PARTP + at, struct.pack("<f", 500))
     w.swing()
+    before = len(g.rects())
+    w.frames(3, ZR)
+    assert before + len(g.rects()) > 20, "no web on the screen"
     assert g.p.u32(sym["ray_bad"]) == 0, "a query the game couldn't use"
     assert g.p.u32(sym["ray_ignore"]) == 0x1234 and g.p.u32(sym["ray_own"]) & 0x1000, "Link isn't left out of his own rays"
     assert g.p.u64(sym["ray_layers"]) == 0x802D5
@@ -225,6 +229,11 @@ def check_web_shooters(fakes, tmp):
         w.frame()
         if not w.held():
             break
+    w.frames(150)                                                            # the threads on the wall go after 4 seconds
+    w.eye, w.back = (0.0, 2.0, 5.0), (0.0, -1.0, 0.0)                         # nothing to aim at but the sky
+    w.frames(6)
+    assert not g.rects(), ("something is still drawn", len(g.rects()), g.rects()[:6], w.held(), g.p.log[-3:])
+    w.back = (0.0, 0.0, 1.0)
     assert not w.held() and w.pos[1] < 2, ("he never landed", w.pos, g.p.log[-3:])
     assert w.frame(A | L, lx=9000)[:2] == (A | L, 9000)
 

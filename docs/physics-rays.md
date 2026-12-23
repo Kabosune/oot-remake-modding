@@ -90,4 +90,7 @@ Not added: a new name is compiled into Core and needs a Core release. Until then
 | `PhysicsRayCast` | `0x80e86730` | high: three callers read the same way |
 | `vtable.RayQuery`, `vtable.RayFilter` | `0x8499fba0`, `0x84c51470` | high: the same callers |
 | `RidingPtr` | `0x84e9cfa8` | medium |
+| `XLinkSearchAndEmit`, `ELinkHandleFade`, `SLinkHandleFade` | `0x8045fd50`, `0x807dd920`, `0x807ec800` | high: how they were found is in [the webs' notes](../mods/web-shooters/tools/README.md), checked again in the dump |
+| `XLinkEventPools`, `XLinkEventPoolStrides` | `0x84ea41b0`, `0x84ea41c0` | high: both fade functions read them |
+| `ActorCreateRequest`, `ActorCreateMgrPtr`, `ActorTreeMgrPtr` | `0x80392a70`, `0x84eb1888`, `0x84eb0d90` | medium; only for the real webs, which are off |
 | fields of Link's component, the body and the actor, as above | | status bits high, event and riding medium |

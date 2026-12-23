@@ -3,9 +3,8 @@
 Spider-Man's web shooters with Fortnite's way of swinging, for Link in the Ocarina of Time remake, running on
 [KaeGae Core](../../api/README.md). A port of [GTA-6-Webshooters](https://github.com/dreddsy/GTA-6-Webshooters) by dreddsy.
 
-**Status, 22 December 2026: version 0.1.0, in the making. Not tried in the game yet and not released.** The game side (this page) passes its module tests.
-The swing core is in. Until the webs, the sounds and the poses are joined in, [src/fallback.c](src/fallback.c) stands in for them: no visible webs, no
-sound and the game's own animations. **1.1.1 only**: on 1.0.0 it says so in the log and stays off.
+**Status, 22 December 2026: version 0.1.0, in the making. Not tried in the game yet and not released.** It passes its module tests.
+The swing core, the webs and the sounds are in. The poses are not yet: until then Link keeps the game's own animations. **1.1.1 only**: on 1.0.0 it says so in the log and stays off.
 
 ## Controls
 
@@ -26,8 +25,8 @@ Mouse Grab uses the left mouse button too: switch one of them off.
 
 ## Settings
 
-Size of the world, web range, swing strength, gravity, wait between webs, swing camera and its strength, sound volume, web look, aim marker, and for
-testing: how Link is moved, whether he is turned, whether his whole body leans, a debug overlay and a detailed log.
+Size of the world, web range, swing strength, gravity, wait between webs, swing camera and its strength, sound volume, own or the game's sounds, aim marker,
+dust, and for testing: web timing, how Link is moved, whether he is turned, whether his whole body leans, a debug overlay and a detailed log.
 
 ## How it works
 
@@ -35,7 +34,7 @@ testing: how Link is moved, whether he is turned, whether his whole body leans, 
 |---|---|
 | [src/web.h](src/web.h) | the interface between the parts |
 | [src/swing.c](src/swing.c) | the swing core: rope, aiming, states, camera, choice of clip |
-| [src/web_tune.h](src/web_tune.h) | the player's settings for the part that draws |
+| [src/strand.c](src/strand.c), [src/sound.c](src/sound.c) | the webs on screen, dust, sounds: see [tools/README.md](tools/README.md) |
 | [src/main.c](src/main.c) | joins the parts on Core's events, moves Link, the camera, the overlay |
 | [src/game.c](src/game.c) | the game's physics rays, the actors they hit, turning Link, his fall distance, whether he is free |
 | [src/settings.c](src/settings.c) | the settings page, buttons, keyboard and mouse |
@@ -43,7 +42,7 @@ testing: how Link is moved, whether he is turned, whether his whole body leans, 
 
 In every one of Link's movement updates the core gets where he is and last frame's camera, and answers where he should be. The mod puts him there with
 `kae_player_move` and sets his speed to zero, so that the game's gravity doesn't add up; when he is let go he gets the core's speed. All rays are
-cast on the game's thread. A ray asked for while drawing gets its answer one frame later. What was found in the game for this is in
+cast on the game's thread. What was found in the game for this is in
 [docs/physics-rays.md](../../docs/physics-rays.md).
 
 He is let go at once in events and talks, menus, water, on ladders and ledges, while riding, carrying, hurt or dead, when an area loads, and after 3 seconds
@@ -56,6 +55,7 @@ The mod claims no code cave and no memory of the game.
 ```
 python3 tools/kaemod.py mods/web-shooters --no-core --name "Web Shooters" --out web-shooters.zip
 python3 tests/test_web_shooters.py         # the swing core
+python3 tests/web-shooters-look/run.py    # webs and sounds
 python3 tests/test_web_shooters_game.py    # the module in a fake game
 ```
 

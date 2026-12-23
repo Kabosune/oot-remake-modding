@@ -4,7 +4,6 @@
 #include <kaegae.h>
 
 #include "web.h"
-#include "web_tune.h"
 
 static inline float web_sqrt(float v) {   // __builtin_sqrtf would become an import
     float out;
@@ -21,7 +20,6 @@ extern GameParts game_parts;
 typedef struct {
     int count;            // rays since the last game_rays_begin
     float us;             // what they took, in microseconds
-    int refused;          // rays asked for on the render thread that had no answer yet
     bool hit;             // the newest ray
     WebHit last;
     int layer, material;  // of what it hit
@@ -33,7 +31,6 @@ uint64_t game_ticks(void);                                    // the system's cl
 bool game_start(void);                                        // false: not a game version this mod knows
 void game_link(const KaePlayer *link);                        // Link this frame (game's thread), before anything below
 void game_rays_begin(void);                                   // a new frame's rays, on the game's thread
-void game_draw_begin(void);                                   // the render thread starts drawing
 bool game_grounded(void);
 float game_body_height(void);
 V3 game_facing(void);
@@ -41,6 +38,9 @@ void game_turn(V3 fwd, V3 up);                                // up = (0, 1, 0):
 void game_clear_fall(void);                                   // what he has fallen so far counts as nothing
 const char *game_busy(void);                                  // why Link isn't free, or null
 void game_forget(void);                                       // Link was rebuilt: drop the actors webs hold on to
+
+// ---- strand.c, sound.c: their settings ----
+extern int web_opt_aim, web_opt_real, web_opt_dust, web_opt_own_sounds, web_opt_lag;
 
 // ---- settings.c ----
 bool settings_start(void);

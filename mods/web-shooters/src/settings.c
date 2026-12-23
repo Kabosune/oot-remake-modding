@@ -13,11 +13,10 @@
 static void changed(KaeItem *item, void *user);
 static void wear(KaeItem *item, void *user);
 
-static const char *const LOOKS[] = { "Best that works", "Simple lines", "Not drawn" };
 static const char *const MOVES[] = { "By position", "By velocity" };
 static const char *const LEANS[] = { "His pose only", "His whole body" };
 
-enum { WEAR, TOGGLE, SHOOT, CAMERA_KEY, JUMP, KEYS, SCALE, RANGE, SWING, GRAVITY, WAIT, CAMERA, CAMERA_POWER, VOLUME, LOOK, MARKER,
+enum { WEAR, TOGGLE, SHOOT, CAMERA_KEY, JUMP, KEYS, SCALE, RANGE, SWING, GRAVITY, WAIT, CAMERA, CAMERA_POWER, VOLUME, OWN_SOUNDS, MARKER, DUST, LAG,
        MOVE, TURN, LEAN, OVERLAY, DETAILS, COUNT };
 static KaeItem items[] = {
     [WEAR]         = { KAE_ACTION, "Put on / take off now", "The same as the buttons below.", 0, 0, 0, 0, 0, 0, 0, 0, wear, 0 },
@@ -34,8 +33,10 @@ static KaeItem items[] = {
     [CAMERA]       = TOG("Swing camera", "Moves back and widens with speed.", 1),
     [CAMERA_POWER] = NUM("Swing camera strength (%)", 0, 100, 10, 200, 10),
     [VOLUME]       = NUM("Sound volume (%)", 0, 100, 0, 200, 10),
-    [LOOK]         = PICK("Web look", 0, 0, 2, LOOKS),
+    [OWN_SOUNDS]   = TOG("Own sounds", "Off: the game's own sounds that come closest.", 1),
     [MARKER]       = TOG("Aim marker", "Shows where a web would stick.", 1),
+    [DUST]         = TOG("Dust", "On landings and wall hits.", 1),
+    [LAG]          = NUM("Web timing (frames)", "If webs swim against the world while the camera turns, try another one.", 1, 0, 3, 1),
     [MOVE]         = PICK("Link is moved", "Try the other one if he shakes or gets stuck.", 0, 1, MOVES),
     [TURN]         = TOG("Turn Link", "Off: the game keeps his heading.", 1),
     [LEAN]         = PICK("Link leans with", "His whole body: for testing, before the poses are in.", 0, 1, LEANS),
@@ -44,7 +45,6 @@ static KaeItem items[] = {
 };
 _Static_assert(sizeof items / sizeof *items == COUNT, "items");
 
-WebLook web_look = { 0, true };
 static int wear_asked;
 
 static void wear(KaeItem *item, void *user) { (void)item, (void)user; wear_asked = 1; }
@@ -58,7 +58,9 @@ static float part(int item) {   // a % setting as a factor, inside its limits wh
 static void changed(KaeItem *item, void *user) {
     (void)item, (void)user;
     web_tune = (WebTune){ part(SCALE), part(RANGE), part(SWING), part(GRAVITY), part(WAIT) * 10 / 1.5f, items[CAMERA].value ? part(CAMERA_POWER) : 0 };
-    web_look = (WebLook){ items[LOOK].value, items[MARKER].value != 0 };
+    int lag = items[LAG].value;
+    web_opt_aim = items[MARKER].value != 0, web_opt_dust = items[DUST].value != 0, web_opt_own_sounds = items[OWN_SOUNDS].value != 0;
+    web_opt_lag = lag < 0 ? 0 : lag > 3 ? 3 : lag;
 }
 
 bool settings_start(void) {

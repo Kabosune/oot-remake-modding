@@ -295,48 +295,17 @@ static bool cast(V3 from, V3 to, int kind, WebHit *hit) {
     return true;
 }
 
-// Rays asked for while drawing. The query needs several kB of stack and the render thread's size isn't known, so they are cast
-// on the game's thread instead: the n-th ray of a drawing gets the answer to the n-th ray of the one before.
-enum { DRAW_RAYS = 24 };
-static struct { V3 from, to; int kind; volatile int state; bool got; WebHit hit; } later[DRAW_RAYS];   // state: 0 empty, 1 asked, 2 answered
-static uintptr_t game_thread, draw_thread;
-static int draw_next;
-
-void game_draw_begin(void) {
-    draw_thread = this_thread();
-    draw_next = 0;
-}
+static uintptr_t game_thread;
 
 void game_rays_begin(void) {
     game_thread = this_thread();
     ray_stats.count = 0, ray_stats.us = 0;
-    for (int i = 0; i < DRAW_RAYS; i++)
-        if (__atomic_load_n(&later[i].state, __ATOMIC_ACQUIRE) == 1) {
-            V3 from = later[i].from, to = later[i].to;
-            later[i].got = web_ray(from, to, later[i].kind, &later[i].hit);
-            __atomic_store_n(&later[i].state, 2, __ATOMIC_RELEASE);
-        }
 }
 
+// Only on the game's thread: the query needs several kB of stack, and the render thread's size isn't known
 bool web_ray(V3 from, V3 to, int kind, WebHit *hit) {
-    if (!game_parts.rays || !finite3(from) || !finite3(to))
+    if (!game_parts.rays || !finite3(from) || !finite3(to) || this_thread() != game_thread)
         return false;
-    uintptr_t me = this_thread();
-    if (me != game_thread) {
-        if (me != draw_thread || draw_next >= DRAW_RAYS)
-            return false;
-        int i = draw_next++, state = __atomic_load_n(&later[i].state, __ATOMIC_ACQUIRE);
-        bool got = state == 2 && later[i].got;
-        if (got)
-            *hit = later[i].hit;
-        if (state != 1) {
-            later[i].from = from, later[i].to = to, later[i].kind = kind;
-            __atomic_store_n(&later[i].state, 1, __ATOMIC_RELEASE);
-        }
-        if (state != 2)
-            ray_stats.refused++;
-        return got;
-    }
     float dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, len = web_sqrt(dx * dx + dy * dy + dz * dz);
     if (len < 1e-4f)
         return false;

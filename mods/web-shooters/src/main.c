@@ -5,9 +5,9 @@
 // This file joins the parts (web.h). Each frame of the game:
 //   input        the buttons, sticks, keyboard and mouse, once; hides from the game what is the mod's
 //   player_move  one step of the swing core with Link, last frame's camera and the rays; then Link is moved, turned
-//                and given his speed, and the sounds get their tick. All rays are cast here, on the game's thread
-//   view         the swing camera on top of the game's; then his pose and where his hands are
-//   draw         the webs and the debug overlay, on the render thread, from a copy of the core's answer
+//                and given his speed, and the webs and sounds get their tick. All rays are cast here, on the game's thread
+//   view         the swing camera on top of the game's; then his pose
+//   draw         the debug overlay, on the render thread, from a copy of the core's answer (strand.c draws the webs itself)
 #include "game.h"
 
 #define VERSION "0.1.0"
@@ -33,6 +33,7 @@ static struct {
     V3 last_vel;
     const char *busy;
     WebMode mode;
+    V3 posed_at;                        // where he was when his pose was made
     float lost;                         // seconds with nothing under him
     int look_down;
     float step_us, log_wait;
@@ -41,7 +42,7 @@ static struct {
 
 static WebOut out;                      // the core's answer, the game's thread only
 static WebOut shown[3];                 // copies for the other threads; the newest is shown[newest]
-static V3 hands[2];
+static V3 hands[2];                      // for the webs, the game's thread only
 static volatile int newest;
 
 static const char *const MODES[] = { "off", "ready", "swing", "air", "skid" };
@@ -76,10 +77,11 @@ static void on_frame(void *user) {
     if (m.since_move < 1000 && ++m.since_move == QUIET_FRAMES + 1) {
         // paused or loading: nothing is drawn or heard, and the swing waits. If Link comes back as another actor it is over
         m.tick = 0, m.pressed = 0;
-        if (m.sound) {
-            WebOut still = { .mode = out.mode, .clip = -1 };
-            web_sound_tick(&still, 0);
-        }
+        static const WebOut nothing = { .mode = WEB_OFF, .clip = -1 };
+        if (m.strand)
+            web_strand_draw(&nothing, hands);
+        if (m.sound)
+            web_sound_tick(&nothing, 0);
     }
 }
 
@@ -159,6 +161,19 @@ static void hold(const KaePlayer *link, V3 now, float dt) {
         game_turn(out.fwd, up);
 }
 
+static void place_hands(void) {
+    V3 at = out.pos;
+    for (int i = 0; i < 2; i++) {
+        V3 hand;
+        if (m.anim && web_anim_hand(i, &hand) && ok3(hand)) {   // from his newest pose, a frame old: he has moved on since
+            hands[i] = (V3){ hand.x + at.x - m.posed_at.x, hand.y + at.y - m.posed_at.y, hand.z + at.z - m.posed_at.z };
+        } else {   // about where a raised hand is
+            float side = i ? -0.25f : 0.25f;
+            hands[i] = (V3){ at.x + m.r.x * side, at.y + 0.95f * game_body_height(), at.z + m.r.z * side };
+        }
+    }
+}
+
 static void on_player_move(const KaePlayer *link, void *user) {
     (void)user;
     uint64_t now = game_ticks();
@@ -223,6 +238,9 @@ static void on_player_move(const KaePlayer *link, void *user) {
     if (m.holding || out.safe_fall)
         game_clear_fall();
     say_changes();
+    place_hands();
+    if (m.strand)
+        web_strand_draw(&out, hands);
     if (m.sound)
         web_sound_tick(&out, settings_volume());
     m.step_us = (float)(game_ticks() - now) / 19.2f;
@@ -256,16 +274,7 @@ static void on_view(KaeView *view, void *user) {
             view->fovy = fov;
     }
     if (m.since_move <= QUIET_FRAMES && m.anim && m.actor)
-        web_anim_apply((uint64_t)(uintptr_t)m.actor, o);
-    for (int i = 0; i < 2; i++) {
-        V3 hand;
-        if (m.anim && web_anim_hand(i, &hand) && ok3(hand)) {
-            hands[i] = hand;
-        } else {   // about where a raised hand is
-            float side = i ? -0.25f : 0.25f;
-            hands[i] = (V3){ o->pos.x + m.r.x * side, o->pos.y + 1.3f, o->pos.z + m.r.z * side };
-        }
-    }
+        web_anim_apply((uint64_t)(uintptr_t)m.actor, o), m.posed_at = o->pos;
 }
 
 // ---- drawing ----
@@ -279,7 +288,7 @@ static void overlay(const WebOut *o) {
          ? (double)length((V3){ o->strand[0].to.x - o->strand[0].from.x, o->strand[0].to.y - o->strand[0].from.y, o->strand[0].to.z - o->strand[0].from.z }) : 0.0);
     LINE("aim %s, last ray %s %.1f m, layer %d, material %d%s\n", o->aim_ok ? "ok" : "none", ray_stats.hit ? "hit" : "missed",
          (double)ray_stats.last.dist, ray_stats.layer, ray_stats.material, ray_stats.last.actor ? ", an actor" : "");
-    LINE("%d rays %.0f us, step %.0f us, late rays %d\n", ray_stats.count, (double)ray_stats.us, (double)m.step_us, ray_stats.refused);
+    LINE("%d rays %.0f us, step %.0f us\n", ray_stats.count, (double)ray_stats.us, (double)m.step_us);
     LINE("Link: %s\n", m.busy ? m.busy : "free");
     LINE("off:%s%s%s%s%s%s%s%s", game_parts.rays ? "" : " rays", m.strand ? "" : " webs", m.sound ? "" : " sound", m.anim ? "" : " poses",
          game_parts.turn ? "" : " turning", game_parts.falls ? "" : " fall damage", game_parts.events ? "" : " events", game_parts.riding ? "" : " riding");
@@ -290,12 +299,7 @@ static void overlay(const WebOut *o) {
 
 static void on_draw(const KaeFrame *frame, void *user) {
     (void)frame, (void)user;
-    game_draw_begin();
     const WebOut *o = &shown[__atomic_load_n(&newest, __ATOMIC_ACQUIRE)];
-    if (m.since_move <= QUIET_FRAMES && m.strand && web_look.look != 2 && !kae_menu_open()) {
-        V3 from[2] = { hands[0], hands[1] };
-        web_strand_draw(o, from);
-    }
     if (settings_overlay())
         overlay(o);
 }
@@ -323,7 +327,7 @@ static int start(void) {
     m.anim = web_anim_init();
     web_log("web shooters: poses %s", m.anim ? "ready" : "OFF, the game's own animations");
     if (kae_on_draw(on_draw, 0, 0) != KAE_OK)
-        web_log("web shooters: Core can't draw here: no webs on screen");
+        web_log("web shooters: Core can't draw here: no overlay");
     if (!settings_start())
         web_log("web shooters: Core refused the settings page: everything at its default");
     web_log("web shooters: started, L + D-pad right or F8 puts them on");
