@@ -35,5 +35,5 @@ may have changed.
 
 ## Tests without game files
 
-`python3 tests/test_byml.py`, `test_zsmod.py`, `test_msbtmod.py`, `test_kaegae_tools.py`, `test_kaegae_symbols.py`,
+`python3 tests/test_byml.py`, `test_zsmod.py`, `test_msbtmod.py`, `test_navmesh.py`, `test_kaegae_tools.py`, `test_kaegae_symbols.py`,
 `test_kaegae_unit.py` (needs clang) and `test_kaegae_modules.py` (needs clang, lld, llvm and Unicorn). Python 3.11 or newer.

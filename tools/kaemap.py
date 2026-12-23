@@ -58,6 +58,7 @@ WAY_OUT = [(0.0, 3.5), (0.0, 9.0)]   # x, z: from inside the exit's trigger area
 SURFACES = {"dirt": 1, "grass": 2, "sand": 3, "snow": 5, "stone": 7, "metal": 10, "wood": 14, "ice": 15}   # numbers in
 # the game's collision files, named after the pieces that use them (house floors 14, ladders 10, cliffs 7, ivy 2, ...)
 PHSH = "Phive/Shape/Dcc/{}__Physical.Nin_Ounce_NVN2.bphsh.zs"
+FLAG_BODY = f"Phive/RigidBodyEntityParam/{bt.FLAG}_Physical.phive__RigidBodyEntityParam.bgyml"
 MODEL_VIEW = 400.0      # metres a model is drawn from (the stone block's own: 80)
 MODEL_REACH = 64.0      # metres from the models' middle where a vertex is still exact to 3 cm
 BLOCK_LIGHT = 0.5       # Minecraft's pictures are brighter than the game's own textures: pale at noon at full light (S43), right at half (S45, S46)
@@ -70,7 +71,10 @@ ENEMY_ROOM = 2.0        # metres free above a block world's enemy_floor: a Wolfo
 WALL_ROOM = 0.4         # metres enemy_floor should stay off blocks that stand beside it
 WOOD, SOIL = "Material_Wood_Thick", "Material_Soil"   # what the boxes count as: Stalchildren don't rise through Wood or Stone
 LAST_SCENE = "ZoraRiver_Child"      # the last row of the game's scene list (GameBancInfo, 1.1.1)
+ENEMY_BODY = {"EnableLayerHitMask": "HitOnlyCharacter", "EnableSubLayerHitMask": "HitOnlyEnemy",   # what an enemy_ramp touches: as the
+              "LayerEntity": "GroundHighRes", "SubLayerEntity": "AirWall"}   # game's AirWallEnemy, on a body that isn't static (H5, H6)
 KEYS = {"enemy": {"actor", "at", "yaw"},
+        "enemy_ramp": {"from", "to", "up"},
         "box": {"from", "to", "mirror", "visible", "solid"},
         "stairs": {"from", "to", "mirror", "visible", "solid", "steps", "up"},
         "mesh": {"file", "at", "visible", "solid"},
@@ -201,6 +205,70 @@ def _enemies(m):
     return out
 
 
+def _enemy_faces(m):
+    faces = m.get("enemy_faces")
+    if faces is None:
+        return None
+    if m.get("enemy_floor") is not None:
+        raise MapError("enemy_floor and enemy_faces: use one of them")
+    try:
+        faces = [[tuple(float(v) for v in p) for p in f] for f in faces]
+        if not faces or any(len(p) != 3 for f in faces for p in f) or not np.isfinite([v for f in faces for p in f for v in p]).all():
+            raise TypeError
+    except (TypeError, ValueError):
+        raise MapError("enemy_faces is a list of faces, each a list of corners [x, y, z]") from None
+    try:
+        navmesh.join(faces)
+    except ValueError as e:
+        raise MapError(f"enemy_faces: {e}") from None
+    return faces
+
+
+def _enemy_ramps(m):
+    out = []
+    for n, e in enumerate(m.get("enemy_ramp", []), 1):
+        where = f"enemy_ramp {n}"
+        try:
+            lo, hi = [float(v) for v in e["from"]], [float(v) for v in e["to"]]
+        except (KeyError, TypeError, ValueError):
+            raise MapError(f"{where}: needs from = [x, y, z], to = [x, y, z] and up") from None
+        if set(e) - KEYS["enemy_ramp"] or len(lo) != 3 or len(hi) != 3 or not np.isfinite(lo + hi).all() or any(a >= b for a, b in zip(lo, hi)) \
+                or e.get("up") not in ("+x", "-x", "+z", "-z"):
+            raise MapError(f'{where}: every number in `from` must be below the one in `to`, and up is "+x", "-x", "+z" or "-z"')
+        axis = "xyz".index(e["up"][1])
+        if (hi[1] - lo[1]) - (hi[axis] - lo[axis]) > 1e-6:
+            raise MapError(f"{where}: is steeper than 45 degrees, make it at least as long as it is high")
+        out.append({"lo": lo, "hi": hi, "up": e["up"]})
+    return out
+
+
+def ramp_top(ramp):
+    """An enemy_ramp's slope as two triangles facing up."""
+    lo, hi, axis = ramp["lo"], ramp["hi"], "xyz".index(ramp["up"][1])
+    high = hi[axis] if ramp["up"][0] == "+" else lo[axis]
+    a, b, c, d = [(x, hi[1] if (x, z)[axis // 2] == high else lo[1], z)
+                  for x, z in ((lo[0], lo[2]), (lo[0], hi[2]), (hi[0], hi[2]), (hi[0], lo[2]))]
+    return np.array([(a, b, c), (a, c, d)], float)
+
+
+def ramp_triangles(ramp):
+    """An enemy_ramp's slope and its two sides, facing out. The step covers its back."""
+    lo, hi, axis = ramp["lo"], ramp["hi"], "xyz".index(ramp["up"][1])
+    foot, top = (lo[axis], hi[axis]) if ramp["up"][0] == "+" else (hi[axis], lo[axis])
+    out = list(ramp_top(ramp))
+    for side, sign in ((lo[2 - axis], -1), (hi[2 - axis], 1)):
+        tri = np.zeros((3, 3))
+        tri[:, 2 - axis], tri[:, axis], tri[:, 1] = side, (foot, top, top), (lo[1], hi[1], lo[1])
+        out.append(tri if np.cross(tri[1] - tri[0], tri[2] - tri[0])[2 - axis] * sign > 0 else tri[::-1])
+    return np.array(out)
+
+
+def enemy_ramp_triangles(m):
+    """All of a map's enemy_ramps."""
+    got = [ramp_triangles(r) for r in m.get("enemy_ramps") or []]
+    return np.concatenate(got) if got else np.zeros((0, 3, 3))
+
+
 def scene_name(name):
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{2,39}", name) or bt.DEKU in name:
         raise MapError("scene: 3 to 40 letters, digits or _, starting with a letter, and not the Deku Tree's name")
@@ -214,10 +282,10 @@ def box_material(m):
 
 def load_map(path):
     """-> {"scene", "name", "tile", "boxes": [{"lo", "hi", "visible", "solid"}], "materials", "meshes",
-    "night_spawns", "enemies": [{"actor", "at", "yaw"}], "enemy_floor": [[x, z], [x, z]] or None}, all in metres from
-    Link's arrival."""
+    "night_spawns", "enemies": [{"actor", "at", "yaw"}], "enemy_floor": [[x, z], [x, z]] or None,
+    "enemy_faces": [[(x, y, z), ...], ...] or None, "enemy_ramps": [{"lo", "hi", "up"}]}, all in metres from Link's arrival."""
     m = tomllib.loads(Path(path).read_text(encoding="utf-8"))
-    unknown = set(m) - {"scene", "name", "tile", "lighting", "night_spawns", "enemy", "enemy_floor", "box", "stairs",
+    unknown = set(m) - {"scene", "name", "tile", "lighting", "night_spawns", "enemy", "enemy_floor", "enemy_faces", "enemy_ramp", "box", "stairs",
                         "box_material", "mesh", "material", "blocks", "night_light"}
     if unknown:
         raise MapError(f"unknown setting: {', '.join(sorted(unknown))}")
@@ -275,6 +343,7 @@ def load_map(path):
         except (KeyError, TypeError, ValueError):
             raise MapError("enemy_floor needs from = [x, z] and to = [x, z], the lower numbers in from") from None
     return {"box_material": m.get("box_material"), "night_spawns": m.get("night_spawns"), "enemies": _enemies(m), "enemy_floor": ground,
+            "enemy_faces": _enemy_faces(m), "enemy_ramps": _enemy_ramps(m),
             "scene": scene, "name": m.get("name", scene), "tile": tile, "lighting": m.get("lighting", "field"), "night_light": night_light, "boxes": boxes,
             "materials": materials, "meshes": meshes, "blocks": blocks}
 
@@ -466,7 +535,7 @@ def enemy_ground(solid, tris, lo, hi):
         up = [h for h, faces_up in crossed.get((i, j), []) if faces_up]
         if not any(abs(h) <= ENEMY_STEP for h in up):
             here = f"the ground is at y {min(up, key=abs):.2f}" if up else "there is no ground"
-            return [f"{flat}: at x {xs[i]:.1f}, z {zs[j]:.1f} {here}. Slopes and steps need a walking mesh the builder can't make"]
+            return [f"{flat}: at x {xs[i]:.1f}, z {zs[j]:.1f} {here}. Slopes and steps need `enemy_faces`"]
     points = near.reshape(-1, 3)
     inside = (points[:, 0] > x0) & (points[:, 0] < x1) & (points[:, 2] > z0) & (points[:, 2] < z1)
     tall = [(x, h, z) for x, h, z in points[inside] if ENEMY_STEP < h < HEADROOM]
@@ -474,6 +543,41 @@ def enemy_ground(solid, tris, lo, hi):
     if tall:
         x, h, z = max(tall, key=lambda t: t[1])
         return [f"{flat}: a model reaches up to y {h:.2f} at x {x:.1f}, z {z:.1f}"]
+    return []
+
+
+def face_height(face, x, z):
+    """The height of a flat face (corners) at (x, z), or None outside it."""
+    nx, ny, nz = navmesh.normal(list(face))
+    side = [(z1 - z0) * (x - x0) - (x1 - x0) * (z - z0) for (x0, _, z0), (x1, _, z1) in zip(face, face[1:] + face[:1])]
+    if min(side) < -1e-6 < 1e-6 < max(side):
+        return None
+    mid = np.mean(face, 0)
+    return mid[1] - (nx * (x - mid[0]) + nz * (z - mid[2])) / ny
+
+
+def faces_ground(solid, tris, ramps, faces, cell=0.1):
+    """What is wrong with the ground under `enemy_faces`: everywhere solid ground (boxes, models or an enemy_ramp) within
+    ENEMY_STEP of the face, and nothing solid from there up to HEADROOM."""
+    only = np.concatenate([ramp_top(r) for r in ramps]) if ramps else np.zeros((0, 3, 3))
+    for k, face in enumerate(faces, 1):
+        lo, hi = np.min(face, 0), np.max(face, 0)
+        xs, zs = (np.linspace(lo[i] + 1e-3, hi[i] - 1e-3, max(int((hi[i] - lo[i]) / cell) + 1, 3)) for i in (0, 2))
+        ours, theirs = surfaces(tris, xs, zs), surfaces(only, xs, zs)
+        near = [(a, b) for a, b in solid if a[0] <= hi[0] and b[0] >= lo[0] and a[2] <= hi[2] and b[2] >= lo[2]]
+        for i, x in enumerate(xs):
+            for j, z in enumerate(zs):
+                y = face_height(face, x, z)
+                if y is None:
+                    continue
+                here = [(a[1], b[1]) for a, b in near if a[0] <= x <= b[0] and a[2] <= z <= b[2]]
+                up = [b for _, b in here] + [h for h, faces_up in ours.get((i, j), []) + theirs.get((i, j), []) if faces_up]
+                at = f"enemy_faces: face {k} is at y {y:.2f} at x {x:.1f}, z {z:.1f}"
+                if not any(abs(h - y) <= ENEMY_STEP for h in up):
+                    return [f"{at}, but " + (f"the ground there is at y {min(up, key=lambda h: abs(h - y)):.2f}" if up else "there is no ground")]
+                if any(a < y + HEADROOM and b > y + ENEMY_STEP for a, b in here) \
+                        or any(ENEMY_STEP < h - y < HEADROOM for h, _ in ours.get((i, j), [])):
+                    return [f"{at}, and something solid stands there or hangs less than {HEADROOM} m above it"]
     return []
 
 
@@ -552,6 +656,10 @@ def check_map(m):
         if ground and level is not None and not (ground[0][0] <= x <= ground[1][0] and ground[0][1] <= z <= ground[1][1]
                                                  and abs(y - level) <= 1):
             warnings.append(f"{e['actor']} at {e['at']} stands outside enemy_floor: it can't find its way there")
+        if m.get("enemy_faces") and not any(h is not None and abs(y - h) <= 1 for h in (face_height(f, x, z) for f in m["enemy_faces"])):
+            warnings.append(f"{e['actor']} at {e['at']} stands outside enemy_faces: it can't find its way there")
+    if m.get("enemy_faces"):
+        errors += faces_ground(solid, tris, m["enemy_ramps"], m["enemy_faces"])
     if m["enemy_floor"] and m.get("blocks"):
         errors += wrong
         (x0, z0), (x1, z1) = m["enemy_floor"]
@@ -560,10 +668,11 @@ def check_map(m):
             warnings.append(f"blocks stand within {WALL_ROOM} m of enemy_floor: enemies may push against them")
     elif m["enemy_floor"]:
         errors += enemy_ground(solid, tris, *m["enemy_floor"])
-    elif m["night_spawns"] or m["enemies"]:
+    elif not m.get("enemy_faces") and (m["night_spawns"] or m["enemies"]):
         warnings.append("no enemy_floor: enemies would use the Deku Tree's walking routes, which don't fit this map")
+    hidden = enemy_ramp_triangles(m)
     near = most_nearby(m, blocks, SCENE_OBJECTS + len(parts) + (len(mesh_parts(tris)) if len(tris) else 0) + len(m["enemies"])
-                       + len(models(m)) + len(block_models(m)))
+                       + (len(mesh_parts(hidden)) if len(hidden) else 0) + len(models(m)) + len(block_models(m)))
     if near > MANY_NEARBY:
         (errors if near > MAX_NEARBY else warnings).append(
             f"{near} objects near one spot{f', over {MAX_NEARBY}' if near > MAX_NEARBY else ''}: the game keeps {OBJECT_LIST} and skips "
@@ -638,9 +747,9 @@ def exit_trigger(static):
                    for k in ("AiGroups", "FarDeleteGroups", "SimultaneousGroups")}
 
 
-def mesh_host(game, name, tris, surface):
-    """A collision host (a flag copy, as for boxes) whose shape is a mesh: `tris` in metres from the host.
-    -> (files, size table entries)."""
+def mesh_host(game, name, tris, surface, body=None):
+    """A collision host (a flag copy, as for boxes) whose shape is a mesh: `tris` in metres from the host. `body` changes
+    lines of its rigid body, in a file of its own: the hosts otherwise share the flag's. -> (files, size table entries)."""
     pack, entries = bt.flag_copy(game, name, [])
     sarc = zstool.Sarc(pack)
     files = {n: sarc.read(n) for n in sarc.names()}
@@ -654,6 +763,15 @@ def mesh_host(game, name, tris, surface):
     shape["PhshMesh"] = [{"PhshMeshPath": f"Work/Phive/Shape/Dcc/{name}__Physical.phsh"}]
     files[at] = byml.dumps(shape)
     entries[at] = bt.shape_entry(files[at]) + 4096
+    if body:
+        own = FLAG_BODY.replace(bt.FLAG, name)
+        old, control = files.pop(FLAG_BODY), f"Phive/ControllerSetParam/{name}.phive__ControllerSetParam.bgyml"
+        files[own] = byml.dumps({**byml.loads(old), **body})
+        entries[own] = bt.rstb_entry(game, FLAG_BODY) + len(files[own]) - len(old) + 1024
+        chain = byml.loads(files[control])
+        chain["RigidBodyEntityNamePathAry"][0]["FilePath"] = "Work/" + own.replace(".bgyml", ".gyml")
+        entries[control] += 2 * len(name)
+        files[control] = byml.dumps(chain)
     like = phsh.split(game.raw(PHSH.format(kaemesh.FMDB)))                       # for its type table and header
     kinds, which = np.unique(surface, return_inverse=True)
     entry = b"".join(struct.pack("<4I", k, 0, 0x200 if k == SURFACES["stone"] else 0, 0) for k in kinds)
@@ -740,16 +858,25 @@ def build(m, game, out, scene=None):
         entries.update(e)
         names.append(name)
     tris, surface = solid_triangles(m)
-    for i, ix in enumerate(mesh_parts(tris) if len(tris) else []):
-        name = f"{tag}_Mesh_{i:02d}"
-        lo, hi = tris[ix].min((0, 1)), tris[ix].max((0, 1))
+
+    def add_mesh(name, tris, surface, body=None):
+        """-> where it has to be placed"""
+        lo, hi = tris.min((0, 1)), tris.max((0, 1))
         at = np.round([(lo[0] + hi[0]) / 2, lo[1] - 6.0, (lo[2] + hi[2]) / 2])
-        st["Actors"].append(bt.placed(name, np.add(bt.SPAWN, at)))
-        f, e = mesh_host(game, name, tris[ix] - at, surface[ix])
+        f, e = mesh_host(game, name, tris - at, surface, body)
         files.update(f)
         entries.update(e)
         extra[f"Pack/Actor/{name}.pack.zs"] = 512 * 1024
         names.append(name)
+        return at
+
+    for i, ix in enumerate(mesh_parts(tris) if len(tris) else []):
+        name = f"{tag}_Mesh_{i:02d}"
+        st["Actors"].append(bt.placed(name, np.add(bt.SPAWN, add_mesh(name, tris[ix], surface[ix]))))
+    hidden, late = enemy_ramp_triangles(m), []
+    for i, ix in enumerate(mesh_parts(hidden) if len(hidden) else []):
+        name = f"{tag}_EnemyRamp_{i:02d}"
+        late.append((name, add_mesh(name, hidden[ix], np.full(len(ix), SURFACES["wood"]), ENEMY_BODY)))
     files.update(bt.host_rows(game, names, bt.FLAG_HEAP + 2 * 1024 * 1024))
     blocks = tiles(m) + fillers(m)
     dy["Actors"] += [bt.cube_actor(lo, hi, bt.SPAWN) for lo, hi in blocks]
@@ -783,6 +910,8 @@ def build(m, game, out, scene=None):
             add_model(f"{tag}_Blocks_{i:02d}", look, part, at, f"{tag}_Blocks_00" if i else None, m["blocks"]["sharp"])
     for e in m["enemies"]:                                    # last: the other placement hashes are the same with and without them
         st["Actors"].append(bt.placed(e["actor"], np.add(bt.SPAWN, e["at"]), extra={"Rotate": [0.0, float(np.radians(e["yaw"])), 0.0]}))
+    for name, at in late:
+        st["Actors"].append(bt.placed(name, np.add(bt.SPAWN, at)))
     banc = game.byml(bt.DEKU_BANC)
     for k, v in bt.S6_BANC.items():
         if v is None:
@@ -822,6 +951,9 @@ def build(m, game, out, scene=None):
             raise MapError(wrong[0])
         files[NAVMESH.replace(bt.DEKU, scene)] = (navmesh.flat(game.raw(navmesh.SAGE_ROOM), lo, hi, bt.SPAWN[1] + level),
                                                   byml.frame_dict_id(game.r / navmesh.SAGE_ROOM))
+    if m.get("enemy_faces"):
+        faces = [[tuple(np.add(bt.SPAWN, p)) for p in f] for f in m["enemy_faces"]]
+        files[NAVMESH.replace(bt.DEKU, scene)] = navmesh.build(game.raw(navmesh.SAGE_ROOM), faces), byml.frame_dict_id(game.r / navmesh.SAGE_ROOM)
     triangles = f" and {len(tris)} triangles" if m["meshes"] else ""
     made = f", {len(made)} models" if made else ""
     bt.write_mod(out, files, game, [f"{m['name']}: {len(solid)} collision boxes{triangles} on {len(names)} hosts, "
@@ -860,6 +992,9 @@ def verify(mod, game):
     bad += nightlight.problems(r, game, byml.loads(settings[0].read_bytes()).get("WorldMgrName", ""), rstb.get, vanilla.get)
     if main != f"Work/Banc/Scene/{scene}/{scene}.bcett.json":
         bad.append(f"the scene settings' Banc.Main is {main}")
+    walk = zsmod.unzs((r / new(NAVMESH)).read_bytes(), game.dicts)[0] if (r / new(NAVMESH)).is_file() else b""
+    if len(walk) == navmesh.SIZE:                          # one of ours, not a copy of the Deku Tree's
+        bad += [f"the walking mesh: {x}" for x in navmesh.problems(walk)]
     actors = []
     for rel in (new(bt.DEKU_S), new(bt.DEKU_D)):
         table = read(rel)
@@ -930,9 +1065,16 @@ def _verify_host(name, sarc, rstb, r, game):
         control = byml.loads(sarc.read(inside(physics["ControllerSetPath"])))
         shape = inside(next(s for s in control["ShapeNamePathAry"] if s["Name"] == "Physical")["FilePath"])
         raw = sarc.read(shape)
+        bodies = [inside(b["FilePath"]) for b in control["RigidBodyEntityNamePathAry"]]
+        moves = [byml.loads(sarc.read(b)).get("MotionType") for b in bodies]
     except (KeyError, StopIteration) as e:
         return [f"{name}: its pack points at something that isn't in it ({e!r})"]
     bad = []
+    if None in moves:
+        bad.append(f"{name}: a static body: no collision, because the scene has none baked in for it (B2, B3, H2)")
+    for b in bodies:
+        if rstb.get(b) < len(sarc.read(b)):
+            bad.append(f"{name}: no room for {b} in the size table")
     parsed = byml.loads(raw)
     n = sum(len(parsed.get(k) or []) for k in bt.PRIMITIVES)
     for part in parsed.get("PhshMesh") or []:

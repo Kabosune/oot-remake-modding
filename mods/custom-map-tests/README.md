@@ -1021,6 +1021,23 @@ Built with `tools/kaemap.py`, not `build_tests.py`. Results and what they mean: 
 | `KaeGae_Arena` | The plain arena; a save made without a map | Save and door work (22 Dec) |
 | `Zz_KaeGae_Arena` | The same with only the scene renamed | Save, door and way out work, and a save made there loads with the map removed (22 Dec) |
 
+## Enemies on slopes (H0 to H6, 22 Dec 2026)
+
+Built with `tools/kaemap.py` from the maps of `maps/hills/make.py`: the arena with a 1 m platform and a Wolfos on the floor beyond it. Claude's test runs, 1.1.1, Fritchii.
+What was seen, read and concluded: [map-builder.md](../../docs/map-builder.md#enemies-on-slopes).
+
+| Test | What it is | Result |
+|---|---|---|
+| H1 | Three joined faces, a visible ramp of 26.6 degrees | **The Wolfos goes up and down** |
+| H2 | A plain step with the game's `AirWallEnemy_Ridable` as an invisible ramp of 45 degrees | It stops at the step, 3 of 3 rounds. Most likely the static body has no collision, as in B2, B3 and B10 |
+| H3 | H1 at 45 degrees | **Up and down.** Link walks it too |
+| H4 | H2 at 26.6 degrees | Not run: H5 worked |
+| H5 | H1's ramp, invisible, on a body that only touches enemies | **Up and down, 2 of 2 fresh starts.** Link doesn't feel it |
+| H6 | H5 at 45 degrees | **Up and down, 2 of 2 fresh starts.** Link doesn't feel it and climbs the step as usual |
+| H0 | No platform, two joined level faces | Not run: only needed if H1 had failed |
+
+H0, H2 and H4 can't be built from the repo any more. The game's static wall was taken out of the builder.
+
 ## Dark Deku Tree (D1, D2, 22 Nov 2026)
 
 KaboWabo (22 Nov ~22:34 PT): "can you remove the baked in lighting in inside deku tree as a test map? so that its
