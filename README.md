@@ -111,6 +111,7 @@ say what's wrong with it.
 - [Audio, text, menus and cutscenes](docs/assets-audio-text-ui.md): where each is stored, what can be changed today and with which tools, and what's still unknown.
 - [Tuning data](docs/tuning.md): Link's movement, damage, healing, Epona, songs and the scene / item tables as data files; the script node catalogue; leftover debug modes; how enum hashes work.
 - [Models, skeletons, animations and cloth](docs/assets-models.md): how an actor finds its model and clips, what can be swapped or imported today, and with which tools.
+- [Emote clips](docs/emote-clips.md): how two GTA VI mods store Fortnite dances, and tools that turn dances and songs you have into a pack for the Emotes mod. None included.
 - [Animation graphs](docs/asb.md): the ASB format (version 0x41B), how a playback rate is attached, rules for editing by hand.
 - [Rays and Link's state](docs/physics-rays.md): asking the physics what is in a line and which actor it is, what Link is busy with, turning him, the system's clock (found for Web Shooters, which uses them in the game).
 - [Dynamic lights](docs/lights.md): the LocationalLight manager (point, spot and Navi's lights), a light's fields, making one at run time, how far lights reach, and Navi's glow.
@@ -148,6 +149,8 @@ tools/asbtool.py           read and check animation graphs (AS/*.root.asb)
 tools/rstb_set.py          raise entries in the resource size table for romfs mods whose files grew
 tools/kaemap.py            build a custom map from a text file (maps/), check it, draw a preview
 tools/kaeblocks.py         turn a Minecraft-style world (.glb) into a block map for kaemap.py
+tools/emoteclip.py         turn an emote clip you have (.vian) into a neutral JSON clip and check it
+tools/emotepack.py         turn a folder of your own dances and songs into a pack for the Emotes mod
 tools/gen_commands.py      regenerate the script-command table from a flat main
 tools/ghidra_label_commands.py  name those functions in Ghidra
 api/                       KaeGae, the proposed modding standard: the design, Core (api/core), its API (api/include)
