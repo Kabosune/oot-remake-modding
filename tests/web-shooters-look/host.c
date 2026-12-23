@@ -13,7 +13,6 @@
 extern int web_opt_aim, web_opt_real, web_opt_dust, web_opt_lag;
 float web_strand_slack(float *rope, float distance, float dt);
 void web_strand_shape(V3 a, V3 b, float slack, V3 *out, int n);
-bool web_strand_loose(V3 *free_end, V3 wall, float age);
 void web_thread_matrix(V3 a, V3 b, float m[12], float *length);
 bool web_clip_near(V3 *a, V3 *b, float near);
 bool web_clip_rect(float x0, float y0, float x1, float y1, float w, float h, float edge, float *t0, float *t1);
@@ -202,12 +201,6 @@ static void test_numbers(void) {
     CHECK(s == 0, "wound in: %f", s);
     CHECK(web_strand_slack(&rope, 5, 0.001f) <= 0.2501f, "never more than a twentieth");
 
-    V3 e = { 0, 10, 0 }, wall = { 10, 20, 0 };
-    CHECK(web_strand_loose(&e, wall, 0) && e.y == 10, "starts at the hand");
-    float before = 1e9f;
-    for (float t = 0.05f; t < 0.55f; t += 0.05f) { e = v3(0, 10, 0); CHECK(web_strand_loose(&e, wall, t), "%f", t); float d = len(sub(e, wall)); CHECK(d < before, "%f runs back", t); before = d; }
-    CHECK(!web_strand_loose(&e, wall, 0.55f), "gone");
-
     float m[12];
     V3 ends[4] = { { 1, 2, 3 }, { 1, 9, 3 }, { 5, 2, -7 }, { 1, 2, 3 } };
     for (int i = 0; i < 4; i++) {
@@ -264,8 +257,8 @@ static void test_picture(void) {
 
     // a wall across the middle hides that part, and only that
     boxes[0] = (Box){ { -20, 0, -20 }, { 20, 60, -18 } }; box_count = 1; rays = 0;
-    frames(1, &o, hand, &c); CHECK(rays <= 16, "%d rays a frame", rays);
-    frames(8, &o, hand, &c);
+    frames(1, &o, hand, &c); CHECK(rays <= 8, "%d rays a frame", rays);
+    frames(14, &o, hand, &c);
     CHECK(!covered(x, y, 3), "hidden behind the wall");
     project(&c, add(hand[0], mul(sub(to, hand[0]), 0.2f)), &x, &y);
     CHECK(covered(x, y, 2), "seen in front of it");
@@ -273,6 +266,19 @@ static void test_picture(void) {
     project(&c, add(hand[0], mul(sub(to, hand[0]), 0.44f)), &x, &y); CHECK(covered(x, y, 4), "seen up to the wall");
     project(&c, add(hand[0], mul(sub(to, hand[0]), 0.47f)), &x, &y); CHECK(!covered(x, y, 2), "and no further");
     box_count = 0;
+
+    // both hands: from between them
+    frames(14, &o, hand, &c); o.strand[0].hand = 1; frames(3, &o, hand, &c);
+    project(&c, mul(add(hand[0], hand[1]), 0.5f), &x, &y); CHECK(covered(x, y, 3), "from between the hands");
+    o.strand[0].hand = 0;
+
+    // let go: the free end is where the core has it, and it is gone in time
+    WebOut l = { .mode = WEB_AIR }; l.strand[1] = o.strand[0]; l.strand[1].loose = true; l.strand[1].age = 0.2f; l.strand[1].from = v3(1, 8, -12);
+    frame(&l, hand, &c); frame(&l, hand, &c);
+    project(&c, l.strand[1].from, &x, &y); CHECK(covered(x, y, 3), "the core's free end");
+    project(&c, hand[0], &x, &y); CHECK(!covered(x, y, 5), "off the hand");
+    l.strand[1].age = 0.56f; frame(&l, hand, &c); frame(&l, hand, &c);
+    CHECK(!covered(x, y, 5) && rect_count < 200, "gone, only the fan stays: %d", rect_count);
 
     // the camera inside the web, looking along it, behind it, and a broken position
     Cam odd[4] = { look(v3(0.31f, 1.5f, 0.02f), to, 0.873f), look(v3(0.3f, 1.4f, 0.01f), v3(0, 1.4f, 9), 0.873f), look(to, hand[0], 1.6f), look(v3(0, 60, -20), v3(0, 0, -20.5f), 0.4f) };
@@ -393,9 +399,13 @@ static void pictures(const char *folder) {
     WORLD(); o = web(hand[0], wall, n); shot(folder, "fan", &o, hand, feet, &close, 12);
     WORLD(); o = web(hand[0], wall, n); shot(folder, "side", &o, hand, feet, &side, 12);
     V3 away[2] = { add(hand[0], v3(0, -3, 3)), hand[1] }; frames(10, &o, away, &side); shot(folder, "slack", &o, hand, feet, &side, 1);
-    WORLD(); boxes[3] = (Box){ { -3, 0, -12 }, { 5, 17, -10 } }; box_count = 4; o = web(hand[0], wall, n); shot(folder, "behind", &o, hand, feet, &side, 12);
+    WORLD(); boxes[3] = (Box){ { -3, 0, -12 }, { 5, 17, -10 } }; box_count = 4; o = web(hand[0], wall, n); shot(folder, "behind", &o, hand, feet, &side, 20);
     WORLD(); o = web(hand[0], wall, n); frames(12, &o, hand, &side); o.mode = WEB_AIR; o.strand[1] = o.strand[0]; o.strand[0].on = false; o.strand[1].loose = true; o.strand[1].age = 0;
-    shot(folder, "loose", &o, hand, feet, &side, 9);
+    for (int i = 0; i < 9; i++) {           // as swing.c moves it
+        float t = o.strand[1].age, k = t / 0.55f; V3 e = add(hand[0], v3(0, -8 * t * t, 0));
+        o.strand[1].from = add(wall, mul(sub(e, wall), 1 - k * k)); if (i < 8) frames(1, &o, hand, &side);
+    }
+    shot(folder, "loose", &o, hand, feet, &side, 1);
     WORLD(); o = (WebOut){ .mode = WEB_READY, .aim_ok = true, .aim = wall }; shot(folder, "aim", &o, hand, feet, &c, 3);
 }
 

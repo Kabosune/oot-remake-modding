@@ -6,9 +6,9 @@ For `src/strand.c`, `src/sound.c` and the tools here. Everything is for game ver
 ## What there is
 
 - **Drawn webs** (always there): the web is projected with the game's camera and drawn in rectangles by KaeGae Core. Near the
-  camera it is a wound strand of four threads, far away one line at least a pixel wide. Up to 16 rays a frame per web hide
-  the parts behind walls; Link hides what is behind him. It shoots out in 0.09 s, sags a little when it goes slack, falls back
-  and thins out in 0.55 s after letting go, takes its brightness from the game's clock and fades into the haze with distance.
+  camera it is a wound strand of four threads, far away one line at least a pixel wide. At most 8 rays a frame for the live
+  web and its fan and 2 for a loose one hide the parts behind walls; Link hides what is behind him. It shoots out in 0.09 s, sags a little when it goes slack, thins out in
+  the 0.55 s the swing core lets it fall after letting go, takes its brightness from the game's clock and fades into the haze with distance.
   A fan of threads stays on the wall for 4 seconds. Limits: no see-through colours, no real light on it, no shadow.
 - **Real webs** (`web_opt_real`, off by default): the thread a Skulltula hangs from, the effect `HangingWeb`, on a small actor
   of ours, stretched between hand and wall in the way the game's `ExecuteSkulltulaSpiderThread` does. The game then draws, lights
@@ -25,7 +25,7 @@ For `src/strand.c`, `src/sound.c` and the tools here. Everything is for game ver
 - `web_strand_init()` inside the mod's start and before `web_sound_init()`: it subscribes to `view`, `draw` and `player_move`
   itself, so `mod.toml` needs those events.
 - `web_strand_draw()` and `web_sound_tick()` on the game's thread, once a frame, also while the mod is off.
-- `WebStrand.from` is the hand (for a loose web: the free end, where it was let go) and `to` the wall.
+- The live web starts at the given hand (between both if `hand` is 1); a loose one at `WebStrand.from`, which the core moves.
 - Settings to offer: `web_opt_aim`, `web_opt_real`, `web_opt_dust`, `web_opt_own_sounds` (0 / 1) and `web_opt_lag` (0 to 3: how many
   camera updates the picture is behind; 1 is a guess. If webs swim against the world while the camera turns, change it).
 - Under `[core.imports]`:

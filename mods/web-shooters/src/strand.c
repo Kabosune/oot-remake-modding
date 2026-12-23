@@ -87,6 +87,8 @@ static struct {
     float rope[2];                       // how long the web is thought to be: see slack()
     uint32_t next[2];                    // which points get their rays this time
     uint8_t seen[2][POINTS];
+    float edge[2][POINTS];
+    uint32_t turn;
     bool was_on, was_loose;
     V3 fan_wall;
     int fan_next;
@@ -112,15 +114,6 @@ void web_strand_shape(V3 a, V3 b, float slack, V3 *out, int n) {
         out[i] = lerp(a, b, t);
         out[i].y -= deep * 4 * t * (1 - t);
     }
-}
-
-// The loose web: its free end falls and the strand runs back to the wall. False once it is gone.
-bool web_strand_loose(V3 *free_end, V3 wall, float age) {
-    if (!(age < LOOSE_TIME)) return false;
-    float k = clamp(age / LOOSE_TIME, 0, 1);
-    V3 e = *free_end; e.y -= 8 * age * age;
-    *free_end = lerp(wall, e, 1 - k * k);
-    return true;
 }
 
 static bool behind_link(V3 eye, V3 p, const WebOut *out) {      // rays never hit Link: a capsule stands in for him
@@ -361,22 +354,26 @@ static float daylight(void) {            // 0 night .. 1 day; 1 if the clock can
     return clamp(minf(hour - 4, 19 - hour) / 2, 0, 1);
 }
 
-static void look_along(int i, V3 eye, Strand *s, const WebOut *out) {   // 8 rays a frame, so each point every third frame
-    for (int k = 0; k < 8; k++) {
-        int at = (int)(g.next[i]++ % POINTS);
+// The swing core needs most of the rays, so only a few here: 4 points of the live web a frame, 2 of the loose one, spread
+// along it, and 3 rays for one of the places where the live web goes behind something.
+static void look_along(int i, V3 eye, Strand *s, const WebOut *out) {
+    for (int k = 0; k < (i ? 2 : 4); k++) {
+        int at = (int)(g.next[i]++ * 7 % POINTS);
         g.seen[i][at] = !behind_link(eye, s->p[at], out) && can_see(eye, s->p[at]);
     }
-    for (int k = 0; k < POINTS; k++) { s->seen[k] = g.seen[i][k]; s->edge[k] = 0.5f; }
-    // where a piece goes behind something: three more rays find the edge to an eighth of the piece, for two pieces
-    for (int k = 0, left = 2; k + 1 < POINTS && left; k++) {
-        if (s->seen[k] == s->seen[k + 1]) continue;
-        float lo = 0, hi = 1; left--;
+    int edges = 0, pick = -1;
+    for (int k = 0; k + 1 < POINTS; k++) if (g.seen[i][k] != g.seen[i][k + 1]) edges++; else g.edge[i][k] = 0.5f;
+    if (!i && edges) pick = (int)(g.turn++ % (uint32_t)edges);
+    for (int k = 0; k + 1 < POINTS && pick >= 0; k++) {
+        if (g.seen[i][k] == g.seen[i][k + 1] || pick--) continue;
+        float lo = 0, hi = 1;
         for (int n = 0; n < 3; n++) {
             V3 p = lerp(s->p[k], s->p[k + 1], (lo + hi) / 2);
-            if ((!behind_link(eye, p, out) && can_see(eye, p)) == (s->seen[k] != 0)) lo = (lo + hi) / 2; else hi = (lo + hi) / 2;
+            if ((!behind_link(eye, p, out) && can_see(eye, p)) == (g.seen[i][k] != 0)) lo = (lo + hi) / 2; else hi = (lo + hi) / 2;
         }
-        s->edge[k] = (lo + hi) / 2;
+        g.edge[i][k] = (lo + hi) / 2;
     }
+    for (int k = 0; k < POINTS; k++) { s->seen[k] = g.seen[i][k]; s->edge[k] = g.edge[i][k]; }
 }
 
 static void dust(const WebOut *out, float dt) {
@@ -385,6 +382,10 @@ static void dust(const WebOut *out, float dt) {
     if (out->events & WEB_EV_HIT) web_link_emit("WallHit", EMIT_EFFECT, 0);
     g.skid_dust = out->mode == WEB_SKID ? g.skid_dust - dt : 0;
     if (out->mode == WEB_SKID && g.skid_dust <= 0) { g.skid_dust = 0.2f; web_link_emit("Rolling", EMIT_EFFECT, 0); }
+}
+
+static V3 grip(const WebStrand *w, const V3 hand[2]) {     // hand 1: both hands hold it
+    return w->hand ? lerp(hand[0], hand[1], 0.5f) : hand[0];
 }
 
 void web_strand_draw(const WebOut *out, const V3 hand[2]) {
@@ -403,9 +404,11 @@ void web_strand_draw(const WebOut *out, const V3 hand[2]) {
         Strand *to = &s->strand[i];
         bool on = w->on && finite3(w->from) && finite3(w->to) && len(sub(w->from, w->to)) < 120;
         V3 a = w->from, b = w->to; float slack = 0, thin = 1;
-        if (on && w->loose) { on = web_strand_loose(&a, b, w->age); thin = 1 - 0.7f * clamp(w->age / LOOSE_TIME, 0, 1); slack = on ? len(sub(a, b)) * 0.03f : 0; }
+        if (on && w->loose) {            // the core lets its free end fall and run back to the wall
+            on = w->age < LOOSE_TIME; thin = 1 - 0.7f * clamp(w->age / LOOSE_TIME, 0, 1); slack = len(sub(a, b)) * 0.03f;
+        }
         else if (on) {
-            a = hand[w->hand & 1]; if (!finite3(a)) a = w->from;
+            a = grip(w, hand); if (!finite3(a)) a = w->from;
             if (!g.was_on || w->age < dt) g.rope[i] = 0;
             slack = web_strand_slack(&g.rope[i], len(sub(b, a)), dt);
             b = lerp(a, b, clamp((w->age + dt) / SHOOT_TIME, 0, 1));
@@ -432,7 +435,7 @@ void web_strand_draw(const WebOut *out, const V3 hand[2]) {
             g.fan_age[cur] = 0;
         }
         fans[cur].p = live->to;          // the wall may move
-        fans[cur].out = unit(add(mul(live->normal, 0.8f), mul(unit(sub(hand[live->hand & 1], live->to), live->normal), 0.35f)), live->normal);
+        fans[cur].out = unit(add(mul(live->normal, 0.8f), mul(unit(sub(grip(live, hand), live->to), live->normal), 0.35f)), live->normal);
         g.fan_held[cur] = true;
         g.was_on = true;
     } else if (!live->on || live->loose) {
