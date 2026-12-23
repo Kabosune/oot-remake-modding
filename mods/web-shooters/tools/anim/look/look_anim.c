@@ -24,9 +24,13 @@ API int look_use(int unit) {                 // a new Link, standing in his rest
         ready = true;
     }
     memset(&play, 0, sizeof play), play.clip = -1;
+#ifdef HAS_CAMERA
+    play.look.wait = 3, play.look.cut = 1;   // as the mod starts
+#endif
     look_attach(&look_units[unit]);
     return 1;
 }
+API void look_again(int unit) { look_attach(&look_units[unit]); }      // Link made again (another area, the other age): what plays goes on
 // One frame: what the swing core says, then his model worked out. worlds: 12 floats a bone.
 API void look_step(int unit, float dt, const WebOut *out, const float *root, float *worlds) {
     Unit *u = &look_units[unit];

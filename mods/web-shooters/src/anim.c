@@ -675,10 +675,11 @@ static Look look_shares(const Frame *f) {
     float head = clampf(y, -.6f, 1.2f + hips + chest);                       // never further than the neck can follow by now
     return (Look){ s * hips, s * chest, s * head, s * clampf(y - head, 0, .35f) };
 }
+static float chin(const Frame *f) { return f->look_free > 0 ? f->age ? .1f : .3f : 0; }     // hanging he looks from under his hair: the head so far down, the eyes up again
 static void turn_head(Chain *c, const WebAnimFit *fit, const Frame *f, const Look *l) {
     float side = f->look_yaw < 0 ? -1 : 1, w = f->look[1];
     static const V3 X = { 1, 0, 0 }, Y = { 0, 1, 0 }, Z = { 0, 0, 1 };
-    Quat to = qmul(f->lean, qmul(turn_about(Y, l->head), qmul(turn_about(X, f->look_pitch + (f->look_free > 0 ? f->age ? .1f : .3f : 0)), turn_about(Z, -side * .13f))));   // the head a little on one side
+    Quat to = qmul(f->lean, qmul(turn_about(Y, l->head), qmul(turn_about(X, f->look_pitch + chin(f)), turn_about(Z, -side * .13f))));   // the head a little on one side
     Quat chest = qmul(c->q[J_SPINE2], qconj(fit->b[J_SPINE2])), turn = qmul(qconj(chest), to);
     float far = len(way_from(turn, ONE));
     if (far > 1.23f) turn = qmix(ONE, turn, 1.23f / far);                    // 76 degrees is as far as a neck goes
@@ -770,17 +771,22 @@ static void put_pose(Body *b, const Frame *f, const Mtx *root, float size) {
 
     for (int j = 0; j < WEB_JOINTS; j++) bone_set(b, j, b->bone[j], c.lq[j], c.lp[j]);
 
-    // the eyes, further round than the head: about the head's own up
+    // The eyes: the game's own fall looks 24 degrees down, so they start from straight ahead (no turn at all in both models), and go
+    // further round than the head when he looks at the camera: about the head's own up
     for (int h = 0; h < 2; h++) {
         int slot = WEB_JOINTS + WEB_FINGERS + h;
-        float a = l.eyes * f->look[0];
+        float a = l.eyes * f->look[0], up = chin(f) * f->look[0];
         if (b->eye[h] < 0 || b->eye_root[h] < 0) continue;
-        if (__builtin_fabsf(a) < .001f || hands.count == hands.since) { bone_back(b, slot, b->eye[h]); continue; }
+        if (f->lower <= 0) { bone_back(b, slot, b->eye[h]); continue; }
         Mtx e, in, head;
+        Quat to = ONE;
         bone_get(b, slot, b->eye[h], &e);
-        get_world(unit, &in, b->eye_root[h]), get_world(unit, &head, b->bone[J_HEAD]);      // of the last frame: how the eye sits in the head
-        Quat seat = qmul(qconj(mquat(&head)), mquat(&in)), turn = qmul(qconj(fit->b[J_HEAD]), qmul(turn_about((V3){ 0, 1, 0 }, a), fit->b[J_HEAD]));
-        bone_set(b, slot, b->eye[h], qunit(qmul(qmul(qconj(seat), qmul(turn, seat)), mquat(&e))), mpos(&e));
+        if ((__builtin_fabsf(a) > .001f || up > .001f) && hands.count != hands.since) {
+            get_world(unit, &in, b->eye_root[h]), get_world(unit, &head, b->bone[J_HEAD]);      // of the last frame: how the eye sits in the head
+            Quat seat = qmul(qconj(mquat(&head)), mquat(&in)), turn = qmul(qconj(fit->b[J_HEAD]), qmul(qmul(turn_about((V3){ 0, 1, 0 }, a), turn_about((V3){ 1, 0, 0 }, -up)), fit->b[J_HEAD]));
+            to = qunit(qmul(qconj(seat), qmul(turn, seat)));
+        }
+        bone_set(b, slot, b->eye[h], qmix(mquat(&e), to, f->lower), mpos(&e));
     }
 
     // fingers: closed as far as the clip says, but a hand the game has closed further (a sword, a shield) stays closed
