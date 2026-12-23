@@ -58,8 +58,8 @@ Dark Deku Tree is a romfs mod without Core.
 | [Drunk Mode](mods/drunk-mode/README.md) | [drunk-mode.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/drunk-mode.zip) | The movement stick wobbles; sticks and A / B can be mirrored, flipped or swapped. |
 | [Dark Deku Tree](mods/dark-deku-tree/README.md) | [dark-deku-tree.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/dark-deku-tree.zip) | Inside the Deku Tree with no baked light, ambient light or fog: pitch dark, for Flashlight & Lantern. **No Core needed**, but its files are built from your own dump with `python3 tools/kaegae.py build --romfs <dump>` (see its page). Works in Fritchii on 1.1.1 (22 Nov). |
 
-**A prototype, no download:** [Emotes](mods/emotes/README.md) plays one Fortnite-style emote on Link (L + X). It works in Fritchii on 1.1.1, as child and adult. It comes without any
-animation, and its page says what a whole emote wheel would take.
+**A prototype, no download:** [Emotes](mods/emotes/README.md) gives Link a wheel of Fortnite-style dances with music (hold D-pad down). It works in Fritchii on 1.1.1, as child and adult.
+It comes without any dance or song: you make a pack from your own files.
 
 Mods install like any exefs mod: copy the zip's `0400486024DEC000` folder into the emulator's
 `load` folder (Fritchii v5.8 and later: `%APPDATA%\fritchii\load\`; Lichii, Eden and older

@@ -11,6 +11,15 @@ one (0.8.1, 0.8.2, ...). 1.0 comes when the basics won't need a redesign (the mo
 event and settings shapes, how mods are loaded, real hardware, the 1.0.0 symbol pack), not when
 every feature is in: after 1.0, new Cores never break older mods.
 
+## Emotes 0.3.0: a wheel and music (23 December 2026; works in Fritchii on 1.1.1; no download)
+
+[Emotes](../mods/emotes/README.md) now has a wheel of eight dances a page, read from `kaegae/emotes/` on the SD card, and plays a song with each. No dance or song comes with it. Core doesn't change.
+
+- Hold D-pad down (it was L + X, but L alone opens the game's item bar), pick with a stick, let go. B cancels, R turns the page.
+- The song is streamed from the card and leads the dance. The game's own music is turned down meanwhile. Settings for both, and for the volume.
+- He no longer dances with a bomb or anything else in his hands.
+- His rest pose is read from the running game, so `link_rest.h` and its numbers are gone.
+
 ## Emotes 0.2.0: a prototype (23 December 2026; works in Fritchii on 1.1.1; no download)
 
 [Emotes](../mods/emotes/README.md) (`kabosune.emotes`) plays one emote on Link's own bones, on the released Core 0.9.4. No animation comes with it. Core doesn't change.

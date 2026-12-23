@@ -23,16 +23,16 @@ enum { RIDING_PTR = 0x84e9cfa8 - 0x80020000, PARTS_BASE = 0x2B8, PARTS_PLAYER = 
        BODY_FLAGS = 0x70, CCT_RESULTS = 0x48, EVENT_RUNNING = 0x68,
        PARTS_LIFTER = 0x2C8, LIFTER_STATE = 0x2B0 };      // 0: his hands are free, 2: he lifts, others: something is in them
 static const struct { uint32_t bits; const char *why; } STATUS[] = {
-    { 0x00000008 | 0x20000000, "he is hurt or grabbed" }, { 0x00000004, "he is carrying something" }, { 0x00004200, "he is climbing" },
+    { 0x00000008 | 0x20000000, "he is hurt, grabbed or busy" }, { 0x00000004, "he is carrying something" }, { 0x00004200, "he is climbing" },
     { 0x00002C00, "he is on a ledge" }, { 0x039F8000, "he is in the water" }, { 0x40000000, "he is gliding or diving" }, { 0x00600000, "he is changing boots" },
 };
 
 enum { OPEN, MUSIC, VOLUME, QUIET, DETAILS, ITEMS };
 static KaeItem items[ITEMS] = {
-    [OPEN] = { KAE_BINDING, "Emote wheel", "Hold it, pick with the left stick, let go to dance. Moving or any button ends a dance.", 0, 0, 0, 0, 0, 0,
-               KAE_L | KAE_X, KAE_L | KAE_X, 0, 0 },
+    [OPEN] = { KAE_BINDING, "Emote wheel", "Hold it, pick with a stick, let go to dance. Moving or any button ends a dance.", 0, 0, 0, 0, 0, 0,
+               KAE_DOWN, KAE_DOWN, 0, 0 },
     [MUSIC] = { KAE_TOGGLE, "Music", "The song that comes with a dance.", 1, 1, 0, 0, 0, 0, 0, 0, 0, 0 },
-    [VOLUME] = { KAE_NUMBER, "Music volume", "In percent, next to the game's own sounds.", 60, 60, 0, 100, 5, 0, 0, 0, 0, 0 },
+    [VOLUME] = { KAE_NUMBER, "Music volume", "In percent, next to the game's own sounds.", 45, 45, 0, 100, 5, 0, 0, 0, 0, 0 },
     [QUIET] = { KAE_TOGGLE, "Quieten the game's music", "Only while a dance has its own song.", 1, 1, 0, 0, 0, 0, 0, 0, 0, 0 },
     [DETAILS] = { KAE_TOGGLE, "Detailed log", "Bones, feet, music and time taken, four times a second, for testing.", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
 };
@@ -47,6 +47,7 @@ static struct {
     uint32_t song;
     void *actor;
     double t;                               // seconds into the dance
+    float danced;                           // seconds since it began
     float weight, silent;                   // how much of it his bones show; how long the song has kept it waiting
     float from[3];                          // where he stood when it began
     int life, since_move;
@@ -92,6 +93,9 @@ static bool on_ground(const KaePlayer *link) {
 static const char *busy(const KaePlayer *link) {
     if (kae_menu_open())
         return "the Mods menu is open";
+    char *ride = AT(base, RIDING_PTR, char *);
+    if (readable(ride, 0x58C) && AT(ride, 0x58A, uint16_t) & 8)
+        return "he is riding";
     if (!readable(link->body, BODY_FLAGS + 4) || AT(link->body, BODY_FLAGS, uint32_t) & (1u << 11 | 1u << 6))
         return "the game holds him";
     int life = life_of(link->actor);
@@ -102,9 +106,6 @@ static const char *busy(const KaePlayer *link) {
         return "events can't be read";
     if (AT(mgr, EVENT_RUNNING, uint64_t))
         return "an event or a talk";
-    char *ride = AT(base, RIDING_PTR, char *);
-    if (readable(ride, 0x58C) && AT(ride, 0x58A, uint16_t) & 8)
-        return "he is riding";
     char *player = part(link->actor, PARTS_PLAYER, 0x18, PLAYER_STATUS + 4);
     if (!player)
         return "his state can't be read";
@@ -131,7 +132,7 @@ static float speed(const KaePlayer *link) {
 // ---- the dance ----
 static void end(const char *why) {          // whatever it was doing, for any reason. Also from the frame event
     if (m.phase == DANCING)
-        KAE_LOG("emotes: stopped after %.1f s: %s", m.t, why);
+        KAE_LOG("emotes: stopped after %.1f s: %s", (double)m.danced, why);
     else if (m.phase != IDLE)
         KAE_LOG("emotes: not started: %s", why);
     m.phase = IDLE;
@@ -169,7 +170,7 @@ static void begin(const KaePlayer *link) {
         if (items[QUIET].value)
             game_music_quiet();
     }
-    m.phase = DANCING, m.t = 0, m.silent = 0, m.apart = 0, m.life = life_of(link->actor), m.log_wait = 0;
+    m.phase = DANCING, m.t = 0, m.danced = 0, m.silent = 0, m.apart = 0, m.life = life_of(link->actor), m.log_wait = 0;
     for (int i = 0; i < 3; i++)
         m.from[i] = link->position[i];
     KAE_LOG("emotes: '%s' starts at %.2f %.2f %.2f, %s", e->id, (double)m.from[0], (double)m.from[1], (double)m.from[2], m.with_song ? "with music" : "no music");
@@ -299,6 +300,7 @@ static void on_player_move(const KaePlayer *link, void *user) {
     }
     float step = dt / (dancing ? FADE_IN : -FADE_OUT);
     m.weight = m.weight + step > 1 ? 1 : m.weight + step < 0 ? 0 : m.weight + step;
+    m.danced += dt;
     go_on(dt);
     int a, b;
     float mix;
@@ -343,19 +345,23 @@ static void on_input(KaeInput *seen, const KaeInput *real, void *user) {
         } else {
             if (down & KAE_R & ~combo && !m.page_held)
                 wheel_page();
-            wheel_point(real->lx, real->ly);
+            wheel_point(real->lx, real->ly), wheel_point(real->rx, real->ry);
         }
         m.page_held = (down & KAE_R) != 0, m.was_held = held;
         if (!menu)
             seen->buttons = 0, seen->lx = seen->ly = seen->rx = seen->ry = 0;
         return;
     }
-    if (held && !m.was_held && !menu && m.since_move <= QUIET_FRAMES)
+    // not when it is part of something bigger (R + D-pad down), or when another mod has taken it (a menu of its own)
+    bool alone = !by_buttons || (!(down & ~combo) && (seen->buttons & combo) == combo);
+    if (held && !m.was_held && alone && !menu && m.since_move <= QUIET_FRAMES)
         m.asked = true, m.still_down = down, m.eaten |= by_buttons ? combo : 0, m.part_from = 0;
     m.was_held = held;
     // the stick that chose is still pushed: Link gets it when it has been let go, or after a second
-    bool still_pushed = m.stick_from && pushed(real->lx, real->ly) && since(m.stick_from) < 1;
-    if (!still_pushed)
+    bool fresh_pick = m.stick_from && since(m.stick_from) < 1, still_pushed = fresh_pick && pushed(real->lx, real->ly);
+    if (fresh_pick && pushed(real->rx, real->ry))
+        seen->rx = seen->ry = 0, seen->buttons &= ~(uint64_t)(KAE_RS_LEFT | KAE_RS_UP | KAE_RS_RIGHT | KAE_RS_DOWN);
+    else if (!still_pushed)
         m.stick_from = 0;
     uint64_t fresh = down & ~m.still_down & ~(uint64_t)CAMERA, hide = m.eaten;
     // one button of the combination while he dances: the other one may be on its way
@@ -400,8 +406,8 @@ static int start(void) {
     }
     music_start();
     if (kae_settings("Emotes", items, ITEMS) != KAE_OK)
-        KAE_LOG("emotes: Core refused the settings page: L + X and the usual volume it is");
-    KAE_LOG("emotes " VERSION ": ready, hold L + X for the wheel");
+        KAE_LOG("emotes: Core refused the settings page: D-pad down and the usual volume it is");
+    KAE_LOG("emotes " VERSION ": ready, hold D-pad down for the wheel");
     return 0;
 }
 

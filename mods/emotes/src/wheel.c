@@ -1,5 +1,5 @@
 // Emotes: the wheel on the screen, and short messages. Core draws filled rectangles and text; the ring is made of small squares, worked
-// out once per picture size and put together to rows. Its middle stays open, so Link can be seen.
+// out once per picture size and put together to rows. Its middle stays open, so Link can be seen, and the words are above.
 #include "emotes.h"
 
 enum { MOST_RUNS = 2000, TEXT_HIGH = 16 };
@@ -128,7 +128,7 @@ static void draw(const KaeFrame *frame, void *user) {
     }
     if (made_for != h)
         make(h);
-    int y = h * 44 / 100, picked = GET(slot), first = shown_page() * SLOTS;
+    int y = h * 61 / 100, picked = GET(slot), first = shown_page() * SLOTS;
     bool ready = pack_ready();
     int count = ready ? pack_count : 0;
     for (int i = 0; i < runs; i++) {
@@ -144,11 +144,11 @@ static void draw(const KaeFrame *frame, void *user) {
     if (ready && pages() > 1) {
         char number[] = "R: page 0 of 0";
         number[8] = (char)('1' + first / SLOTS), number[13] = (char)('0' + pages());
-        box(x, y + h * 38 / 100, small, FAINT, number);
+        box(x, h * 20 / 100, small, FAINT, number);
     }
     const Emote *e = ready && picked >= 0 && first + picked < count ? &pack_emote[first + picked] : 0;
     const char *say = !ready ? "Reading the SD card..." : pack_problem ? pack_problem : !e ? "Pick a dance with the left stick" : e->problem ? e->problem : e->name;
-    int at = h * 86 / 100;
+    int at = h * 9 / 100;
     box(x, at, big, e && !e->problem ? PICKED : INK, say);
     box(x, at + line, small, FAINT, e && !e->problem ? "Let go to dance      B: cancel" : pack_bad_lines && ready ? "Some lines of list.txt were not understood (see the log)" : "Let go to close");
 }

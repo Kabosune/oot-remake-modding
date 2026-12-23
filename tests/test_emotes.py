@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Emotes in the module tests' fake game: the real module next to the real Core, with made-up dances and songs.
 
-    python3 tests/test_emotes.py [--plain | --console] [child] [adult] [rest] [wheel] [files] [music] [--clip <file.json>] [--log]
+    python3 tests/test_emotes.py [--plain | --console] [child] [adult] [rest] [wheel] [pair] [files] [music] [--clip <file.json>] [--log]
 
 Needs what tests/test_kaegae_modules.py needs (clang, lld, llvm, Unicorn) and no game files. The clip is made by
 mods/emotes/tools/make_test_clip.py; --clip takes another one (which stays on your PC). Parts can run at the same time."""
@@ -21,8 +21,7 @@ import rig  # noqa: E402
 import test_kaegae_modules as tm  # noqa: E402
 import test_web_shooters_game as wg  # noqa: E402
 
-A, B, X, Y, L, R, R3, PLUS, MINUS = (1 << k for k in (0, 1, 2, 3, 6, 7, 5, 10, 11))
-COMBO = L | X
+A, B, X, Y, L, R, R3, PLUS, MINUS, COMBO = (1 << k for k in (0, 1, 2, 3, 6, 7, 5, 10, 11, 15))     # the wheel: D-pad down
 FOLDER = "kaeemote:/kaegae/emotes/"
 LOOK = "Detailed log = 1\n"
 UP, FULL = (0, 32000), 1 << 14
@@ -100,7 +99,7 @@ class World(wg.World):
         assert len(rows) == 0x58 * len(self.bones) and len(rows) + len(text) < 0x3F00
         g.p.write(res, b"FSKL" + bytes(12) + struct.pack("<Q", res + 0x40) + bytes(0x20) + struct.pack("<H", len(self.bones)))
         g.p.write(res + 0x40, rows + text)
-        self.q((unit + 0xD8, names), (names + 0x60, names + 0x80), (names + 0x90, res))
+        self.q((unit + 0xD8, names), (names + 0x60, names + 0x80), (names + 0x90, names + 0xA0), (names + 0xB8, res))
 
     # ---- the mod's threads: each runs until it sleeps ----
     def thread(self, k):
@@ -164,14 +163,16 @@ class World(wg.World):
     def state(self, value):
         self.g.p.write(self.LIFTER + 0x2B0, struct.pack("<I", value))
 
+    combo = COMBO
+
     def pick(self, slot=0, pages=0):
         """The wheel as a player uses it: hold, page, point, let go. What the game saw of it: nothing."""
-        self.frames(3, COMBO)
+        self.frames(3, self.combo)
         for _ in range(pages):
-            self.frames(2, COMBO | R)
-            self.frames(2, COMBO)
+            self.frames(2, self.combo | R)
+            self.frames(2, self.combo)
         x, y = WAY[slot]
-        saw = [self.frame(COMBO, lx=x, ly=y) for _ in range(3)] + [self.frame(0, lx=x, ly=y) for _ in range(2)] + [self.frame()]
+        saw = [self.frame(self.combo, lx=x, ly=y) for _ in range(3)] + [self.frame(0, lx=x, ly=y) for _ in range(2)] + [self.frame()]
         assert all(v[:3] == (0, 0, 0) for v in saw), ("the game saw the wheel being used", saw)
 
     def dance(self, slot=0, pages=0):
@@ -309,6 +310,7 @@ def check_wheel(fakes, files, rays, data):
     w.frames(3)
     g.expect("12 in the list, 0 lines not understood", "'gone': its .kemote file is missing")
     # held: open, everything hidden, Link doesn't walk; nothing chosen: closed without a dance
+    w.frames(2, COMBO)
     for kw in (dict(lx=32000), dict(ly=-32000), dict()):
         assert w.frames(4, COMBO | A | Y, **kw)[:5] == (0, 0, 0, 0, 0), "the game saw something while choosing"
     seen = wheel(w)
@@ -362,6 +364,19 @@ def check_wheel(fakes, files, rays, data):
     assert not wheel(w)
     w.frames(30)
     assert w.said("' starts at") == n
+    # the right stick picks too, and the camera stays where it is until it has been let go
+    w.right = 32000, 0
+    assert w.frames(4, COMBO)[3:] == (0, 0) and w.frames(3)[3:] == (0, 0)
+    w.right = 1000, 0
+    assert w.frame()[3:] == (1000, 0)
+    w.frames(24)
+    assert w.said("' starts at") == n + 1, g.p.log[-5:]
+    w.frame(A)
+    w.frames(20)
+    # part of something bigger: that isn't for the wheel
+    n = w.said("' starts at")
+    assert w.frames(3, R)[0] == R and w.frames(10, R | COMBO)[0] == R | COMBO and not wheel(w) and w.frames(10, COMBO)[0] == COMBO and not wheel(w)
+    w.frames(5)
     # a new emote on the card shows up the next time it is opened
     w.put_card({"list.txt": "new | New one | volume=50\n", "new.kemote": data})
     w.dance(0)
@@ -371,6 +386,25 @@ def check_wheel(fakes, files, rays, data):
     w.clean()
     assert g.sdk_int("sdk_extra_open") == 0, "a file was left open"
     print("Emotes: ok (the wheel: 8 slots, pages, cancelled, over a dance, nothing of it reaches the game)")
+
+
+def check_pair(fakes, files, rays, data):
+    """Two buttons as the wheel's binding, which the player can set."""
+    w = World(fakes, files, rays, {"list.txt": "test | Test swing\n", "test.kemote": data}, True, LOOK + "Emote wheel = 0x44\n")
+    w.combo = L | X
+    w.frames(3)
+    assert w.frame(L)[0] == L and w.frame(X)[0] == X and w.frames(5)[0] == 0
+    # one button of the pair while he dances: the game gets it a moment later, and it ends the dance; so does tapping it
+    for tap in (False, True):
+        w.dance()
+        if tap:
+            w.frames(3, L)
+            w.frames(2)
+        else:
+            assert w.frame(L)[0] == 0 and w.frames(20, L)[0] == L
+        assert "something else" in w.g.logged("stopped after")[-1] and w.said("stopped after") == tap + 1
+        w.frames(20)
+        assert not w.taken()
 
 
 def check_files(fakes, files, rays, data):
@@ -556,15 +590,6 @@ def check_rest(fakes, files, rays, data):
     w.frames(5, R3)
     w.frames(200)
     assert not w.said("stopped"), "looking round ended it"
-    # one button of the pair: the game gets it a moment later, and it ends the dance; so does tapping it
-    assert w.frame(L)[0] == 0 and w.frames(20, L)[0] == L
-    ended("something else")
-    begin()
-    w.frames(3, L)
-    w.frame()
-    w.frame()
-    ended("something else")
-    begin()
     assert w.frame(A)[0] == A, "the game didn't get the button that ends it"
     ended("something else")
     for kw in (dict(lx=-20000), dict(ly=20000)):
@@ -666,7 +691,7 @@ def check_rest(fakes, files, rays, data):
 def main():
     args = sys.argv
     clip = json.loads(Path(args[args.index("--clip") + 1]).read_text()) if "--clip" in args else make_test_clip.make()
-    every = ("child", "adult", "rest", "wheel", "files", "music")
+    every = ("child", "adult", "rest", "wheel", "pair", "files", "music")
     parts = [p for p in every if p in args] or every
     for tm.CONSOLE in [c for c, flag in ((False, "--plain"), (True, "--console")) if flag in args] or [False, True]:
         with tempfile.TemporaryDirectory() as tmp:
@@ -676,7 +701,7 @@ def main():
             for age in ("child", "adult"):
                 if age in parts:
                     check_pose(fakes, files, rays, clip, age)
-            for part, check in (("rest", check_rest), ("wheel", check_wheel), ("files", check_files), ("music", check_music)):
+            for part, check in (("rest", check_rest), ("wheel", check_wheel), ("pair", check_pair), ("files", check_files), ("music", check_music)):
                 if part in parts:
                     check(fakes, files, rays, bake.pack(clip))
     print("all Emotes tests passed")

@@ -106,7 +106,7 @@ without it gets `.json` files, which the mod can't read. A line of `list.txt`:
 floss | Floss | music=floss.wav | loop=0.000000-25.200000
 ```
 
-The file and its limits are agreed with the mod's wheel, which was still being built when this was written: the mod seen in the game so far plays a single dance without a song.
+The file and its limits are the ones the [mod](../mods/emotes/README.md#the-pack) reads. A pack of eight dances with songs has been seen working in the game (23 December 2026).
 
 `loop` is the part of the song that repeats, in seconds; what comes before it plays once. `volume` is a percentage.
 
@@ -116,7 +116,7 @@ you to delete, and a folder the tool didn't make is never written to.
 **What it does to a song:** 48 kHz, 16-bit, stereo, all songs about equally loud (-17 dB on average, peaks at most -1 dB). Songs that were compressed once often end in 10 to 20 ms of silence, which
 ticks at every repeat; that gap is filled from the sound on both sides.
 
-**Keeping time.** The wheel is planned to read the dance's time from the song's own play position. For that to hold after many repeats, the song's loop has to be a whole number of dance loops, so the tool
+**Keeping time.** The mod leads the dance's time after the song's own play position. For that to hold after many repeats, the song's loop has to be a whole number of dance loops, so the tool
 changes the **dance's** speed a little, never the song's. It does that alone if the change is at most 1 %, and all of it together is at most 0.1 seconds and a tenth of one
 dance loop. Otherwise it leaves the emote out and asks for `fit=dance loops:song loops`, because only listening tells which one is on the beat. The Floss needs it: its song (8.4 s) isn't a whole number of dances (1.6 s). `fit=16:3` plays the dance 1.6 % faster; the beats
 measured in the song repeat every 0.525 s, which is that speed and not the original one.

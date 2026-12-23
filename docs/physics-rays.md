@@ -61,7 +61,7 @@ own code sets them.
 
 | Bits | Meaning |
 |---|---|
-| `0x4` | lifting, carrying, throwing. **Not a bomb held over his head:** the whole word stayed 0 for that (child Link, 23 December 2026) |
+| `0x4` | lifting, carrying, throwing. **Not a bomb held over his head:** the whole word stayed 0 for that (child Link, 23 December 2026). Use his lifter, below |
 | `0x8`, `0x20000000` | a reaction: hurt, eaten, falling into the abyss, dying |
 | `0x10` | many ordinary ones (falling, crawling, doors): no use as a test |
 | `0x200`, `0x4000` | climbing, ladders |
@@ -71,8 +71,11 @@ own code sets them.
 | `0x40000000` | gliding with an animal, swim dash |
 
 - **An event or a talk is running:** `[EventMgr+0x68]` isn't 0 (`EventMgrPtr` in the symbol pack).
-- **Riding:** bit 3 of the u16 at `+0x58A` of the object `0x84e9cfa8` points to.
+- **Riding:** bit 3 of the u16 at `+0x58A` of the object `0x84e9cfa8` points to. Seen in the game on Epona, and gone after getting off (Emotes, 23 December 2026).
 - **Dead:** the s32 at `[[components+0x2B8]+0x1C10]+8` is 0 or less.
+- **Something in his hands:** the u32 at `[components+0x2C8]+0x2B0`, his lifter's state. 0 = nothing, 2 = only lifting, others = busy with a thing. Read in the commands
+  `QueryLifterIsStateNothing` (`0x82a6bd70`), `QueryLifterIsStateOnlyLifting` (`0x82a6bfc0`) and `QueryLifterIsStateBindWithLiftable` (`0x82a6bb80`) of 1.1.1.
+  Seen in the game with a bomb and a chicken in his hands ([Emotes](../mods/emotes/README.md), 23 December 2026).
 - **On the ground:** results = `[controller+0x48]`, slot = u32 at `results+0x58` (0 to 2), and the u32 at `[results+0x40+8*slot]+0x10` is 0.
 
 ## Turning him
@@ -99,12 +102,12 @@ In both packs of the source, which is numbered Core 0.9.5 (not released: the new
 |---|---|---|
 | `PhysicsRayCast` | `0x80e86730` | high: three callers read the same way |
 | `vtable.RayQuery`, `vtable.RayFilter` | `0x8499fba0`, `0x84c51470` | high: the same callers |
-| `RidingPtr` | `0x84e9cfa8` | medium |
+| `RidingPtr` | `0x84e9cfa8` | high: seen in the game |
 | `XLinkSearchAndEmit`, `ELinkHandleFade`, `SLinkHandleFade` | `0x8045fd50`, `0x807dd920`, `0x807ec800` | high: how they were found is in [the webs' notes](../mods/web-shooters/tools/README.md), checked again in the dump |
 | `XLinkEventPools`, `XLinkEventPoolStrides` | `0x84ea41b0`, `0x84ea41c0` | high: both fade functions read them |
 | `ActorCreateRequest`, `ActorCreateMgrPtr`, `ActorTreeMgrPtr` | `0x80392a70`, `0x84eb1888`, `0x84eb0d90` | medium; only for the real webs, which are off |
 | `ModelUnitFindBone`, `ModelUnitSetLocal`, `ModelUnitGetLocal`, `ModelUnitGetWorld`, `ModelUnitCalcWorld` | `0x80755430`, `0x835b6300`, `0x80923230`, `0x803a1360`, `0x802ce300` | high for what they do: slots `0x40`, `0x58`, `0x68`, `0x78`, `0x298` of the table `0x84b41960`; that Link's body goes through the last one each frame hasn't been seen |
-| fields of Link's component, the body and the actor, as above | | status bits high, event and riding medium |
+| fields of Link's component, the body and the actor, as above | | status bits, event and riding high |
 
 ## Link's bones
 

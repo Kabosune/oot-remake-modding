@@ -192,6 +192,8 @@ class World:
     def f(self, at, n=1):
         return struct.unpack(f"<{n}f", self.g.p.read(at, 4 * n))
 
+    right = 1000, 0             # its right stick
+
     def frame(self, buttons=0, lx=0, ly=0, gone=False):
         """One frame of the game. Returns what the game saw: (buttons, lx, ly, rx, ry)."""
         g, p = self.g, self.g.p
@@ -201,7 +203,7 @@ class World:
         p.write(self.CCT + 0x100, struct.pack("<4f", *self.pos, 0))
         p.write(self.BODY + 0x200, struct.pack("<4f", 99, 99, 99, 0))        # not set
         p.write(g.sdk.exports["sdk_rect_count"], bytes(4))                   # it stays as it was when nothing is drawn
-        g.set_controller(buttons, lx, ly, 1000, 0)
+        g.set_controller(buttons, lx, ly, *self.right)
         g.frame(actor=0xABC000 if gone else self.link)
         self.pos = list(self.f(self.CCT + 0x100, 3))
         self.set_speed = self.f(self.BODY + 0x200, 3)

@@ -3,8 +3,8 @@
 #include "link_bones.h"
 #include "maths.h"
 
-// The game's skeleton resource (FSKL; docs/assets-models.md). The way there: read in ModelUnitFindBone, 0x80755430 in 1.1.1
-enum { UNIT_NAMES = 0xD8, NAMES_SKELETON = 0x60, SKELETON_RES = 0x10, RES_BONES = 0x10, RES_COUNT = 0x38, BONE_BYTES = 0x58, BONE_PARENT = 0x22,
+// The way to the model resource (FMDL) and its skeleton (FSKL; docs/assets-models.md): read in ModelUnitFindBone, 0x80755430 in 1.1.1
+enum { UNIT_NAMES = 0xD8, NAMES_MODEL = 0x60, MODEL_RES = 0x10, RES_SKELETON = 0x18, RES_BONES = 0x10, RES_COUNT = 0x38, BONE_BYTES = 0x58, BONE_PARENT = 0x22,
        BONE_ANGLES = 0x3C, BONE_PLACE = 0x4C, MOST_BONES = 512 };
 
 static const char *follow(const void *p, int offset) {
@@ -39,7 +39,7 @@ const char *rest_read(void *model, int (*find)(void *, const char *const *), con
     static const char *const PALM[8] = { "Wrist_Finger_B_L", "Wrist_Finger_C_L", "Wrist_Finger_D_L", "Wrist_Finger_E_L",
                                          "Wrist_Finger_B_R", "Wrist_Finger_C_R", "Wrist_Finger_D_R", "Wrist_Finger_E_R" };
     static const char WRONG[] = "his skeleton isn't laid out as expected";
-    const char *res = follow(follow(follow(model, UNIT_NAMES), NAMES_SKELETON), SKELETON_RES);
+    const char *res = follow(follow(follow(follow(model, UNIT_NAMES), NAMES_MODEL), MODEL_RES), RES_SKELETON);
     if (!res || !kae_readable(res, RES_COUNT + 2) || res[0] != 'F' || res[1] != 'S' || res[2] != 'K' || res[3] != 'L')
         return WRONG;
     int count = *(const uint16_t *)(res + RES_COUNT);
