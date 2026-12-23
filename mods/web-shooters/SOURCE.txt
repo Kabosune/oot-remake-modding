@@ -1,0 +1,8 @@
+Web Shooters is free software under the GNU General Public License, version 3 (LICENSE, next to this file).
+It is a port of GTA-6-Webshooters by dreddsy (https://github.com/dreddsy/GTA-6-Webshooters, commit
+59bf974eae3ba79d773db172b80ae48ead9f6e52), written again in C to run on KaeGae Core.
+
+The source of this build:
+  https://github.com/Kabosune/oot-remake-modding/tree/main/mods/web-shooters
+
+Build it with: python3 tools/kaemod.py mods/web-shooters --no-core

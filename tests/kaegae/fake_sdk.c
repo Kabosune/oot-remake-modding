@@ -12,6 +12,16 @@ static int same(const char *a, const char *b) {
     return 0;
 }
 
+// ---- the clock: the test's own (svc 0x1E in emu.py), at the speed this system has ----
+EXPORT int64_t _ZN2nn2os13GetSystemTickEv(void) {
+    register int64_t x0 __asm__("x0");
+    __asm__ volatile("svc #0x1e" : "=r"(x0) : : "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16",
+                     "x17", "x18", "cc", "memory");
+    return x0;
+}
+EXPORT int64_t sdk_tick_frequency = 31250000;
+EXPORT int64_t _ZN2nn2os22GetSystemTickFrequencyEv(void) { return sdk_tick_frequency; }
+
 // ---- controllers ----
 typedef struct {
     int64_t sample;

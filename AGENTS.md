@@ -16,7 +16,7 @@ built with Python.
 - **Never guess an address.** Check it against your own dump before using it. Module base is `0x80020000`, so
   file offset = address - `0x80020000`. Write down how you found it.
 - **Say what was tested.** Keep "read from the files", "passes the tests" and "seen in the game" apart.
-- **Licences:** the repo is MIT, except `mods/slopped-up-sloperina/` (GPL-3.0). Don't copy GPL or unlicensed code into the rest.
+- **Licences:** the repo is MIT, except `mods/slopped-up-sloperina/` and `mods/web-shooters/` (GPL-3.0). Don't copy GPL or unlicensed code into the rest.
 - **Ask KaboWabo before** starting the emulator, taking over the screen or keyboard, or changing how a released mod behaves.
   Never use their real emulator setup for tests; there is a separate copy for that.
 - **One change per game test**, so a failure points at one cause.

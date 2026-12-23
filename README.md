@@ -42,6 +42,7 @@ First Person, Moon Jump and FPV Drone show as "Unavailable", and Equip Anything 
 | [FPV Drone](mods/fpv-drone/README.md) | [fpv-drone.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/fpv-drone.zip) | L3 launches a noclip Free fly camera (L) or an FPV quadcopter with Mode 2 sticks: Angle (Y), Acro (X), Simple (B). R carries Link along behind the camera. Every button rebindable (and keys); FOV, speeds, rates, tilt, thrust on its settings page. | Yes (Core 0.8) | 2.0.1 works in Fritchii on 1.1.1 (KaeGae Core 0.9.4, 22 Dec). The old 1.x without Core is on [its page](mods/fpv-drone/README.md) |
 | [Mouse Grab](mods/mouse-grab/README.md) | [mouse-grab.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/mouse-grab.zip) | A mouse cursor that grabs Link (and other characters) as a ragdoll, to move and throw him. Settings for the gyro depth, throw strength and more. | Yes (Core 0.8.5) | 0.4.1 works in Fritchii on 1.1.1 (KaeGae Core 0.9.4, 22 Dec); on 1.0.0 only 0.4.0 was tried (17 Nov). Right-click to let Link get up |
 | [Slopped Up Sloperina](mods/slopped-up-sloperina/README.md) | [slopped-up-sloperina.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/slopped-up-sloperina.zip) | PracticeROM's sloperinaGZ practice menu ported onto KaeGae Core: warps, inventory, flags, cheats, watches, levitate, frame advance, memory viewer and more. **GPL-3.0**, unlike the rest of the repo. | Yes | 0.4.2 works in Fritchii on 1.1.1 (KaeGae Core 0.9.4, 22 Dec). Its fix for consoles, staying on where the game's code can't be read, has only run in module tests; 0.4.2 is untried on a real Switch 2, on Longshot and on 1.0.0. Shortcuts rebindable on Core's page, with keyboard keys. Needs Core 0.9 (0.9.4 on a real Switch 2) |
+| [Web Shooters](mods/web-shooters/README.md) | [web-shooters.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/web-shooters.zip) | Spider-Man's web shooters with Fortnite's way of swinging: hold ZR to shoot a web and swing, let go to fly off, skid when you land fast. Own animations on Link's bones, own sounds, a swing camera. L + D-pad right (or F8) puts them on and takes them off. A port of dreddsy's GTA-6-Webshooters. **GPL-3.0**, unlike most of the repo. | Yes (Core 0.9.4) | 0.1.1 works in Fritchii v6.5 on 1.1.1 (KaeGae Core 0.9.4, 22 Dec), as child Link; adult Link isn't in the logs yet. The animations are good but not perfect. **1.1.1 only**. Switch Mouse Grab off (same mouse button) |
 | [World Tools](mods/world-tools/README.md) | [world-tools.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/world-tools.zip) | A clock on screen, set the time of day (or jump to day / night, an hour on), any of the game's 12 weathers (rain, thunderstorm, snow, ...) and the wind, all from its settings page. | Yes (Core 0.8.6 or later) | 0.1.1 works in Fritchii on 1.1.1 (KaeGae Core 0.9.0, 18 Nov); 1.0.0 not tried |
 
 ### Extra mods
@@ -108,6 +109,7 @@ say what's wrong with it.
 - [Tuning data](docs/tuning.md): Link's movement, damage, healing, Epona, songs and the scene / item tables as data files; the script node catalogue; leftover debug modes; how enum hashes work.
 - [Models, skeletons, animations and cloth](docs/assets-models.md): how an actor finds its model and clips, what can be swapped or imported today, and with which tools.
 - [Animation graphs](docs/asb.md): the ASB format (version 0x41B), how a playback rate is attached, rules for editing by hand.
+- [Rays and Link's state](docs/physics-rays.md): asking the physics what is in a line and which actor it is, what Link is busy with, turning him, the system's clock (found for Web Shooters, which uses them in the game).
 - [Dynamic lights](docs/lights.md): the LocationalLight manager (point, spot and Navi's lights), a light's fields, making one at run time, how far lights reach, and Navi's glow.
 - [Camera](docs/camera.md): the camera's parameter files, FOV, distances, and Link's heights.
 - [Script commands](docs/script-commands.md): all ~5,200 AI / logic commands mapped to their code in `main`.
@@ -179,7 +181,8 @@ themselves to it.
   [Slopped Up Sloperina](mods/slopped-up-sloperina/README.md) is a port of.
 
 Licences: MIT ([LICENSE](LICENSE)), except `mods/slopped-up-sloperina/`, which is sloperinaGZ's code
-and stays GPL-3.0 ([its LICENSE](mods/slopped-up-sloperina/LICENSE)).
+and stays GPL-3.0 ([its LICENSE](mods/slopped-up-sloperina/LICENSE)), and `mods/web-shooters/`, a port of a GPL-3.0
+mod ([its LICENSE](mods/web-shooters/LICENSE)).
 
 An unofficial fan project, not affiliated with or endorsed by Nintendo. The Legend of Zelda and
 Ocarina of Time are trademarks of Nintendo.

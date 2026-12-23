@@ -1,0 +1,41 @@
+# Web Shooters' manifest: a core mod (no patches of its own; it runs on KaeGae Core).
+# A port of dreddsy's GTA-6-Webshooters, so it is GPL-3.0 (LICENSE here), unlike the rest of this repository.
+manifest = 1
+
+id       = "kabosune.web-shooters"
+name     = "Web Shooters"
+version  = "0.1.1"
+authors  = ["KaboWabo/Kabosune", "dreddsy (GTA-6-Webshooters)"]
+license  = "GPL-3.0-only"
+homepage = "https://github.com/Kabosune/oot-remake-modding"
+ship     = ["LICENSE", "SOURCE.txt"]   # in the zip: GPL-3.0 and where the source is
+
+[game]
+title = "0400486024DEC000"
+
+[core]
+api     = "0.8"
+sources = ["src/*.c"]
+events  = ["frame", "input", "draw", "view", "player_move"]
+symbols = ["function:CctChangePosition", "function:IsChildLink", "global:EventMgrPtr", "vtable:vtable.Actor",
+           "field:Actor.position", "field:Actor.rotation", "field:Actor.components"]
+
+[core.imports]                # system functions the mod imports itself, and which module exports them
+snprintf = "sdk"
+vsnprintf = "sdk"
+_ZN2nn2os13GetSystemTickEv = "sdk"            # the clock and how fast it runs: 31.25 MHz on this system, not 19.2
+_ZN2nn2os22GetSystemTickFrequencyEv = "sdk"
+_ZN2nn3hid18InitializeKeyboardEv = "sdk"
+_ZN2nn3hid16GetKeyboardStateEPNS0_13KeyboardStateE = "sdk"
+_ZN2nn3hid14GetMouseStatesEPNS0_10MouseStateEi = "sdk"
+# the sounds' own output stream (src/sound.c)
+aligned_alloc = "main"
+_ZN2nn5audio29GetDefaultVirtualOutputDeviceEPNS0_15AudioDeviceNameE = "sdk (weak)"
+_ZN2nn5audio16OpenOutputStreamEPNS0_16OutputStreamTypeEPNS_2os11SystemEventEPvmRKNS0_15AudioDeviceNameERKNS0_12StreamFormatEii = "sdk (weak)"
+_ZN2nn5audio17StartOutputStreamEPNS0_16OutputStreamTypeE = "sdk (weak)"
+_ZN2nn5audio17CloseOutputStreamEPNS0_16OutputStreamTypeE = "sdk (weak)"
+_ZN2nn5audio29GetOutputStreamFreeFrameCountEPKNS0_16OutputStreamTypeE = "sdk (weak)"
+_ZN2nn5audio17WriteOutputStreamEPNS0_16OutputStreamTypeEPKvi = "sdk (weak)"
+# the walk over the live actors for real webs (src/strand.c)
+_ZN2nn2os9LockMutexEPNS0_9MutexTypeE = "sdk"
+_ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE = "sdk"

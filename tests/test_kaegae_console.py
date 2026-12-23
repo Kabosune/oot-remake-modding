@@ -37,7 +37,7 @@ import kaemod  # noqa: E402
 
 MODS = [REPO / "mods" / m for m in ("adventure-log", "drunk-mode", "equip-anything", "first-person/core", "flashlight-lantern",
                                     "fpv-drone/core", "moon-jump", "mouse-grab", "slopped-up-sloperina", "speedometer",
-                                    "world-tools")]
+                                    "web-shooters", "world-tools")]
 RETURNS = {0x6: {"x0", "x1"}, 0x29: {"x0", "x1"}}      # what a call hands back; x0 for the others
 CHANGED = {f"x{i}" for i in range(18)} | {f"v{i}" for i in (*range(8), *range(16, 32))}
 

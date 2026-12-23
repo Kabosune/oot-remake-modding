@@ -70,6 +70,7 @@ class Process:
         self.log = []
         self.unresolved = []
         self.ticks = 0
+        self.tick_step = 38400   # how far the clock goes each time it is read: 2 ms
         self.longshot = False    # answer as Longshot does (GetInfo)
 
     # ---- memory ----
@@ -193,8 +194,8 @@ class Process:
             uc.reg_write(UC_ARM64_REG_X0, 0)
         elif svc == 0xB:     # SleepThread(ns): time doesn't pass here
             uc.reg_write(UC_ARM64_REG_X0, 0)
-        elif svc == 0x1E:    # GetSystemTick: 2 ms a call, so nothing Core caches is seen twice
-            self.ticks += 38400
+        elif svc == 0x1E:    # GetSystemTick: 2 ms a call (tick_step), so nothing Core caches is seen twice
+            self.ticks += self.tick_step
             uc.reg_write(UC_ARM64_REG_X0, self.ticks)
         elif svc == 0x29:    # GetInfo: only RandomEntropy: Longshot's fixed pair, random numbers in strict mode
             kind, which = uc.reg_read(UC_ARM64_REG_X1), uc.reg_read(UC_ARM64_REG_X3)
