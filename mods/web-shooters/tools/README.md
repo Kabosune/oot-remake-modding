@@ -17,16 +17,28 @@ For `src/strand.c`, `src/sound.c` and the tools here. Everything is for game ver
 - **Aim marker** (`web_opt_aim`), **dust** (`web_opt_dust`: Link's own effects `LandGround`, `WallHit`, `Rolling`).
 - **Sounds**: worked out from noise and sines while the mod runs, through an output stream of our own that is opened at the first
   use. If that fails, or with `web_opt_own_sounds` at 0, Link's own sounds are started by name.
-- **No device on the wrists yet.** It takes a model of our own (`tools/kaemesh.py` can make one), an actor to carry it and its
-  matrix set from the wrist bone every frame; the actor here shows the way.
+- **Cuffs on the wrists** (`web_opt_wrist`, **off by default**): a leather cuff between two brass rings with a small spool of
+  thread, drawn like the webs, about 250 rectangles and one ray a frame for both. Only shown while the web shooters are on and
+  `web_anim_hand` gives measured hands.
+  - Right on the PC: it goes all the way round the forearm and only its near side is drawn, so his arm never has to cover it. It
+    goes away behind walls, behind his body and when his fist points at the camera.
+  - Why it is off: the cuff is 8 cm long, and at 20 m/s a hand measured one frame late is 70 cm behind him. Then it floats beside
+    the arm. Whether hands and picture belong to the same frame can only be seen in the game.
+  - All or nothing: a shield, a sword or half of his body in front of it doesn't cut it off.
+  - The elbow is worked out from the hand and Link's measures (adult or child, told apart by how high the hands are). Better:
+    `bool web_anim_elbow(int hand, V3 *world);` in `web.h`, the place of the bone `Arm_2`. `strand.c` uses it as soon as it exists.
+  - A real model instead: a cuff made with `tools/kaemesh.py` in an actor like `KaeGae_WebThread` (one for each arm), whose place and
+    turn are set from the bone `Arm_2` after Link's pose is done. The game would light and hide it properly. Not worth building
+    before the game has shown that such an actor appears at all (`web_opt_real`).
 
 ## Connecting it
 
 - `web_strand_init()` inside the mod's start and before `web_sound_init()`: it subscribes to `view`, `draw` and `player_move`
   itself, so `mod.toml` needs those events.
-- `web_strand_draw()` and `web_sound_tick()` on the game's thread, once a frame, also while the mod is off.
+- `web_strand_draw()` and `web_sound_tick()` on the game's thread, once a frame, also while the mod is off. **Not in
+  Core's draw event**: that is the render thread, and `web_strand_draw` casts rays and hands sounds and effects over to Link's update.
 - The live web starts at the given hand (between both if `hand` is 1); a loose one at `WebStrand.from`, which the core moves.
-- Settings to offer: `web_opt_aim`, `web_opt_real`, `web_opt_dust`, `web_opt_own_sounds` (0 / 1) and `web_opt_lag` (0 to 3: how many
+- Settings to offer: `web_opt_wrist`, `web_opt_aim`, `web_opt_real`, `web_opt_dust`, `web_opt_own_sounds` (0 / 1) and `web_opt_lag` (0 to 3: how many
   camera updates the picture is behind; 1 is a guess. If webs swim against the world while the camera turns, change it).
 - Under `[core.imports]`:
 

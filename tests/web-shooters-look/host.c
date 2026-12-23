@@ -10,12 +10,13 @@
 #include <string.h>
 #include "../../mods/web-shooters/src/web.h"
 
-extern int web_opt_aim, web_opt_real, web_opt_dust, web_opt_lag;
+extern int web_opt_wrist, web_opt_aim, web_opt_real, web_opt_dust, web_opt_lag;
 float web_strand_slack(float *rope, float distance, float dt);
 void web_strand_shape(V3 a, V3 b, float slack, V3 *out, int n);
 void web_thread_matrix(V3 a, V3 b, float m[12], float *length);
 bool web_clip_near(V3 *a, V3 *b, float near);
 bool web_clip_rect(float x0, float y0, float x1, float y1, float w, float h, float edge, float *t0, float *t1);
+V3 web_elbow_guess(V3 feet, V3 up, V3 fwd, V3 hand, int left, float size);
 V3 web_fan_point(uint32_t seed, int t, float k, V3 out);
 void web_link_emit(const char *name, int kind, void *keep);
 bool web_link_loop_alive(const void *keep);
@@ -71,6 +72,12 @@ bool web_ray(V3 from, V3 to, int kind, WebHit *hit) {
     *hit = (WebHit){ .pos = add(from, mul(d, t)), .normal = n, .dist = t * len(d) };
     return true;
 }
+// the animation part: measured hands, and with -DWITH_ELBOW the elbows it may give one day
+static bool have_hands; static V3 wrist[2], elbow_[2];
+bool web_anim_hand(int hand, V3 *world) { *world = wrist[hand]; return have_hands; }
+#ifdef WITH_ELBOW
+bool web_anim_elbow(int hand, V3 *world) { *world = elbow_[hand]; return have_hands; }
+#endif
 static char last_log[256];
 void web_log(const char *fmt, ...) { va_list a; va_start(a, fmt); vsnprintf(last_log, sizeof last_log, fmt, a); va_end(a); }
 
@@ -311,6 +318,61 @@ static void test_picture(void) {
     day_seconds = 43200; nothing(hand, &c);
 }
 
+static void bounds(int *x0, int *y0, int *x1, int *y1) {
+    *x0 = *y0 = 1 << 20; *x1 = *y1 = -(1 << 20);
+    for (int i = 0; i < rect_count; i++) {
+        const Rect *r = &rects[i];
+        if (r->x < *x0) *x0 = r->x; if (r->y < *y0) *y0 = r->y; if (r->x + r->w > *x1) *x1 = r->x + r->w; if (r->y + r->h > *y1) *y1 = r->y + r->h;
+    }
+}
+
+static void test_cuffs(void) {
+    V3 up = { 0, 1, 0 }, fwd = { 0, 0, -1 }, feet = { 0, 8, 0 };
+    for (int i = 0; i < 200; i++) {          // any reachable hand: both bones keep their length
+        float a = (float)i * 0.7f, h = (float)(i % 20) / 20 - 0.5f, size = i & 1 ? 1 : 0.62f, r = 0.12f + 0.4f * (float)(i % 7) / 7;
+        V3 s = add(feet, v3((i & 2 ? -0.18f : 0.18f) * size, 1.271f * size, 0)), hand = add(s, mul(norm(v3(cosf(a), h * 2, sinf(a))), r * size));
+        V3 e = web_elbow_guess(feet, up, fwd, hand, i >> 1 & 1, size);
+        CHECK(fabsf(len(sub(e, hand)) - 0.305f * size) < 2e-3f && fabsf(len(sub(e, s)) - 0.237f * size) < 2e-3f, "arm %d: %f %f", i, len(sub(e, hand)), len(sub(e, s)));
+    }
+    Cam c = look(v3(0.6f, 9.8f, 3.5f), v3(0, 9.4f, -4), 0.873f);
+    wrist[0] = v3(0.45f, 9.2f, -0.15f); wrist[1] = v3(-0.35f, 9.75f, -0.2f);     // one half down, one up
+    for (int i = 0; i < 2; i++) elbow_[i] = web_elbow_guess(feet, up, fwd, wrist[i], i, 1);
+    nothing(wrist, &c);
+    WebOut o = { .mode = WEB_READY, .pos = feet, .fwd = fwd, .up = up };
+    have_hands = true; frames(4, &o, wrist, &c); CHECK(rect_count == 0, "off by default");
+    web_opt_wrist = 1; have_hands = false; frames(4, &o, wrist, &c); CHECK(rect_count == 0, "no measured hands: no cuffs");
+    have_hands = true; rays = 0; frames(4, &o, wrist, &c); CHECK(rays == 4, "one ray a frame: %d", rays);
+    CHECK(rect_count > 20 && rect_count <= 400, "two cuffs, %d rectangles", rect_count);
+    printf("  two cuffs at 3.6 m: %d rectangles\n", rect_count);
+    for (int i = 0; i < 2; i++) {
+        float x, y; V3 at = add(wrist[i], mul(norm(sub(elbow_[i], wrist[i])), 0.11f)); project(&c, at, &x, &y);
+        CHECK(covered(x, y, 1), "cuff %d is on the forearm", i);
+        project(&c, elbow_[i], &x, &y); CHECK(!covered(x, y, 1), "and not at the elbow %d", i);
+    }
+    o.mode = WEB_OFF; frames(4, &o, wrist, &c); CHECK(rect_count == 0, "gone when taken off"); o.mode = WEB_READY;
+    boxes[0] = (Box){ { -4, 0, 1 }, { 4, 20, 2 } }; box_count = 1; frames(5, &o, wrist, &c); CHECK(rect_count == 0, "behind a wall"); box_count = 0;
+    // his body between the camera and his hands, and a fist held out to the camera
+    V3 keep[2] = { wrist[0], wrist[1] }; Cam behind = look(v3(0, 9.3f, 4), v3(0, 9.3f, -4), 0.873f);
+    wrist[0] = v3(0.05f, 9.2f, -0.35f); wrist[1] = v3(-0.05f, 9.1f, -0.35f); elbow_[0] = v3(0.3f, 9.05f, -0.15f); elbow_[1] = v3(-0.3f, 9.0f, -0.15f);
+    frames(5, &o, wrist, &behind); CHECK(rect_count == 0, "in front of his chest, seen from behind: %d", rect_count);
+    Cam front = look(v3(0.18f, 9.27f, -4), v3(0.18f, 9.27f, 0), 0.873f);
+    wrist[0] = v3(0.18f, 9.27f, -0.54f); wrist[1] = v3(-0.18f, 9.27f, -0.54f); elbow_[0] = v3(0.18f, 9.27f, -0.235f); elbow_[1] = v3(-0.18f, 9.27f, -0.235f);
+    frames(5, &o, wrist, &front); CHECK(rect_count == 0, "fists to the camera: %d", rect_count);
+    // measured far from him, too close, broken
+    wrist[0] = wrist[1] = v3(30, 9, 0); frames(5, &o, wrist, &c); CHECK(rect_count == 0, "hands that aren't his");
+    wrist[0] = keep[0]; wrist[1] = keep[1]; o.pos = add(feet, v3(0, 0, -0.8f)); frame(&o, wrist, &c); frame(&o, wrist, &c); CHECK(rect_count > 20, "his place a frame later");
+    o.pos = feet; for (int i = 0; i < 6; i++) { Cam near = look(add(wrist[0], v3(0.05f, 0.1f, 0.1f + 0.2f * (float)i)), wrist[0], 0.873f); frames(3, &o, wrist, &near); CHECK(rect_count <= 500, "close: %d", rect_count); }
+    wrist[1].x = NAN; frames(4, &o, wrist, &c); CHECK(rect_count == 0, "NaN");
+    wrist[1] = keep[1]; int x0, y0, x1, y1; frames(4, &o, wrist, &c); bounds(&x0, &y0, &x1, &y1); CHECK(x1 - x0 < 330 && y1 - y0 < 330, "%d x %d", x1 - x0, y1 - y0);
+    // the webs are the same with and without
+    static Rect was[2000]; web_opt_wrist = 0; nothing(wrist, &c); o = web(wrist[0], v3(3, 25, -40), v3(0, 0, 1)); o.pos = feet; o.fwd = fwd; frames(8, &o, wrist, &c);
+    int n = rect_count; memcpy(was, rects, sizeof(Rect) * (size_t)n);
+    web_opt_wrist = 1; frame(&o, wrist, &c); frame(&o, wrist, &c); int same = 0;
+    for (int i = 0; i < n; i++) for (int k = 0; k < rect_count; k++) if (!memcmp(&was[i], &rects[k], sizeof(Rect))) { same++; break; }
+    CHECK(same >= n * 95 / 100 && rect_count > n, "%d of %d", same, n);
+    web_opt_wrist = 0; have_hands = false; nothing(wrist, &c);
+}
+
 static void test_game_side(void) {
     V3 hand[2] = { { 0.3f, 1.4f, 0 }, { -0.3f, 1.4f, 0 } };
     Cam c = look(v3(2, 3, 6), v3(0, 4, -10), 0.873f);
@@ -360,6 +422,7 @@ static void test_soft_failure(void) {       // last: starts the module again wit
 
 // ---------------------------------------------------------------- pictures
 
+static struct { V3 a, b; float r; } limbs[8]; static int limb_count;      // his arms, for pictures of the cuffs
 static uint8_t pixels[H][W][3];
 static void shot(const char *folder, const char *name, WebOut *o, const V3 hand[2], V3 feet, const Cam *c, int n) {
     frames(n, o, hand, c);
@@ -375,6 +438,13 @@ static void shot(const char *folder, const char *name, WebOut *o, const V3 hand[
         }
         // Link: a dark capsule, 1.5 m high
         for (int k = 0; k < 8; k++) { V3 q = sub(add(feet, v3(0, 0.2f + 0.16f * (float)k, 0)), c->eye); float at = dot(q, d) / dot(d, d); if (at > 0 && len(sub(q, mul(d, at))) < 0.17f) col = mul(v3(50, 100, 50), light); }
+        float nearest = 1e9f;
+        V3 chest = sub(v3(0, 1, 0), c->eye);
+        bool near_him = limb_count && len(sub(chest, mul(d, dot(chest, d) / dot(d, d)))) < 1.2f;
+        for (int i = 0; near_him && i < limb_count; i++) for (int k = 0; k <= 24; k++) {
+            V3 p = add(limbs[i].a, mul(sub(limbs[i].b, limbs[i].a), (float)k / 24)), q = sub(p, c->eye); float at = dot(q, d) / dot(d, d), off = len(sub(q, mul(d, at)));
+            if (at > 0 && at < nearest && off < limbs[i].r) { nearest = at; float s = (0.6f + 0.4f * sqrtf(1 - off * off / limbs[i].r / limbs[i].r)) * light; col = i & 1 ? v3(215 * s, 170 * s, 135 * s) : v3(60 * s, 120 * s, 60 * s); }
+        }
         pixels[y][x][0] = (uint8_t)col.x; pixels[y][x][1] = (uint8_t)col.y; pixels[y][x][2] = (uint8_t)col.z;
     }
     for (int i = 0; i < rect_count; i++) for (int y = rects[i].y; y < rects[i].y + rects[i].h; y++) for (int x = rects[i].x; x < rects[i].x + rects[i].w; x++)
@@ -409,11 +479,39 @@ static void pictures(const char *folder) {
     WORLD(); o = (WebOut){ .mode = WEB_READY, .aim_ok = true, .aim = wall }; shot(folder, "aim", &o, hand, feet, &c, 3);
 }
 
+// His arms as they are, the cuffs where the mod puts them. swing: how far round the shoulder-hand line the true elbow is from the
+// guess; late: metres his model has moved on since his hands were measured.
+static void arms(const char *folder, const char *name, V3 r, V3 l, float size, float swing, float late, V3 eye, bool night) {
+    V3 up = { 0, 1, 0 }, fwd = { 0, 0, -1 }, feet = { 0, 0, 0 }, truth[2] = { r, l }; Cam c = look(eye, v3(0, 1.1f * size, -0.1f), 0.6f);
+    nothing(truth, &c); day_seconds = night ? 3600 : 43200; web_opt_wrist = 1; have_hands = true; limb_count = 0;
+    for (int i = 0; i < 2; i++) {
+        V3 s = v3(i ? -0.18f * size : 0.18f * size, 1.271f * size, 0), e = web_elbow_guess(feet, up, fwd, truth[i], i, size), ax = norm(sub(truth[i], s)), w = sub(e, s);
+        e = add(s, add(add(mul(w, cosf(swing)), mul(cross(ax, w), sinf(swing))), mul(ax, dot(ax, w) * (1 - cosf(swing)))));
+        elbow_[i] = e; wrist[i] = add(truth[i], v3(0, 0, late));
+        V3 hand = add(truth[i], mul(norm(sub(truth[i], e)), 0.05f * size));
+        limbs[limb_count].a = s; limbs[limb_count].b = e; limbs[limb_count++].r = 0.055f * size;
+        limbs[limb_count].a = e; limbs[limb_count].b = hand; limbs[limb_count++].r = 0.046f * size;
+    }
+    limbs[limb_count].a = v3(0, 0.85f * size, 0); limbs[limb_count].b = v3(0, 1.2f * size, 0); limbs[limb_count].r = 0.16f * size; limb_count += 2;
+    limbs[limb_count - 1] = limbs[limb_count - 2]; limbs[limb_count - 1].a = limbs[limb_count - 1].b = v3(0, 1.52f * size, 0); limbs[limb_count - 1].r = 0.13f * size;
+    WebOut o = { .mode = WEB_READY, .pos = feet, .fwd = fwd, .up = up };
+    shot(folder, name, &o, wrist, v3(0, -9, 0), &c, 6);
+    limb_count = 0; web_opt_wrist = 0; have_hands = false; day_seconds = 43200;
+}
+
 int main(int argc, char **argv) {
     make_actor(&link_, "Player"); make_actor(&web_actor, "KaeGae_WebThread");
     if (!web_strand_init()) { printf("init failed: %s\n", last_log); return 1; }
-    if (argc == 3 && !strcmp(argv[1], "frames")) { pictures(argv[2]); return 0; }
-    test_numbers(); test_picture(); test_game_side(); test_soft_failure();
+    if (argc == 3 && !strcmp(argv[1], "frames")) { pictures(argv[2]);
+        V3 back = { 0.5f, 1.8f, 3.2f }, side = { 2.6f, 1.6f, 1.2f }, ahead = { 1, 1.5f, -2.6f };
+        arms(argv[2], "cuff-back", v3(0.45f, 1.25f, -0.2f), v3(-0.35f, 1.6f, -0.15f), 1, 0, 0, back, false);
+        arms(argv[2], "cuff-side", v3(0.3f, 0.95f, -0.3f), v3(-0.25f, 1.6f, -0.25f), 1, 0, 0, side, false);
+        arms(argv[2], "cuff-ahead", v3(0.35f, 1.0f, -0.25f), v3(-0.4f, 1.55f, -0.1f), 1, 0, 0, ahead, false);
+        arms(argv[2], "cuff-child-night", v3(0.25f, 0.55f, -0.1f), v3(-0.2f, 1.0f, -0.1f), 0.62f, 0, 0, back, true);
+        arms(argv[2], "cuff-elbow-off", v3(0.45f, 1.25f, -0.2f), v3(-0.35f, 1.6f, -0.15f), 1, 0.9f, 0, back, false);
+        arms(argv[2], "cuff-late", v3(0.45f, 1.25f, -0.2f), v3(-0.35f, 1.6f, -0.15f), 1, 0, 0.3f, side, false);
+        return 0; }
+    test_numbers(); test_picture(); test_cuffs(); test_game_side(); test_soft_failure();
     printf("webs: %d checks, %d failed\n", checks, failed);
     return failed != 0;
 }
