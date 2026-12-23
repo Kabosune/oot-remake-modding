@@ -72,11 +72,9 @@ WALL_ROOM = 0.4         # metres enemy_floor should stay off blocks that stand b
 WOOD, SOIL = "Material_Wood_Thick", "Material_Soil"   # what the boxes count as: Stalchildren don't rise through Wood or Stone
 LAST_SCENE = "ZoraRiver_Child"      # the last row of the game's scene list (GameBancInfo, 1.1.1)
 ENEMY_BODY = {"EnableLayerHitMask": "HitOnlyCharacter", "EnableSubLayerHitMask": "HitOnlyEnemy",   # what an enemy_ramp touches: as the
-              "LayerEntity": "GroundHighRes", "SubLayerEntity": "AirWall"}   # game's AirWallEnemy, on a body that isn't static
-ENEMY_WALL = "AirWallEnemy_Ridable"  # that wall itself, without the "Unridable" mark: static, so it needs baked collision (H2)
-ENEMY_WALL_BOX = (1.0, 1.0, 0.3)     # its box at scale 1, around its middle
+              "LayerEntity": "GroundHighRes", "SubLayerEntity": "AirWall"}   # game's AirWallEnemy, on a body that isn't static (H5, H6)
 KEYS = {"enemy": {"actor", "at", "yaw"},
-        "enemy_ramp": {"from", "to", "up", "static"},
+        "enemy_ramp": {"from", "to", "up"},
         "box": {"from", "to", "mirror", "visible", "solid"},
         "stairs": {"from", "to", "mirror", "visible", "solid", "steps", "up"},
         "mesh": {"file", "at", "visible", "solid"},
@@ -240,9 +238,7 @@ def _enemy_ramps(m):
         axis = "xyz".index(e["up"][1])
         if (hi[1] - lo[1]) - (hi[axis] - lo[axis]) > 1e-6:
             raise MapError(f"{where}: is steeper than 45 degrees, make it at least as long as it is high")
-        if not isinstance(e.get("static", False), bool):
-            raise MapError(f"{where}: static is true or false")
-        out.append({"lo": lo, "hi": hi, "up": e["up"], "static": e.get("static", False)})
+        out.append({"lo": lo, "hi": hi, "up": e["up"]})
     return out
 
 
@@ -268,30 +264,9 @@ def ramp_triangles(ramp):
 
 
 def enemy_ramp_triangles(m):
-    """All of a map's enemy_ramps that get a body of our own, as triangles."""
-    got = [ramp_triangles(r) for r in m.get("enemy_ramps") or [] if not r["static"]]
+    """All of a map's enemy_ramps."""
+    got = [ramp_triangles(r) for r in m.get("enemy_ramps") or []]
     return np.concatenate(got) if got else np.zeros((0, 3, 3))
-
-
-def wall_actor(ramp):
-    """A `static` enemy_ramp as (middle, scale, rotation) of ENEMY_WALL: a square bar, tilted like the slope, its upper edge at
-    the top of the step. One side is the ramp and goes 0.1 m on into the ground; the other is inside the step."""
-    lo, hi, axis = ramp["lo"], ramp["hi"], "xyz".index(ramp["up"][1])
-    rise, run, sign = hi[1] - lo[1], hi[axis] - lo[axis], 1 if ramp["up"][0] == "+" else -1
-    at, turn = [(a + b) / 2 for a, b in zip(lo, hi)], [0.0, 0.0, 0.0]
-    top = hi[axis] if sign > 0 else lo[axis]
-    if abs(rise - run) <= 1e-6:                            # looks the same turned either way
-        side = (rise + 0.1) * 2 ** 0.5
-        at[1], at[axis], angle = hi[1] - side / 2 ** 0.5, top, float(np.pi / 4)
-    else:                                                  # the game counts angles right-handed: +x tips y towards z, +z tips x towards y
-        slope = float(np.arctan2(rise, run))
-        side = (rise + 0.1) / float(np.sin(slope))
-        at[1] = hi[1] - side / 2 * float(np.sin(slope) + np.cos(slope))
-        at[axis] = top - sign * side / 2 * float(np.cos(slope) - np.sin(slope))
-        angle = slope * sign * (1 if axis == 0 else -1)
-    size = [side, side, side]
-    size[2 - axis], turn[2 - axis] = hi[2 - axis] - lo[2 - axis], angle
-    return at, [a / b for a, b in zip(size, ENEMY_WALL_BOX)], turn
 
 
 def scene_name(name):
@@ -697,8 +672,7 @@ def check_map(m):
         warnings.append("no enemy_floor: enemies would use the Deku Tree's walking routes, which don't fit this map")
     hidden = enemy_ramp_triangles(m)
     near = most_nearby(m, blocks, SCENE_OBJECTS + len(parts) + (len(mesh_parts(tris)) if len(tris) else 0) + len(m["enemies"])
-                       + (len(mesh_parts(hidden)) if len(hidden) else 0) + sum(r["static"] for r in m.get("enemy_ramps") or [])
-                       + len(models(m)) + len(block_models(m)))
+                       + (len(mesh_parts(hidden)) if len(hidden) else 0) + len(models(m)) + len(block_models(m)))
     if near > MANY_NEARBY:
         (errors if near > MAX_NEARBY else warnings).append(
             f"{near} objects near one spot{f', over {MAX_NEARBY}' if near > MAX_NEARBY else ''}: the game keeps {OBJECT_LIST} and skips "
@@ -938,10 +912,6 @@ def build(m, game, out, scene=None):
         st["Actors"].append(bt.placed(e["actor"], np.add(bt.SPAWN, e["at"]), extra={"Rotate": [0.0, float(np.radians(e["yaw"])), 0.0]}))
     for name, at in late:
         st["Actors"].append(bt.placed(name, np.add(bt.SPAWN, at)))
-    for ramp in m.get("enemy_ramps") or []:
-        if ramp["static"]:
-            at, scale, turn = wall_actor(ramp)
-            st["Actors"].append(bt.placed(ENEMY_WALL, np.add(bt.SPAWN, at), scale, {"Rotate": turn}))
     banc = game.byml(bt.DEKU_BANC)
     for k, v in bt.S6_BANC.items():
         if v is None:

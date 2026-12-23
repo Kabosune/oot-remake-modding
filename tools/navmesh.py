@@ -5,7 +5,8 @@ The game's smallest room mesh, SageRoom's, is cut down in place. Its size, types
 values below and the item counts change, so no Havok writer is needed. It's read from the user's own dump. The offsets
 are for game version 1.1.1 and are checked first. In the game (21 and 22 Dec 2026) a Wolfos and Stalchildren walk on
 one level face and reach Link in the arena, a Wolfos on the island, and both on a block world, 6 m above the arrival's
-height and 30 m away from it. More than one face, and slopes, haven't been in the game yet.
+height and 30 m away from it. Three joined faces work too, the middle one a slope of 26.6 or 45 degrees: the
+Wolfos goes up and down it (H1, H3, H5, H6).
 
 Layout, read from the game's files (22 Dec 2026): a 0x30-byte Phive header, then a Havok tagfile. Its ITEM section is
 a list of (type and flags, offset in DATA, count), 12 bytes each. Joined faces, as in the game's meshes: both have an edge

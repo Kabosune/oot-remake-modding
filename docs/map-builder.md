@@ -60,7 +60,7 @@ All numbers are metres. `(0, 0, 0)` is the ground under Link where he arrives, `
 | `night_spawns` | `"stalchild"`: Hyrule Field's Stalchildren, which come out between 20:00 and 6:00. The boxes then count as soil unless the map says otherwise. Give it an `enemy_floor` too |
 | `box_material` | What all the boxes count as (models have `surface` instead), walls too: one of the game's collision presets, such as `"Material_Soil"`, `"Material_Grass"` or `"Material_Stone"`. It doesn't change how they look. Default: `"Material_Soil"` with `night_spawns`, else `"Material_Wood_Thick"`. The builder doesn't check that the game has the preset |
 | `enemy_floor` | `{from = [x, z], to = [x, z]}`: the level ground (y 0; [on a block world](#enemies-on-a-block-world) at any height) enemies can find their way on. Stay 0.4 m off the walls; box pillars inside it aren't cut out. [On models](#enemies-on-models) the ground has to be flat there. Without it the map has the Deku Tree's routes, which don't fit. A placed Wolfos and Stalchildren worked with it |
-| `enemy_faces`, `[[enemy_ramp]]` | Instead of `enemy_floor`: up to 12 joined faces, also sloping ones (seen in the game at 26.6 degrees), and an invisible ramp over a step for enemies only (**not seen working yet**): [Enemies on slopes](#enemies-on-slopes) |
+| `enemy_faces`, `[[enemy_ramp]]` | Instead of `enemy_floor`: up to 12 joined faces, also sloping ones, and an invisible ramp over a step that only enemies touch. Both work, up to 45 degrees: [Enemies on slopes](#enemies-on-slopes) |
 | `[[enemy]]` | `actor` (e.g. `"Enemy_Wolfos"`), `at` and `yaw` (degrees): one of the game's enemies. A Wolfos works; no other enemy has a recorded result |
 | `[[box]]` | `from` and `to`: two opposite corners, the lower numbers in `from` |
 | `[[stairs]]` | The same, plus `steps` and `up` (`"+x"`, `"-x"`, `"+z"`, `"-z"`: the way they climb) |
@@ -198,11 +198,21 @@ the same kind of collision host as the boxes, through `PhshMesh` instead of `Box
 
 ### Enemies on slopes
 
-**Joined faces work, an enemy walks up a slope.** Seen in the game on 22 December 2026 (Claude's test runs, 1.1.1, Fritchii):
+**They work:** a Wolfos goes up and down a slope of 26.6 or 45 degrees, also on an invisible ramp that only enemies touch. Seen in the game on 22 December 2026 (Claude's test runs,
+1.1.1, Fritchii), with one Wolfos, ramps 10 m wide and one 1 m step:
 
-- **H1:** a Wolfos comes up a visible 26.6 degree ramp onto a 1 m platform, fights there and runs down again. Three joined faces, 54 to 61 FPS.
-- **H2:** with a plain step and the first version of `[[enemy_ramp]]` it stops at the step, 3 of 3 rounds. [Why](#the-ramp-only-enemies-touch).
-- H3 to H6, below, are built and checked, **not run yet**.
+| Map | Ramp up the 1 m step | Loads | The Wolfos | Link |
+|---|---|---|---|---|
+| H1 | Visible, 26.6 degrees | 1 fresh start, 2 more entries | Comes up, fights on top, comes down | Not tried |
+| H3 | Visible, 45 degrees | 1 fresh start, 2 more entries | The same | Walks up without climbing, y rises evenly. He can stand on it without sliding |
+| H5 | `[[enemy_ramp]]`, 26.6 degrees | 2 of 2 fresh starts | The same | Doesn't feel it |
+| H6 | `[[enemy_ramp]]`, 45 degrees | 2 of 2 fresh starts, 1 more entry | The same | Doesn't feel it, and climbs the step as usual |
+| H2 | The game's own wall for enemies, 45 degrees | 1 fresh start, 1 more entry | **Stops at the step**, 3 of 3 rounds | Doesn't feel it |
+
+- On the hidden ramps its feet are over empty air, about half a block up by the middle of H5's. At running speed it looks like a jump down. It was never seen standing still there.
+- 49 to 61 FPS, on a graphics card at 84 to 88 °C that was slowing itself down.
+- **Not checked:** several steps in a row, corners, narrow ramps, other enemies, bombs, arrows and dropped things on a ramp, sound, night. There is no picture of the way up: the Wolfos was on the platform
+  right after.
 
 ```toml
 enemy_faces = [                      # the floor, a slope up a 1 m step, and the ground on top
@@ -233,23 +243,12 @@ up = "+z"
 - The Wolfos's body is 1 m in radius and 2 m high. It starts to slide at 50 degrees (`LimitAngleDeg`).
 - No floor only for enemies was found in the game. The one `AirWallEnemy_Ridable` in it, in the Forest Temple, stands above the walking mesh.
 
-**Concluded, not proven:** H2 placed `AirWallEnemy_Ridable`, so there was no ramp for the Wolfos. A body of 1 m radius stops with its centre 1 m in front of the step, and that is where it stood. H2 says
-nothing about 45 degrees or about ramps only for enemies.
+**Concluded, not proven:** H2 placed `AirWallEnemy_Ridable`, so most likely there was no ramp for the Wolfos. A body of 1 m radius stops with its centre 1 m in front of the step, and that is where it stood. H2 says
+nothing about 45 degrees or about ramps only for enemies. H5 and H6 fit this, but don't prove it.
 
-**So the ramp now has a body of its own:** a mesh on a copy of the flag, as for models, with `AirWallEnemy_Ridable`'s filters and layers. That an enemy walks on it is a guess until H5 has run.
-`static = true` places the game's wall as in H2. It's only there for the tests, and has no use in a map.
+**So the ramp has a body of its own:** a mesh on a copy of the flag, as for models, with `AirWallEnemy_Ridable`'s filters and layers. H5 and H6 show that it works.
 
-**The test maps** come from [`maps/hills/make.py`](../maps/hills/make.py): the arena with a 1 m platform, a Wolfos on the floor and Link on the platform.
-
-| Map | Ramp | Result |
-|---|---|---|
-| H1 | Visible, 26.6 degrees | Works |
-| H2 | The game's wall, 45 degrees | The Wolfos stops at the step |
-| H3 | Visible, 45 degrees | Not run |
-| H4 | The game's wall, 26.6 degrees | Not run, should fail like H2 |
-| H5 | `[[enemy_ramp]]` with its own body, 26.6 degrees | Not run |
-| H6 | The same at 45 degrees | Not run, only useful if H5 and H3 work |
-| H0 | No platform, two joined level faces | Not run, not needed after H1 |
+[`maps/hills/make.py`](../maps/hills/make.py) makes the maps of H1, H3, H5 and H6: the arena with a 1 m platform, a Wolfos on the floor beyond it. H4, H2's wall at 26.6 degrees, was built and never run.
 
 **Room in a block world:** the large test world has 12,786 block edges with ground exactly 1 m lower beside them. A ramp two blocks long (26.6 degrees) has room at 7,090 of them, and at 2,876 if it also has to
 be two blocks wide, like a Wolfos. The largest piece of joined ground is then 27 % of all ground, against 64 % with 45 degree ramps two blocks wide. Walls and drops beside a ramp aren't counted.
@@ -320,7 +319,7 @@ at = [-33, 6, 4.5]
 - `check` refuses a rectangle that isn't level, has blocks or a solid model standing in it, or has less than 2 m free above it, and says where. (A Wolfos's
   model is 1.82 m tall.) If more than one level fits, a deck over a floor for example, the highest counts.
 - It warns when blocks stand within 0.4 m beside the rectangle.
-- Hills and steps don't work yet: they need a walking mesh the builder can't make from the blocks ([why](#enemies-on-models)). [Enemies on slopes](#enemies-on-slopes)
+- Hills and steps don't work yet: they need a walking mesh the builder can't make from the blocks yet ([why](#enemies-on-models)). [Enemies on slopes](#enemies-on-slopes)
   is the first step towards it.
 - **`night_spawns` turns the whole block world into soil,** houses and rock too, because `box_material` counts for every block. The collision, and so what steps
   should sound like, changes; the look doesn't. Without it every block counts as thick wood.

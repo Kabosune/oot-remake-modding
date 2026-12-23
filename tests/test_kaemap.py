@@ -162,7 +162,6 @@ assert not any("outside" in w or "no enemy_floor" in w for w in known), known
 assert any("outside enemy_faces" in w for w in kaemap.check_map(layout(fits(UP) + STEP_MAP + enemy([4, 0, -3])))[1])
 for wrong, why in ((fits(UP) + "enemy_floor = {from = [-1, -1], to = [1, 1]}\n" + STEP_MAP, "use one of them"),
                    (fits([UP[0], UP[2]]) + STEP_MAP, "isn't joined"), ("enemy_faces = [[1, 2]]\n" + FLOOR, "list of faces"),
-                   (FLOOR + "[[enemy_ramp]]\nfrom = [-2, 0, 0]\nto = [2, 1, 2]\nup = '+z'\nstatic = 1\n", "true or false"),
                    (FLOOR + "[[enemy_ramp]]\nfrom = [-2, 0, 0]\nto = [2, 1, 0.9]\nup = '+z'\n", "45 degrees"),
                    (FLOOR + "[[enemy_ramp]]\nfrom = [-2, 0, 1]\nto = [2, 1, 2]\nup = 'z'\n", "up is")):
     try:
@@ -173,29 +172,15 @@ for wrong, why in ((fits(UP) + "enemy_floor = {from = [-1, -1], to = [1, 1]}\n" 
 # an enemy_ramp's triangles: the slope from the foot to the top of the step, and two sides that face out
 for up, lo, hi in (("+z", [-2, 0, 1], [2, 1, 2]), ("-z", [-2, 3, 1], [2, 5, 3]), ("+x", [1, 0, -2], [2, 1, 3]), ("-x", [1, 0, -2], [3, 2, 3]),
                    ("+z", [-2, 0, 1], [2, 1, 3]), ("-z", [-2, 3, 1], [2, 4, 3]), ("+x", [1, 0, -2], [4, 1, 3]), ("-x", [1, 0, -2], [5, 2, 3])):
-    ramp = {"lo": lo, "hi": hi, "up": up, "static": True}
+    ramp = {"lo": lo, "hi": hi, "up": up}
     slope, tris, axis = kaemap.ramp_top(ramp), kaemap.ramp_triangles(ramp), "xyz".index(up[1])
     n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
     assert (n[:2, 1] > 0).all() and np.sign(n[:2, axis] * (1 if up[0] == "+" else -1)).tolist() == [-1, -1]
     assert np.allclose(np.linalg.norm(n[:2], axis=1).sum() / 2, (hi[2 - axis] - lo[2 - axis]) * np.hypot(hi[axis] - lo[axis], hi[1] - lo[1]))
     assert n[2, 2 - axis] < 0 < n[3, 2 - axis] and (n[2:, [1, axis]] == 0).all()
     assert (tris.min((0, 1)) == lo).all() and (tris.max((0, 1)) == hi).all()
-    # the game's own wall as a bar covers the same slope: turned right-handed, and at 45 degrees either way
-    at, scale, turn = kaemap.wall_actor(ramp)
-    around = next(i for i in range(3) if turn[i])
-    for sign in (1, -1) if hi[1] - lo[1] == hi[axis] - lo[axis] else (1,):
-        c, s_ = np.cos(turn[around]), sign * np.sin(turn[around])
-        i, j = (around + 1) % 3, (around + 2) % 3
-        spin = np.eye(3)
-        spin[i, i], spin[i, j], spin[j, i], spin[j, j] = c, -s_, s_, c
-        half = np.multiply(scale, kaemap.ENEMY_WALL_BOX) / 2
-        for p in [*slope.reshape(-1, 3), slope[0].mean(0)]:              # on the bar's surface, not inside it or above it
-            assert abs(np.max(np.abs(spin.T @ (p - at)) - half)) < 1e-6, (up, sign, p)
-        ends = np.array([spin @ (half * (a, b, c_)) + at for a in (1, -1) for b in (1, -1) for c_ in (1, -1)])
-        assert ends[:, 1].max() < hi[1] + 1e-6                            # nothing sticks out over the step
 assert problems(fits([across(-4, 0, 0, 0), across(0, 0, 2, 1), UP[2]]) + STEP_MAP.replace("[-2, 0, 1]\nto", "[-2, 0, 0]\nto")) == ""
-# only the ramps without `static` get a body of our own
-assert len(kaemap.enemy_ramp_triangles(layout(STEP_MAP))) == 4 and len(kaemap.enemy_ramp_triangles(layout(STEP_MAP + "static = true\n"))) == 0
+assert len(kaemap.enemy_ramp_triangles(layout(STEP_MAP))) == 4
 # a model standing on level ground: not a floor for enemies there, and nothing can stand inside it
 (tmp / "post.obj").write_text("".join(f"v {x} {y} {z}\n" for x in (1, 2) for y in (-0.5, 1) for z in (-2, -1)) + "usemtl m\n" + "".join(
     f"f {f}\n" for f in ("1 2 4 3", "5 7 8 6", "1 5 6 2", "3 4 8 7", "1 3 7 5", "2 6 8 4")))
@@ -367,7 +352,7 @@ for rel in bt.BANC_KEYED:
     put(rel, {bt.DEKU: [1], "Other": [2]} if "GmdReset" not in rel else {"Other": [2]})
 put(bt.GAMEBANCINFO, [{"__RowId": n, "BancMain": "x"} for n in ("Alpha", bt.DEKU, "Zeta")])
 for rel in (bt.ACTORINFO, bt.GAMEACTORINFO):
-    put(rel, [{"__RowId": n, "InstanceHeapSize": 100} for n in ("AirWallEnemy_Ridable", "Alpha", "Enemy_X", bt.CUBE, bt.FLAG)])
+    put(rel, [{"__RowId": n, "InstanceHeapSize": 100} for n in ("Alpha", "Enemy_X", bt.CUBE, bt.FLAG)])
 control = f"Phive/ControllerSetParam/{bt.FLAG}.phive__ControllerSetParam.bgyml"
 physics = f"Component/Physics/{bt.FLAG}.engine__component__PhysicsParam.bgyml"
 flag = {f"Actor/{bt.FLAG}.engine__actor__ActorParam.bgyml": {"Components": {"PhysicsRef": "?" + physics}},
@@ -557,26 +542,6 @@ try:
     raise AssertionError("accepted another version's file")
 except ValueError:
     pass
-# joined faces and the game's own wall as a ramp (`static`): only the walking mesh and one placed actor are new
-stepped, plain = layout(fits(UP) + STEP_MAP + "static = true\n"), layout(STEP_MAP.split("[[enemy_ramp]]")[0])
-kaemap.build(stepped, game, tmp / "stepped")
-kaemap.build(plain, game, tmp / "plain")
-assert kaemap.verify(tmp / "stepped", game) == [], kaemap.verify(tmp / "stepped", game)
-one, two = ({p.relative_to(d / "romfs").as_posix(): p.read_bytes() for p in (d / "romfs").rglob("*") if p.is_file()}
-            for d in (tmp / "plain", tmp / "stepped"))
-static, walking = (rel.replace(bt.DEKU, stepped["scene"]) for rel in (bt.DEKU_S, kaemap.NAVMESH))
-assert {k for k in one | two if one.get(k) != two.get(k)} - {bt.RSTB} == {static, walking}
-bars = [a for a in byml.read(tmp / "stepped/romfs" / static, game.dicts)["Actors"] if a["Gyaml"] == kaemap.ENEMY_WALL]
-assert len(bars) == 1 and np.allclose(np.subtract(bars[0]["Translate"], bt.SPAWN), [0, -0.1, 2], atol=1e-5)
-assert np.allclose(bars[0]["Rotate"], [np.pi / 4, 0, 0]) and np.allclose(bars[0]["Scale"], [4, 1.1 * 2 ** 0.5, 1.1 * 2 ** 0.5 / 0.3])
-path = tmp / "stepped/romfs" / walking
-raw = zsmod.unzs(path.read_bytes(), game.dicts)[0]
-got = navmesh.read(raw)
-assert len(got["faces"]) == 3 and np.allclose(np.subtract(sorted(got["vertices"]), bt.SPAWN), sorted({p for f in UP for p in f}), atol=1e-4)
-bent = bytearray(raw)
-bent[navmesh.AT[navmesh.EDGES] + 12:navmesh.AT[navmesh.EDGES] + 16] = struct.pack("<i", 7)
-path.write_bytes(zsmod.zs(bytes(bent), byml.frame_dict_id(path), game.dicts))
-assert any("the walking mesh" in x for x in kaemap.verify(tmp / "stepped", game))
 # the same on a model: a mesh host, the enemy and its floor in one map (the mesh is invisible: no stone model in the dump)
 phsh = kaemap.phsh
 kind = struct.pack(">I", 12) + b"TYPE" + bytes(4)
@@ -584,16 +549,28 @@ head = bytearray(0xA0)
 head[0x18] = 7
 stone = phsh.generate([(0, 0, 0), (0, 0, 1), (1, 0, 0)], [(0, 1, 2)], kind, bytes(head), bytes(16), b"\xff" * 16)
 put(kaemap.PHSH.format(kaemap.kaemesh.FMDB), stone)
-# an enemy_ramp with a body of our own: one more mesh host, whose rigid body only touches enemies. The other hosts keep the flag's
-stepped = layout(fits(UP) + STEP_MAP)
+# joined faces and an enemy_ramp: one more mesh host, whose rigid body only touches enemies. The other hosts keep the flag's
+stepped, plain = layout(fits(UP) + STEP_MAP), layout(STEP_MAP.split("[[enemy_ramp]]")[0])
 kaemap.build(stepped, game, tmp / "ridge")
+kaemap.build(plain, game, tmp / "plain")
 assert kaemap.verify(tmp / "ridge", game) == [], kaemap.verify(tmp / "ridge", game)
-two = {p.relative_to(tmp / "ridge/romfs").as_posix(): p.read_bytes() for p in (tmp / "ridge/romfs").rglob("*") if p.is_file()}
+one, two = ({p.relative_to(d / "romfs").as_posix(): p.read_bytes() for p in (d / "romfs").rglob("*") if p.is_file()}
+            for d in (tmp / "plain", tmp / "ridge"))
+static, walking = (rel.replace(bt.DEKU, stepped["scene"]) for rel in (bt.DEKU_S, kaemap.NAVMESH))
+path = tmp / "ridge/romfs" / walking
+raw = zsmod.unzs(path.read_bytes(), game.dicts)[0]
+got = navmesh.read(raw)
+assert len(got["faces"]) == 3 and np.allclose(np.subtract(sorted(got["vertices"]), bt.SPAWN), sorted({p for f in UP for p in f}), atol=1e-4)
+bent = bytearray(raw)
+bent[navmesh.AT[navmesh.EDGES] + 12:navmesh.AT[navmesh.EDGES] + 16] = struct.pack("<i", 7)
+path.write_bytes(zsmod.zs(bytes(bent), byml.frame_dict_id(path), game.dicts))
+assert any("the walking mesh" in x for x in kaemap.verify(tmp / "ridge", game))
+path.write_bytes(two[walking])
 bar = f"{stepped['scene']}_EnemyRamp_00"
 bar_pack = f"Pack/Actor/{bar}.pack.zs"
 assert {k for k in one | two if one.get(k) != two.get(k)} - {bt.RSTB} == {static, walking, bt.ACTORINFO, bt.GAMEACTORINFO, bar_pack, kaemap.PHSH.format(bar)}
 there = byml.loads(zsmod.unzs(two[static], game.dicts)[0])["Actors"]
-assert sum(a["Gyaml"] == bar for a in there) == 1 and not any(a["Gyaml"] == kaemap.ENEMY_WALL for a in there)
+assert sum(a["Gyaml"] == bar for a in there) == 1
 was = byml.loads(zsmod.unzs(one[static], game.dicts)[0])["Actors"]
 assert [a["Hash"] for a in there if a["Gyaml"] != bar] == [a["Hash"] for a in was], "the other placement hashes stay"
 sarc = zstool.Sarc(zsmod.unzs(two[bar_pack], game.dicts)[0])
