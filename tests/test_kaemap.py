@@ -147,6 +147,40 @@ assert problems(routes([-4.6, -4.9], [4.6, 4.6])) == "" and problems(routes([-5,
 assert "Slopes" in problems(routes([-4, -9], [4, 4])) and "there is no ground" in problems(routes([-4, -4], [6, 4]))
 away = kaemap.check_map(layout(routes([-4, -4], [4, 4]) + enemy([2, 2.5, -10])))
 assert away[0] == [] and "outside enemy_floor" in away[1][0], away
+# joined faces up a visible ramp, and an enemy_ramp over a plain step
+fits = lambda faces: "enemy_faces = " + repr([[list(p) for p in f] for f in faces]) + "\n"  # noqa: E731
+across = lambda z0, y0, z1, y1: [(-1.6, y1, z1), (1.6, y1, z1), (1.6, y0, z0), (-1.6, y0, z0)]  # noqa: E731
+STEP_MAP = FLOOR + box([-2, 0, 2], [2, 1, 5]) + "[[enemy_ramp]]\nfrom = [-2, 0, 1]\nto = [2, 1, 2]\nup = '+z'\n"
+UP = [across(-4, 0, 1, 0), across(1, 0, 2, 1), across(2, 1, 4.6, 1)]
+assert problems(fits(UP) + STEP_MAP) == ""
+assert "the ground there is at y 0.00" in problems(fits(UP) + STEP_MAP.split("[[enemy_ramp]]")[0])
+assert "there is no ground" in problems(fits([across(-7, 0, 1, 0), *UP[1:]]) + STEP_MAP)
+assert "something solid" in problems(fits(UP) + STEP_MAP + box([0, 0, -3], [1, 1, -2]))
+assert "something solid" in problems(fits(UP) + STEP_MAP + box([-2, 2, 2], [2, 3, 5]))
+known = kaemap.check_map(layout(fits(UP) + STEP_MAP + enemy([1, 0, -3])))[1]
+assert not any("outside" in w or "no enemy_floor" in w for w in known), known
+assert any("outside enemy_faces" in w for w in kaemap.check_map(layout(fits(UP) + STEP_MAP + enemy([4, 0, -3])))[1])
+for wrong, why in ((fits(UP) + "enemy_floor = {from = [-1, -1], to = [1, 1]}\n" + STEP_MAP, "use one of them"),
+                   (fits([UP[0], UP[2]]) + STEP_MAP, "isn't joined"), ("enemy_faces = [[1, 2]]\n" + FLOOR, "list of faces"),
+                   (FLOOR + "[[enemy_ramp]]\nfrom = [-2, 0, 0]\nto = [2, 1, 0.9]\nup = '+z'\n", "45 degrees"),
+                   (FLOOR + "[[enemy_ramp]]\nfrom = [-2, 0, 1]\nto = [2, 1, 2]\nup = 'z'\n", "up is")):
+    try:
+        layout(wrong)
+        raise AssertionError(f"accepted: {why}")
+    except kaemap.MapError as e:
+        assert why in str(e), e
+# an enemy_ramp's triangles: the slope from the foot to the top of the step, and two sides that face out
+for up, lo, hi in (("+z", [-2, 0, 1], [2, 1, 2]), ("-z", [-2, 3, 1], [2, 5, 3]), ("+x", [1, 0, -2], [2, 1, 3]), ("-x", [1, 0, -2], [3, 2, 3]),
+                   ("+z", [-2, 0, 1], [2, 1, 3]), ("-z", [-2, 3, 1], [2, 4, 3]), ("+x", [1, 0, -2], [4, 1, 3]), ("-x", [1, 0, -2], [5, 2, 3])):
+    ramp = {"lo": lo, "hi": hi, "up": up}
+    slope, tris, axis = kaemap.ramp_top(ramp), kaemap.ramp_triangles(ramp), "xyz".index(up[1])
+    n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+    assert (n[:2, 1] > 0).all() and np.sign(n[:2, axis] * (1 if up[0] == "+" else -1)).tolist() == [-1, -1]
+    assert np.allclose(np.linalg.norm(n[:2], axis=1).sum() / 2, (hi[2 - axis] - lo[2 - axis]) * np.hypot(hi[axis] - lo[axis], hi[1] - lo[1]))
+    assert n[2, 2 - axis] < 0 < n[3, 2 - axis] and (n[2:, [1, axis]] == 0).all()
+    assert (tris.min((0, 1)) == lo).all() and (tris.max((0, 1)) == hi).all()
+assert problems(fits([across(-4, 0, 0, 0), across(0, 0, 2, 1), UP[2]]) + STEP_MAP.replace("[-2, 0, 1]\nto", "[-2, 0, 0]\nto")) == ""
+assert len(kaemap.enemy_ramp_triangles(layout(STEP_MAP))) == 4
 # a model standing on level ground: not a floor for enemies there, and nothing can stand inside it
 (tmp / "post.obj").write_text("".join(f"v {x} {y} {z}\n" for x in (1, 2) for y in (-0.5, 1) for z in (-2, -1)) + "usemtl m\n" + "".join(
     f"f {f}\n" for f in ("1 2 4 3", "5 7 8 6", "1 5 6 2", "3 4 8 7", "1 3 7 5", "2 6 8 4")))
@@ -306,7 +340,7 @@ put(bt.DEKU_BANC, {"Banc": {"Main": BANC}, "FoliageScene": "x", "IsEnableBakeLig
 put(kaemap.FIELD_BANC, {"RenderingMode": byml.U32(7), "EnvSetName": "Field", "SceneShadowSetting": {"A": True}, "Other": 1})
 sage = bytearray(b"\xAA" * navmesh.SIZE)
 sage[navmesh.ITEMS - 4:navmesh.ITEMS] = b"ITEM"
-for i, (at, _, count, _) in navmesh.LAYOUT.items():
+for i, (at, _, count) in navmesh.LAYOUT.items():
     struct.pack_into("<2I", sage, navmesh.ITEMS + 12 * i + 4, at - navmesh.DATA, count)
 put(navmesh.SAGE_ROOM, bytes(sage))
 put(bt.DEKU_AABB, {k: {"X": 0.0, "Y": 0.0, "Z": 0.0} for k in ("Min", "Max")})
@@ -323,7 +357,9 @@ control = f"Phive/ControllerSetParam/{bt.FLAG}.phive__ControllerSetParam.bgyml"
 physics = f"Component/Physics/{bt.FLAG}.engine__component__PhysicsParam.bgyml"
 flag = {f"Actor/{bt.FLAG}.engine__actor__ActorParam.bgyml": {"Components": {"PhysicsRef": "?" + physics}},
         physics: {"ControllerSetPath": "Work/" + control.replace(".bgyml", ".gyml")},
-        control: {"ShapeNamePathAry": [{"Name": "Physical", "FilePath": "Work/" + bt.FLAG_SHAPE.replace(".bgyml", ".gyml")}]},
+        control: {"ShapeNamePathAry": [{"Name": "Physical", "FilePath": "Work/" + bt.FLAG_SHAPE.replace(".bgyml", ".gyml")}],
+                  "RigidBodyEntityNamePathAry": [{"Name": "Physical", "FilePath": "Work/" + kaemap.FLAG_BODY.replace(".bgyml", ".gyml")}]},
+        kaemap.FLAG_BODY: {"LayerEntity": "GroundObject", "MotionType": byml.U32(7)},
         bt.FLAG_SHAPE: {"AutoCalc": {"Min": bt.f3(0, 0, 0), "Max": bt.f3(1, 4, 1)}, "Polytope": [{"Vertices": [1, 2, 3, 4]}]}}
 put(bt.FLAG_PACK, zsmod.sarc_pack({k: byml.dumps(v) for k, v in flag.items()}), 4)
 put(bt.TBOX_PACK, zsmod.sarc_pack({bt.TBOX_SHAPE: byml.dumps({"Box": [{"MaterialPresets": ["x"]}]})}), 4)
@@ -338,6 +374,7 @@ inside |= {nightlight.TABLE.format(n): {"TimeTableArray": clock} for n in nightl
 inside[nightlight.TABLE.format(nightlight.FIRST)] = {"$parent": hours("MainField_Bluesky"), "IsForceMainLight": True}
 inside = {k: byml.dumps(v) for k, v in inside.items()}
 sizes.update({k: len(v) + 6000 for k, v in inside.items()})      # each file in a pack has an entry too
+sizes[kaemap.FLAG_BODY] = 5520
 put(nightlight.PACK, zsmod.sarc_pack(inside), 4)
 put(nightlight.WORLD.format(nightlight.FIELD), {"SunriseHoure": 4, "ConditionEnvTimePalette": [
     {"GameDataCondition": "First", "BasePalette_Bluesky": hours(nightlight.FIRST), "BasePalette_Cloudy": hours("MainField_Cloudy")}]})
@@ -512,6 +549,40 @@ head = bytearray(0xA0)
 head[0x18] = 7
 stone = phsh.generate([(0, 0, 0), (0, 0, 1), (1, 0, 0)], [(0, 1, 2)], kind, bytes(head), bytes(16), b"\xff" * 16)
 put(kaemap.PHSH.format(kaemap.kaemesh.FMDB), stone)
+# joined faces and an enemy_ramp: one more mesh host, whose rigid body only touches enemies. The other hosts keep the flag's
+stepped, plain = layout(fits(UP) + STEP_MAP), layout(STEP_MAP.split("[[enemy_ramp]]")[0])
+kaemap.build(stepped, game, tmp / "ridge")
+kaemap.build(plain, game, tmp / "plain")
+assert kaemap.verify(tmp / "ridge", game) == [], kaemap.verify(tmp / "ridge", game)
+one, two = ({p.relative_to(d / "romfs").as_posix(): p.read_bytes() for p in (d / "romfs").rglob("*") if p.is_file()}
+            for d in (tmp / "plain", tmp / "ridge"))
+static, walking = (rel.replace(bt.DEKU, stepped["scene"]) for rel in (bt.DEKU_S, kaemap.NAVMESH))
+path = tmp / "ridge/romfs" / walking
+raw = zsmod.unzs(path.read_bytes(), game.dicts)[0]
+got = navmesh.read(raw)
+assert len(got["faces"]) == 3 and np.allclose(np.subtract(sorted(got["vertices"]), bt.SPAWN), sorted({p for f in UP for p in f}), atol=1e-4)
+bent = bytearray(raw)
+bent[navmesh.AT[navmesh.EDGES] + 12:navmesh.AT[navmesh.EDGES] + 16] = struct.pack("<i", 7)
+path.write_bytes(zsmod.zs(bytes(bent), byml.frame_dict_id(path), game.dicts))
+assert any("the walking mesh" in x for x in kaemap.verify(tmp / "ridge", game))
+path.write_bytes(two[walking])
+bar = f"{stepped['scene']}_EnemyRamp_00"
+bar_pack = f"Pack/Actor/{bar}.pack.zs"
+assert {k for k in one | two if one.get(k) != two.get(k)} - {bt.RSTB} == {static, walking, bt.ACTORINFO, bt.GAMEACTORINFO, bar_pack, kaemap.PHSH.format(bar)}
+there = byml.loads(zsmod.unzs(two[static], game.dicts)[0])["Actors"]
+assert sum(a["Gyaml"] == bar for a in there) == 1
+was = byml.loads(zsmod.unzs(one[static], game.dicts)[0])["Actors"]
+assert [a["Hash"] for a in there if a["Gyaml"] != bar] == [a["Hash"] for a in was], "the other placement hashes stay"
+sarc = zstool.Sarc(zsmod.unzs(two[bar_pack], game.dicts)[0])
+own = kaemap.FLAG_BODY.replace(bt.FLAG, bar)
+assert kaemap.FLAG_BODY not in {str(n) for n in sarc.names()}
+assert byml.loads(sarc.read(own)) == {"MotionType": 7, "EnableLayerHitMask": "HitOnlyCharacter", "EnableSubLayerHitMask": "HitOnlyEnemy",
+                                      "LayerEntity": "GroundHighRes", "SubLayerEntity": "AirWall"}
+# without a MotionType the body is static, and a new map has no collision for it: verify says so
+still = {str(n): sarc.read(n) for n in sarc.names()}
+still[own] = byml.dumps(kaemap.ENEMY_BODY)
+(tmp / "ridge/romfs" / bar_pack).write_bytes(zsmod.zs(zsmod.sarc_pack(still), 4, game.dicts))
+assert any("static body" in x for x in kaemap.verify(tmp / "ridge", game))
 hill = layout(routes([-4, -4], [4, 4]).replace('"s.obj"', '"s.obj"\nvisible = false') + "surface = 'grass'\n" + enemy([2, 0, -2]))
 assert kaemap.check_map(hill)[0] == []
 sloped = tmp / "sloped"

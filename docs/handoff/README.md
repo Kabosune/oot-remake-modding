@@ -101,6 +101,10 @@ night light from 16:00, and **works**: 3 of 3 fresh starts, enemies by day and n
 
 **Weak points:** the shade is still dim from about 4:00 to 5:30, and at the east end of the enemies' spot at night. The frame rates (45 to 61) were read on a hot graphics card that was slowing itself down.
 
+**Enemies on slopes work** (H1, H3, H5, H6): a Wolfos goes up and down a 1 m step on joined faces, by a visible ramp or by an invisible one that only enemies touch, at 26.6 and at 45 degrees.
+Link doesn't feel the invisible one. [Results](../map-builder.md#enemies-on-slopes). **Next:** such ramps over the 1 m steps of a block world. Several steps in a row, corners, narrow ramps and other
+enemies haven't been tried.
+
 The test world is "High quality minecraft world" by SOLDMARS on Sketchfab (CC-BY-4.0). It isn't in the repo; ask KaboWabo for theirs.
 
 ## After that

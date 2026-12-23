@@ -52,7 +52,10 @@ so when no spot fits, the game keeps trying.
 still brought none, and two rose about 13 s after Link moved again. So an earlier conclusion from this code, that on such a small floor none would come while he runs, was wrong. That standing still
 brought none would fit the slower timer. Why running worked wasn't looked into; turning around at the ends, where he is slow for a moment and may face the camera, is a guess.
 
+**Slopes** (22 December 2026): enemies placed by hand walk on joined, sloping faces, seen with a Wolfos ([results](map-builder.md#enemies-on-slopes)). Stalchildren haven't been tried on them.
+
 ## Fields
+
 
 Common (counts and times; the unit of the intervals is presumably frames, not checked):
 
