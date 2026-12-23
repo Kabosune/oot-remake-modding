@@ -102,7 +102,7 @@ night light from 16:00, and **works**: 3 of 3 fresh starts, enemies by day and n
 **Weak points:** the shade is still dim from about 4:00 to 5:30, and at the east end of the enemies' spot at night. The frame rates (45 to 61) were read on a hot graphics card that was slowing itself down.
 
 **Next: enemies on slopes.** H1 works in the game: a Wolfos walks up and down a 26.6 degree ramp on joined faces. H2, an invisible ramp only for enemies, failed, most likely because its body had no
-collision. H5 (a new body), H3 (45 degrees) and H4 are built and checked, **not run yet**: [what they ask](../map-builder.md#enemies-on-slopes).
+collision. H5 (a new body), H3 (45 degrees), H6 (both) and H4 are built and checked, **not run yet**: [what they ask](../map-builder.md#enemies-on-slopes).
 
 The test world is "High quality minecraft world" by SOLDMARS on Sketchfab (CC-BY-4.0). It isn't in the repo; ask KaboWabo for theirs.
 

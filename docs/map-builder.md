@@ -202,7 +202,7 @@ the same kind of collision host as the boxes, through `PhshMesh` instead of `Box
 
 - **H1:** a Wolfos comes up a visible 26.6 degree ramp onto a 1 m platform, fights there and runs down again. Three joined faces, 54 to 61 FPS.
 - **H2:** with a plain step and the first version of `[[enemy_ramp]]` it stops at the step, 3 of 3 rounds. [Why](#the-ramp-only-enemies-touch).
-- H3 to H5, below, are built and checked, **not run yet**.
+- H3 to H6, below, are built and checked, **not run yet**.
 
 ```toml
 enemy_faces = [                      # the floor, a slope up a 1 m step, and the ground on top
@@ -248,6 +248,7 @@ nothing about 45 degrees or about ramps only for enemies.
 | H3 | Visible, 45 degrees | Not run |
 | H4 | The game's wall, 26.6 degrees | Not run, should fail like H2 |
 | H5 | `[[enemy_ramp]]` with its own body, 26.6 degrees | Not run |
+| H6 | The same at 45 degrees | Not run, only useful if H5 and H3 work |
 | H0 | No platform, two joined level faces | Not run, not needed after H1 |
 
 **Room in a block world:** the large test world has 12,786 block edges with ground exactly 1 m lower beside them. A ramp two blocks long (26.6 degrees) has room at 7,090 of them, and at 2,876 if it also has to

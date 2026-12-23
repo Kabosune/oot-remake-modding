@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Make the three test maps for enemies on slopes: the arena with a 1 m platform, and one Wolfos on the floor beyond it.
 
-    python3 maps/hills/make.py            writes maps/hills/made/h0.toml to h5.toml, two ramp models and ramp.png
+    python3 maps/hills/make.py            writes maps/hills/made/h0.toml to h6.toml, two ramp models and ramp.png
 
     H1  a visible ramp (26.6 degrees) leads up to the platform. The Wolfos uses it
     H2  no visible ramp, a plain 1 m step; over it the game's own wall for enemies as a 45 degree ramp. The Wolfos stops there
     H3  H1 with a ramp of 45 degrees
     H4  H2 with the wall at 26.6 degrees
     H5  H1's ramp at 26.6 degrees, invisible and only for enemies, on a body of our own that isn't static
+    H6  H5 at 45 degrees: what a block world would need at each step
     H0  no platform: two joined level faces. Only for finding out what is wrong if H1 fails
 
 Then `python3 tools/kaemap.py build maps/hills/made/h1.toml --romfs <your dump's romfs> --out <dir>`. Everything here is our
@@ -68,7 +69,8 @@ def main():
             "h2": (climb(TOP), platform + hidden(TOP, static)),
             "h3": (climb(TOP), platform + ramp("ramp45")),
             "h4": (climb(RUN), platform + hidden(RUN, static)),
-            "h5": (climb(RUN), platform + hidden(RUN))}
+            "h5": (climb(RUN), platform + hidden(RUN)),
+            "h6": (climb(TOP), platform + hidden(TOP))}
     for name, (mesh, more) in maps.items():
         text = head[0] + 'name = "Arena"\n' + mesh + head[1] + rest + more + wolfos
         (OUT / f"{name}.toml").write_text(text, encoding="utf-8", newline="\n")
