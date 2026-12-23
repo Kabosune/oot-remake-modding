@@ -247,6 +247,8 @@ static void pose(const KaePlayer *link) {
         m.pose_left = POSE_OUT;
     if (!m.pose_left)
         return;
+    if (ok3(m.eye))
+        web_anim_camera(m.eye);
     web_anim_apply((uint64_t)(uintptr_t)link->actor, on ? &out : &NOTHING);
     if (!worn && !--m.pose_left)
         web_anim_release((uint64_t)(uintptr_t)link->actor);

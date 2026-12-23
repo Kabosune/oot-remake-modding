@@ -102,6 +102,8 @@ with nothing under him. The web shooters stay on.
 Link himself stays upright: the leaning is in his pose. For the animations the body in Link's model gets a copy of its function table with one function
 changed, from when the web shooters are put on until about a second after they are taken off. The rules that keep this safe are at the top of `src/anim.c`.
 
+Now and then he looks at the camera: high in a one-handed swing, or while he hangs still. It ends as soon as anything else happens. Not tried in the game yet.
+
 The mod claims no code cave and no memory of the game.
 
 ## Is it slow because of this mod?
