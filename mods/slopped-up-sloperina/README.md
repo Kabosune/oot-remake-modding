@@ -7,8 +7,8 @@ Ocarina of Time remake, running as a mod on [KaeGae Core](../../api/README.md). 
 (release 0.0.4.2), ported: KaeGae Core starts it, runs it every frame, hands it the controller and
 draws for it, so it sits next to other KaeGae mods instead of taking the game's hooks for itself.
 
-**Licence: GPL-3.0-or-later** ([LICENSE](LICENSE)), because sloperinaGZ is. This folder is the only
-part of the repository under the GPL; KaeGae Core and the other mods stay MIT.
+**Licence: GPL-3.0-or-later** ([LICENSE](LICENSE)), because sloperinaGZ is. KaeGae Core and most
+of the other mods are MIT; [Web Shooters](../web-shooters/README.md) and [Emotes](../emotes/README.md) are GPL-3.0 as well.
 
 **Status, 22 December 2026: version 0.4.2.** Passes the module tests on game 1.0.0 and 1.1.1, also with the game's code unreadable.
 Works in the game in Fritchii (22 December 2026, game 1.1.1, on KaeGae Core 0.9.4): it starts, the menu opens on the title screen and in play, a warp to Hyrule Field
