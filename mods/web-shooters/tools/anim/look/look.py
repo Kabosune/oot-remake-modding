@@ -7,7 +7,7 @@ skeleton, and draw.c draws the player's own model files with it. The pictures sh
     python look.py <romfs folder> <work folder> glance <age> <clip>                                  the look at the camera, seen by the camera
     python look.py <romfs folder> <work folder> one <age> <clip> <time> <view> <file.png>            one large picture
 
-With --src <folder> --name <name> it is another version of src/ (for before and after); its pictures go to <work folder>/pictures-<name>.
+With --minimal it is Animations: Minimal. With --src <folder> --name <name> it is another version of src/ (for before and after); its pictures go to <work folder>/pictures-<name>.
 
 Needs clang, numpy, pillow, zstandard and texture2ddecoder. measure.py takes the numbers from the same poses.
 
@@ -42,9 +42,16 @@ FLIGHTS = ("street 1", "street 2", "street 3", "street 4", "hang", "skids", "fie
 # child from behind and adult from the front, so to a few centimetres and degrees. Where the game keeps these numbers wasn't found.
 SLUNG = np.array([[.59, 0, -.81, 0], [0, -1, 0, 0], [-.81, 0, -.59, 0]])
 ON_BACK = {k: join(SLUNG, np.concatenate([np.diag([x, 1, x]), [[0], [0], [z]]], 1)) for k, x, z in (("sheath", 1, -.40), ("sword", 1, -.40), ("shield", -1, 0))}     # z in hip heights
+MINIMAL = bool(os.environ.get("WEB_LOOK_MINIMAL"))        # the setting Animations: Minimal (--minimal), also for the processes started from here
 F = ctypes.c_float
 fp = lambda a: a.ctypes.data_as(ctypes.POINTER(F))                       # noqa: E731
 ip = lambda a: a.ctypes.data_as(ctypes.POINTER(ctypes.c_int))            # noqa: E731
+
+
+def minimal(on):
+    global MINIMAL
+    if on:
+        MINIMAL, os.environ["WEB_LOOK_MINIMAL"] = True, "1"
 
 
 def build(work, src=MOD / "src"):
@@ -54,7 +61,8 @@ def build(work, src=MOD / "src"):
     made_from = [q for d in (Path(src), HERE, REPO / "tests/web-shooters", REPO / "api/include") for q in d.glob("*.[ch]")]
     if out.exists() and out.stat().st_mtime > max(q.stat().st_mtime for q in made_from):
         return ctypes.CDLL(str(out))
-    more = ["-DHAS_CAMERA"] if "void web_anim_camera(" in (src / "anim.c").read_text(encoding="utf8") else []
+    text = (src / "anim.c").read_text(encoding="utf8")
+    more = [f"-DHAS_{k}" for k in ("CAMERA", "MINIMAL") if f"void web_anim_{k.lower()}(" in text]
     new = out.with_name(f"{os.getpid()}-{out.name}")
     subprocess.run(["clang", "-shared", "-O2", "-std=gnu11", "-w", *more, *([] if sys.platform == "win32" else ["-fPIC", "-lm"]), f"-I{REPO / 'api/include'}", f"-I{src}", f"-I{REPO / 'tests/web-shooters'}", f"-I{HERE}",
                     f'-DANIM_C="{(Path(src) / "anim.c").as_posix()}"', *(str(HERE / f) for f in ("look_anim.c", "look_fly.c", "draw.c")), str(Path(src) / "swing.c"), str(Path(src) / "clips_data.c"), "-o", str(new)], check=True)
@@ -146,7 +154,9 @@ class Link:
         self.meshes = self.prepare()
 
     # ---- posing ----
-    def begin(self): assert self.lib.look_use(self.unit) == 1
+    def begin(self):
+        assert self.lib.look_use(self.unit) == 1
+        self.lib.look_minimal(int(MINIMAL))
 
     def out(self, clip, time, blend=.2, fwd=(0, 0, 1), up=(0, 1, 0), web=None, hand=0, holds=1, phase=None):
         o = ctypes.create_string_buffer(self.out_size)
@@ -185,7 +195,7 @@ class Link:
             o = ctypes.create_string_buffer(ctypes.string_at(ctypes.addressof(buf) + k * self.out_size, self.out_size), self.out_size)
             i, f = np.zeros(5, "i4"), np.zeros(18, "f4")
             self.lib.look_read(o, ip(i), fp(f))
-            frames.append((o, dict(clip=NAMES[i[0]] if i[0] >= 0 else None, mode=int(i[1]), holds=bool(i[2]), web=f[15:18].astype(float) if i[3] else None, hand=int(i[4]), phase=float(f[0]), time=float(f[1]), blend=float(f[2]),
+            frames.append((o, dict(clip=NAMES[i[0]] if i[0] >= 0 else None, mode=int(i[1]), holds=bool(i[2]), web=f[15:18].astype(float) if i[3] else None, hand=0 if MINIMAL else int(i[4]), phase=float(f[0]), time=float(f[1]), blend=float(f[2]),
                                    pos=f[3:6].astype(float), vel=f[6:9].astype(float), fwd=f[9:12].astype(float), up=f[12:15].astype(float))))
         return frames
 
@@ -365,7 +375,7 @@ WEB_CLIPS = [n for n in NAMES if n[0] in "ab" and n[1] in "12345" or n in ("up1"
 GROUND = [n for n in NAMES if n[:2] in ("m_", "f_") or n == "castskid"]
 
 
-def two_hands(clip): return clip[0] == "b" or clip in ("up2", "down2", "hang")
+def two_hands(clip): return not MINIMAL and (clip[0] == "b" or clip in ("up2", "down2", "hang"))
 
 
 def web_for(link, clip):
@@ -469,8 +479,9 @@ def sheet_job(j):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("romfs"), p.add_argument("work", type=Path), p.add_argument("what"), p.add_argument("more", nargs="*"), p.add_argument("--src", default=str(MOD / "src")), p.add_argument("--name", default="now")
+    p.add_argument("romfs"), p.add_argument("work", type=Path), p.add_argument("what"), p.add_argument("more", nargs="*"), p.add_argument("--src", default=str(MOD / "src")), p.add_argument("--name", default="now"), p.add_argument("--minimal", action="store_true")
     a = p.parse_args()
+    minimal(a.minimal)
     romfs, work, what, more = a.romfs, a.work, a.what, a.more
     folder, cache = work / ("pictures-" + a.name), work / ("cache-" + a.name)
     if what == "sheet":                                     # more: ages, groups or clips

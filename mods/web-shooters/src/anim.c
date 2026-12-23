@@ -149,6 +149,7 @@ typedef struct {
     V3 fwd, up;
     float reach[2];                     // how much each arm follows the strand; [0] right, [1] left, as in WebStrand
     float both;                         // how much the other hand holds it too
+    float rest;                         // he hangs still (or it is Minimal): a web that runs down from him is held low, 0..1
     V3 anchor;
     Quat lean;                          // fwd / up as a turn, evened out
     float look[4], look_yaw, look_pitch;    // the look at the camera: eyes, head, chest and hips, 0..1; where it is, radians, + = to his left, down
@@ -178,6 +179,10 @@ static struct {
     float dip_v, twist_v, twist_to;     // how fast f.dip and f.twist change; where f.twist goes
     bool skid;                          // he slid until now
     bool moved;
+    bool minimal;                       // the setting as the last frame had it
+    bool missed;                        // a trick whose beginning wasn't shown
+    float calm_time, settle;            // where the calm pose is in its loop; how long the change of that setting still holds the body back
+    V3 heading;                         // Minimal: where he faces, level
     Pose off, now;                      // off: what the last pose had more than the new clip when it began; it fades to nothing
     Frame f;
 } play = { .clip = -1, .look = { .wait = 3, .cut = 1 } };
@@ -188,6 +193,21 @@ static float dt_since_last(void) {
     float dt = last ? web_seconds(now - last) : 1 / 60.f;
     last = now;
     return clampf(dt, 0, .1f);
+}
+
+static Quat between(V3 a, V3 b) {                        // the shortest turn from one direction to the other
+    V3 x = unit3(a, (V3){ 0, 1, 0 }), y = unit3(b, (V3){ 0, 1, 0 }), c = cross(x, y);
+    return qunit((Quat){ c.x, c.y, c.z, 1 + dot(x, y) + 1e-6f });
+}
+
+// An angle from its sine and cosine, in any scale; good to about .3 degrees.
+static float angle_of(float s, float c) {
+    float a = __builtin_fabsf(s), b = __builtin_fabsf(c), hi = a > b ? a : b;
+    if (hi < 1e-6f) return 0;
+    float q = (a > b ? b : a) / hi, r = q * (.9953f + q * q * (-.2887f + q * q * .0793f));
+    if (a > b) r = 1.5708f - r;
+    if (c < 0) r = 3.1416f - r;
+    return s < 0 ? -r : r;
 }
 
 // The core may turn him round from one frame to the next (letting go, a wall). A body has weight: it follows like a damped spring,
@@ -202,7 +222,9 @@ static Quat way_on(V3 e, Quat to) {
     if (l > 1.99f) e = mul(e, 1.99f / l), l = 1.99f;
     return qunit(qmul((Quat){ e.x / 2, e.y / 2, e.z / 2, root2(1 - l * l / 4) }, to));
 }
+static bool minimal;                    // the setting
 static void lean_on(Frame *f, float dt) {
+    Quat before = f->lean;
     V3 up = unit3(f->up, (V3){ 0, 1, 0 }), side = unit3(cross(up, f->fwd), qrot(f->lean, (V3){ 1, 0, 0 })), ahead = cross(side, up);
     Mtx m = { { { side.x, up.x, ahead.x, 0 }, { side.y, up.y, ahead.y, 0 }, { side.z, up.z, ahead.z, 0 } } };
     Quat to = mquat(&m);
@@ -215,16 +237,25 @@ static void lean_on(Frame *f, float dt) {
     V3 e = way_from(to, f->lean), t = mul(add(play.lean_v, mul(e, LEAN)), dt);
     play.lean_v = mul(sub(play.lean_v, mul(t, LEAN)), k);
     f->lean = way_on(mul(add(e, t), k), to);
+    if (minimal || play.settle > 0) {                    // calmly, whatever happens: never more than about 6 degrees in 1/60 s
+        float far = len(way_from(f->lean, before)), step = 6 * dt;
+        if (far > step) f->lean = qmix(before, f->lean, step / far);
+    }
 }
 
-// An angle from its sine and cosine, in any scale; good to about .3 degrees.
-static float angle_of(float s, float c) {
-    float a = __builtin_fabsf(s), b = __builtin_fabsf(c), hi = a > b ? a : b;
-    if (hi < 1e-6f) return 0;
-    float q = (a > b ? b : a) / hi, r = q * (.9953f + q * q * (-.2887f + q * q * .0793f));
-    if (a > b) r = 1.5708f - r;
-    if (c < 0) r = 3.1416f - r;
-    return s < 0 ? -r : r;
+// Minimal: he stays upright. He leans less than half as far as the swing says and never over 25 degrees, also upside down, and faces
+// where he goes; when that is straight up or down, he keeps facing where he did.
+static void upright(const WebOut *out, float dt) {
+    V3 up = unit3(out->up, (V3){ 0, 1, 0 }), to = { out->fwd.x, 0, out->fwd.z }, was = play.heading;
+    if (up.y < 0) to = (V3){ 0, 0, 0 };                  // head over heels in the swing itself: that isn't a way to face
+    if (dot(was, was) < .5f || play.tilt <= 0) was = unit3(to, (V3){ 0, 0, 1 });
+    if (len(to) > .3f) {
+        to = unit3(to, was);
+        float a = angle_of(dot(cross(was, to), (V3){ 0, 1, 0 }), dot(was, to)), step = clampf(a, -4 * dt, 4 * dt);
+        was = unit3(add(was, mul(cross((V3){ 0, 1, 0 }, was), step)), was);
+    }
+    play.heading = was;
+    play.f.up = unit3((V3){ up.x * .46f, 1, up.z * .46f }, (V3){ 0, 1, 0 }), play.f.fwd = was;
 }
 
 // Now and then he looks at whoever is watching: near the top of a swing on one hand, or while he hangs still. The eyes go first, then
@@ -280,7 +311,7 @@ static void look_on(const WebOut *out, int clip, bool one, float dt) {
 
 // Legs and the free arm have weight: when he speeds up or is braked they lag, swing past and settle.
 static void sway_on(const WebOut *out, int clip, float dt) {
-    bool loose = out->holds_link && clip >= 0 && (clip <= WEB_CLIP_b5r || (clip >= WEB_CLIP_low && clip <= WEB_CLIP_gr4) || clip == WEB_CLIP_fallinto || clip == WEB_CLIP_fallloop);
+    bool loose = out->holds_link && clip >= 0 && (clip <= WEB_CLIP_b5r || (clip >= WEB_CLIP_low && clip <= WEB_CLIP_gr4) || clip == WEB_CLIP_fallinto || clip == WEB_CLIP_fallloop || clip == WEB_CLIP_calm);
     V3 to = { 0, 0, 0 };
     if (out->holds_link && play.moved && dt > .001f) {
         to = mul(sub(play.vel, out->vel), 1 / (dt * 32));
@@ -294,7 +325,7 @@ static void sway_on(const WebOut *out, int clip, float dt) {
     play.sway = add(play.sway, mul(play.sway_v, h));
     float l = len(play.sway);
     if (l > 1.2f) play.sway = mul(play.sway, 1.2f / l);
-    play.f.sway = mul(play.sway, smooth(play.sway_on));
+    play.f.sway = mul(play.sway, smooth(play.sway_on) * (minimal ? .4f : 1));
 }
 
 static bool sliding(int clip) { return clip == WEB_CLIP_castskid || (clip >= WEB_CLIP_m_fast && clip <= WEB_CLIP_f_rightt); }
@@ -309,13 +340,13 @@ static float spring(float x, float *v, float to, float w, float dt) {     // cri
 static void land_on(const WebOut *out, int clip, float fall, float dt) {
     Frame *f = &play.f;
     bool skid = sliding(clip) && out->holds_link;
-    if (out->events & WEB_EV_LAND) play.dip_v += clampf(fall * .018f, .05f, .24f) * 2.718f * 12, f->floor = f->floor > .01f ? f->floor : .01f;
+    if (out->events & WEB_EV_LAND) play.dip_v += clampf(fall * .018f, .05f, .24f) * (minimal ? .45f : 1) * 2.718f * 12, f->floor = f->floor > .01f ? f->floor : .01f;
     f->dip = spring(f->dip, &play.dip_v, 0, 12, dt);
     if (f->dip < .0005f && play.dip_v < .01f) f->dip = play.dip_v = 0;
     if (f->dip > .3f) f->dip = .3f;
     bool down = f->floor > 0 && (skid || f->dip > .02f);                      // only once he has really landed
     f->floor = toward(f->floor, down, dt / (down ? .1f : .3f));
-    if (out->holds_link && !skid) f->floor = 0;                                // in the air there is none
+    if (out->holds_link && !skid) f->floor = minimal ? toward(f->floor, 0, dt / .15f) : 0;                                // in the air there is none
 }
 
 // A web beside or behind him: he turns towards it from the hips up, or the arm would have to reach through his back.
@@ -326,11 +357,12 @@ static void twist_on(const WebOut *out, bool on, float dt) {
         V3 d = qrot(qconj(f->lean), sub(f->anchor, add(out->pos, mul(f->up, web_anim_fit[f->age].hip * 1.4f))));
         float flat = root2(d.x * d.x + d.z * d.z), l = len(d), a = angle_of(d.x, d.z), side = a < 0 ? -1 : 1;
         if (__builtin_fabsf(a) > 2.6f && play.twist_to * side < 0) a += 6.2832f * -side, side = -side;     // straight behind: stay on the side he turned to
-        float free = side > 0 ? .7f : 1.1f;                                   // it is the right arm: there it reaches further round
-        if (a * side > free) goal = side * clampf(a * side - free, 0, 2.1f) * smooth(clampf((flat / (l + 1e-3f) - .5f) / .35f, 0, 1));
+        float free = side > 0 ? minimal ? .1f : .7f : 1.1f;                   // it is the right arm: there it reaches further round
+        float from = minimal ? .2f : .5f;                                     // Minimal has no other hand and no lean to help: he faces a web on his left
+        if (a * side > free) goal = side * clampf(a * side - free, 0, minimal ? 2.6f : 2.1f) * smooth(clampf((flat / (l + 1e-3f) - from) / .35f, 0, 1));
     }
     play.twist_to = goal;
-    float was = f->twist, most = 6 * dt;
+    float was = f->twist, most = (minimal ? 4.5f : 6) * dt;
     f->twist = spring(was, &play.twist_v, goal, 13, dt);
     if (__builtin_fabsf(f->twist - was) > most) f->twist = toward(was, f->twist, most), play.twist_v = clampf(play.twist_v, -6, 6);
 }
@@ -343,10 +375,28 @@ static void advance(const WebOut *out, float dt) {
     int clip = out->clip >= 0 && out->clip < WEB_CLIP_COUNT ? out->clip : -1;
     float blend = out->clip_blend > .02f ? out->clip_blend : clip < 0 ? .25f : .1f;
     bool shown = play.upper > 0 || play.lower > 0;
+    float phase = out->clip_phase, time = out->clip_time;
+    const int asked = clip;
+    if (minimal) {                                                               // one pose for everything, on its own clock: so there is nothing to fade between
+        if (clip == WEB_CLIP_equip && !out->holds_link) clip = -1;               // no performance
+        if (clip >= 0) clip = WEB_CLIP_calm;
+        play.calm_time += dt;
+        if (play.calm_time >= SECONDS[WEB_CLIP_calm]) play.calm_time -= SECONDS[WEB_CLIP_calm];
+        phase = play.calm_time / SECONDS[WEB_CLIP_calm], time = play.clip == WEB_CLIP_calm ? play.clip_time : 0;
+        if (blend < .3f) blend = .3f;
+    }
+    bool trick = clip >= WEB_CLIP_r0 && clip <= WEB_CLIP_r90b;
+    play.missed = trick && (play.missed || (!shown && time > .1f));
+    if (play.missed) clip = WEB_CLIP_fallloop, phase = time / SECONDS[clip];      // switched on in the middle of a somersault: there is no way into it, he just falls
+    if (minimal != play.minimal) play.minimal = minimal, play.settle = .6f;       // changed in mid swing: over to the other in his own time
+    if (play.settle > 0) {
+        play.settle -= dt;
+        if (blend < .3f) blend = .3f;
+    }
     if (clip >= 0) {
         Pose next;
-        clip_pose(clip, out->clip_phase * SECONDS[clip], &next);
-        if (clip != play.clip || out->clip_time < play.clip_time - .001f) {      // another clip, or the same one again
+        clip_pose(clip, phase * SECONDS[clip], &next);
+        if (clip != play.clip || time < play.clip_time - .001f) {      // another clip, or the same one again
             if (shown) {
                 for (int j = 0; j < WEB_JOINTS; j++) {
                     play.off.j[j] = qmul(play.now.j[j], qconj(next.j[j]));
@@ -371,15 +421,19 @@ static void advance(const WebOut *out, float dt) {
         }
         play.now.move = add(next.move, mul(play.off.move, k));
         for (int h = 0; h < 2; h++) play.now.grip[h] = clampf(next.grip[h] + play.off.grip[h] * k, 0, 1);
-        play.clip_time = out->clip_time;
+        play.clip_time = time;
     }
     play.clip = clip;
     play.upper = toward(play.upper, clip >= 0, dt / blend);
     play.lower = toward(play.lower, clip >= 0 && !web_anim_clip[clip].upper, dt / blend);
-    if (out->holds_link) play.f.fwd = out->fwd, play.f.up = out->up, lean_on(&play.f, dt);
+    if (out->holds_link) {
+        play.f.fwd = out->fwd, play.f.up = out->up;
+        if (minimal) upright(out, dt);
+        lean_on(&play.f, dt);
+    }
     play.tilt = toward(play.tilt, clip >= 0 && out->holds_link, dt / .2f);
     bool on = clip >= 0 && out->strand[0].on && !out->strand[0].loose;
-    bool two = two_hands(clip) || out->strand[0].hand == 1;                      // hand 1: both hold it, the right one is the upper one
+    bool two = !minimal && (two_hands(clip) || out->strand[0].hand == 1);                      // hand 1: both hold it, the right one is the upper one
     Frame *f = &play.f;
     play.slip_left = play.slip_left > dt ? play.slip_left - dt : 0;
     if (on) {
@@ -389,9 +443,10 @@ static void advance(const WebOut *out, float dt) {
         play.to = to;
         f->anchor = add(to, mul(play.slip, smooth(play.slip_left / SLIP)));
     }
-    for (int h = 0; h < 2; h++) play.reach[h] = toward(play.reach[h], on && (h == 0 || two), dt / (!on ? .18f : two ? .3f : .1f));
+    for (int h = 0; h < 2; h++) play.reach[h] = toward(play.reach[h], on && (h == 0 || two), dt / (minimal ? on ? .2f : .35f : !on ? .18f : two ? .3f : .1f));
     if (on) f->both = play.reach[0] <= 0 && play.reach[1] <= 0 ? two : toward(f->both, two, dt / .2f);
 
+    f->rest = minimal ? 1 : toward(f->rest, clip == WEB_CLIP_hang, dt / .3f);
     f->pose = play.now;
     play.borrow = toward(play.borrow, on && two && !two_hands(clip), dt / .3f);
     for (int j = J_CLAV_L; play.borrow > 0 && j <= J_WRIST_L; j += 2) {
@@ -399,12 +454,20 @@ static void advance(const WebOut *out, float dt) {
         f->pose.j[j] = qmix(play.now.j[j], (Quat){ r.x, -r.y, -r.z, r.w }, smooth(play.borrow));
     }
     f->pose.grip[0] = mix(play.now.grip[0], play.now.grip[1], smooth(play.borrow));
+    if (minimal) {
+        static const V3 Y = { 0, 1, 0 };
+        static const Quat FLAT[2] = { { -.105f, 0, 0, .9945f }, { -.165f, 0, 0, .9863f } };      // the ankles with both soles level
+        f->pose.grip[1] = mix(f->pose.grip[1], 1, smooth(play.reach[0]));
+        Quat level = qmix(ONE, between(Y, qrot(qconj(f->lean), Y)), .7f * smooth(play.tilt));     // the head stays up when he leans: he looks ahead
+        f->pose.j[J_HEAD] = qmul(level, f->pose.j[J_HEAD]);
+        for (int s = 0; s < 2; s++) f->pose.j[J_ANKLE_L + s] = qmix(f->pose.j[J_ANKLE_L + s], FLAT[s], smooth(f->floor));
+    }
     f->upper = smooth(play.upper), f->lower = smooth(play.lower), f->tilt = smooth(play.tilt);
     for (int h = 0; h < 2; h++) f->reach[h] = smooth(play.reach[h]);
     look_on(out, clip, !two, dt);
     float fall = -play.vel.y;
     sway_on(out, clip, dt);
-    land_on(out, clip, fall, dt);
+    land_on(out, asked, fall, dt);
     twist_on(out, on, dt);
     f->dt = dt, f->number++;
 }
@@ -569,10 +632,15 @@ static V3 clear_of_head(int age, V3 o, float side, float front, float *how) {
 }
 
 // Both hands on it: in front of his hat or forehead, where they leave his eyes free. A strand well ahead of him is held out ahead.
-static V3 both_hold(int age, int left, V3 line, float arm) {
+static V3 both_hold(int age, int left, V3 line, float arm, float rest) {
     V3 at = HEAD[age].hold[left], chest = { 0, -.15f, 0 }, from = sub(at, chest);
     float f = root2(line.y * line.y + line.z * line.z), ahead = line.z <= 0 ? 0 : line.y <= 0 ? 1 : smooth(clampf((line.z / (f + 1e-5f) - .64f) / .3f, 0, 1));
     V3 far = add(mul(line, arm * (left ? .72f : .9f)), (V3){ left ? .05f : -.05f, 0, 0 });
+    if (line.y < 0 && rest > 0) {                                    // a web that runs down from him (he stands above it): held in front of his belly, not up at his face
+        float w = rest * smooth(clampf(line.y * -2.5f, 0, 1));
+        V3 low = { left ? .05f : -.05f, -.5f, .34f };
+        from = add(mul(from, 1 - w), mul(sub(low, chest), w)), ahead = mix(ahead, smooth(clampf(line.z / .6f, 0, 1)), w);
+    }
     from.x += line.x * .35f;
     if (line.z < 0) from.z += line.z * .47f * HEAD[age].back;
     return add(chest, add(mul(from, 1 - ahead), mul(far, ahead)));
@@ -598,11 +666,6 @@ static void arms_on(Body *b, Chain *c, const Frame *f, const float how[2]) {
     }
     b->arm.set = true;
     chain_from(c, J_ARM1_L);
-}
-
-static Quat between(V3 a, V3 b) {                        // the shortest turn from one direction to the other
-    V3 x = unit3(a, (V3){ 0, 1, 0 }), y = unit3(b, (V3){ 0, 1, 0 }), c = cross(x, y);
-    return qunit((Quat){ c.x, c.y, c.z, 1 + dot(x, y) + 1e-6f });
 }
 
 // Hips down by f->dip, the lowest foot on the floor, and the legs bent to match: his feet turn as they did, and don't slide.
@@ -749,12 +812,13 @@ static void put_pose(Body *b, const Frame *f, const Mtx *root, float size) {
         if (how <= 0) continue;
         V3 dir = mul(to, 1 / far), line = qrot(out_of, dir), at = c.p[J_HEAD];
         V3 one = mul(qrot(out_of, sub(add(s, mul(dir, arm * .97f)), at)), 1 / hip);
+        one.x += side * .16f * f->rest * smooth(clampf((-.45f - line.y) / .4f, 0, 1));      // straight down: beside his hip, not in it
         float one_how = how;
         one = clear_of_head(f->age, one, side * .97f, .22f, &one_how);
-        V3 goal = add(one, mul(sub(both_hold(f->age, k, line, arm / hip), one), k ? 1 : f->both));
+        V3 goal = add(one, mul(sub(both_hold(f->age, k, line, arm / hip, f->rest), one), k ? 1 : f->both));
         how = k ? how : mix(one_how, how, f->both);
         // behind his back or under him: let go of the line a little instead of twisting round
-        how *= clampf((line.z + line.y * .6f + .85f) / .5f, 0, 1);
+        how *= mix(clampf((line.z + line.y * .6f + .85f) / .5f, 0, 1), 1, f->rest * f->both * smooth(clampf((-.2f - line.y) / .3f, 0, 1)));
         V3 elbow = { side, -.8f * clampf(line.z, 0, 1), mix(-.45f, -.1f, f->both) };
         if (k) {                                             // the second hand is below the first one, seen along the strand
             float over = dot(sub(goal, mul(qrot(out_of, sub(c.p[J_WRIST_R], at)), 1 / hip)), line) + .04f;
@@ -955,6 +1019,8 @@ bool web_anim_init(void) {
     if (way != BONES) web_log("anim: this game version's bones aren't known: %s", way == SEQUENCER ? "using the game's own animations" : "no animations");
     return way != NOTHING;
 }
+
+void web_anim_minimal(bool on) { minimal = on; }
 
 void web_anim_camera(V3 at) { play.look.at = at, play.look.known = true; }
 

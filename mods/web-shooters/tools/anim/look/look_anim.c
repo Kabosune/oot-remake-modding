@@ -49,6 +49,13 @@ API void look_camera(float x, float y, float z) {      // where the picture is t
     (void)x, (void)y, (void)z;                       // an older anim.c
 #endif
 }
+API void look_minimal(int on) {                        // Animations: Minimal
+#ifdef HAS_MINIMAL
+    web_anim_minimal(on);
+#else
+    (void)on;
+#endif
+}
 API float look_glance(void) {                          // how far he looks round to the camera, 0..1
 #ifdef HAS_CAMERA
     return play.f.look[1];

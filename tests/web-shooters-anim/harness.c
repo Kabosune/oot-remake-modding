@@ -103,6 +103,8 @@ API void t_apply(float dt, int clip, float phase, float time, float blend, int l
     test_tick += (uint64_t)(dt * 31250000.f + .5f);
     web_anim_apply((uint64_t)(uintptr_t)&actor, &o);
 }
+API void t_minimal(int on) { web_anim_minimal(on); }
+API void t_camera(const float *at) { V3 c; memcpy(&c, at, 12); web_anim_camera(c); }
 API int t_hand(int hand, float *at) { return web_anim_hand(hand, (V3 *)at); }
 API int t_elbow(int hand, float *at) { return web_anim_elbow(hand, (V3 *)at); }
 API int t_state(void) { return way; }

@@ -8,6 +8,7 @@
 WEAK bool web_anim_init(void) { return false; }
 WEAK void web_anim_apply(uint64_t link_actor, const WebOut *o) { (void)link_actor, (void)o; }
 WEAK void web_anim_camera(V3 at) { (void)at; }
+WEAK void web_anim_minimal(bool on) { (void)on; }
 WEAK bool web_anim_hand(int hand, V3 *world) { (void)hand, (void)world; return false; }
 WEAK bool web_anim_root(V3 *world) { (void)world; return false; }
 WEAK uint32_t web_anim_count(void) { return 0; }

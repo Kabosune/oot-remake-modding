@@ -48,4 +48,4 @@ void settings_hide(KaeInput *seen, const KaeInput *real, bool worn, bool held);
 enum { WEB_IN_TOGGLE = 1, WEB_IN_CAMERA = 2, WEB_IN_JUMP = 4, WEB_IN_FIRE = 8 };
 unsigned settings_pressed(const KaeInput *seen, const KaeInput *real);   // toggle, camera, jump: just now; fire: held
 float settings_volume(void);
-bool settings_move_by_velocity(void), settings_turn(void), settings_poses(void), settings_webs(void), settings_overlay(void), settings_details(void);
+bool settings_move_by_velocity(void), settings_turn(void), settings_poses(void), settings_minimal(void), settings_webs(void), settings_overlay(void), settings_details(void);

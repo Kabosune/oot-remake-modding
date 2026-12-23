@@ -408,6 +408,96 @@ def check_landing(g):
     done("landing: the knees give way, the feet stay on the floor, and he stands up into the game's own pose")
 
 
+def check_minimal(g):
+    """Animations: Minimal. One upright, quiet pose whatever the swing asks for, the web in the right hand, and no jump into it, out of it
+    or when the setting changes in mid swing."""
+    rnd = random.Random(11)
+    sway = lambda a, b: max(norm(sub(x, y)) for x, y in zip(a, b))
+    names = [n for n in g.clip if n != "equip"]
+    lean, turn, big, quick, off = 0, 0, 0, 0, []
+    for age in (0, 1):
+        g.use(age)
+        hip = rig.Body(AGES[age]).hip
+        parts = [b for b in POINTS if b != "Wrist_L"] + ["Wrist_L"]
+        now = lambda: [g.at(b) for b in parts]
+        g.lib.t_minimal(1)
+        g.quiet()
+        # the same pose for every clip, but for a breath
+        first = None
+        for name in names:
+            g.settle(name, .3)
+            first = first or now()
+            assert sway(first, now()) < .08 * hip, (AGES[age], name, sway(first, now()) / hip)
+        # putting them on is no performance
+        g.quiet()
+        for k in range(60):
+            g.step("equip", k / 60, holds=0)
+            assert max(abs(a - b) for a, b in zip(g.l, g.theirs)) < 1e-6, "no performance"
+        # the arm finds the web wherever it is above him, only the right one
+        for _ in range(60):
+            to = add((0, hip, 0), mul(unit((rnd.uniform(-1, 1), rnd.uniform(.35, 1), rnd.uniform(-1, 1))), rnd.uniform(4, 40)))
+            g.quiet()
+            g.settle(rnd.choice(("a1", "b3", "up2", "hang", "low", "castskid")), .3, strand=to, hand=0)
+            for _ in range(20):
+                g.step("b2", .3, strand=to, dt=.1, look=False)
+            g.step("b2", .3, strand=to)
+            sh, wr = g.at("Arm_1_R"), g.at("Wrist_R")
+            off.append(math.degrees(math.acos(min(1, dot(unit(sub(wr, sh)), unit(sub(to, sh)))))))
+            assert g.at("Wrist_L")[1] < g.at("Arm_1_L")[1] - .3 * hip, "the other arm hangs down"
+        # anything can happen: he never leans far, never turns fast, nothing jumps; the setting changes in the middle of it
+        for changing in (False, True):
+            g.lib.t_minimal(1)
+            g.quiet()
+            up = fwd = (0, 1, 0)
+            clip, t, strand, last, style, since = None, 0, None, None, 1, 9
+            for k in range(5000):
+                if rnd.random() < .05 or not k:
+                    clip, t = rnd.choice(names + [None] * 6 * changing), 0
+                    strand = rnd.choice((None, unit((rnd.uniform(-1, 1), rnd.uniform(-.2, 1), rnd.uniform(-1, 1)))))
+                    up, fwd = (unit([rnd.uniform(-1, 1) for _ in range(3)]) for _ in range(2)) if not changing else ((0, 1, 0), (0, 0, 1))
+                if changing and rnd.random() < .03:
+                    style = rnd.randint(0, 2)                        # 2: off, what main.c does then is to ask for nothing
+                    since = 0
+                    g.lib.t_minimal(int(style == 1))
+                on = clip and style != 2
+                g.step(clip if on else None, t if on else 0, blend=.3 if on else .25, holds=int(bool(on)), up=up, fwd=fwd, strand=mul(strand, 20) if strand and on else None)
+                y = g.axis("Skl_Root", 1)
+                if last:
+                    move = sway(last[0], now()) / hip
+                    if not changing:
+                        lean = max(lean, math.degrees(math.acos(max(-1, min(1, y[1])))))
+                        big = max(big, move)
+                    elif since < 40 / 60:
+                        quick = max(quick, move)
+                last = now(), y
+                t += 1 / 60
+                since += 1 / 60
+        # back at Full it is the clip again, exactly
+        g.lib.t_minimal(0)
+        g.quiet()
+        g.settle("a4", .5)
+        want = now()
+        g.lib.t_minimal(1)
+        g.settle("a4", .5)
+        assert sway(want, now()) > .3 * hip
+        g.lib.t_minimal(0)
+        g.settle("a4", .5)
+        assert sway(want, now()) < 1e-4, "Full again"
+    # nobody is looked at, whoever is watching
+    g.lib.t_minimal(1)
+    g.lib.t_camera((F * 3)(4, 2, 0))
+    g.quiet()
+    g.settle("hang", 0)
+    face = g.axis("Head", 1)
+    for k in range(60 * 20):
+        g.step("hang", k / 60, look=k % 20 == 0)
+        assert dot(face, g.axis("Head", 1)) > .99, "he looks at the camera"
+    off.sort()
+    print(f"Minimal: leans at most {lean:.0f} degrees, biggest step in 1/60 s {big:.2f} hip heights, {quick:.2f} while the setting changes; arm off the web {off[len(off) // 2]:.1f} / {off[-1]:.1f} degrees, middle / worst")
+    assert lean < 32 and big < .3 and quick < .45 and off[len(off) // 2] < 15 and off[-1] < 45
+    done("Minimal: one upright pose for everything, one hand on the web, no performance, and no jump when the setting changes")
+
+
 def check_leaves_the_game_alone(g):
     eq = lambda: max(abs(a - b) for a, b in zip(g.l, g.theirs)) < 1e-6
     for age in (0, 1):
@@ -569,7 +659,7 @@ def main():
         out = Path(tmp) / ("anim.dll" if sys.platform == "win32" else "anim.so")
         subprocess.run(["clang", "-shared", "-O1", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-deprecated-declarations", *([] if sys.platform == "win32" else ["-fPIC", "-lm"]),
                         f"-I{REPO / 'api' / 'include'}", f"-I{MOD / 'src'}", str(Path(__file__).with_name("harness.c")), str(MOD / "src" / "clips_data.c"), "-o", str(out)], check=True)
-        jobs = {c.__name__: pool.submit(play, c, str(out)) for c in (check_playback_child, check_playback_adult, check_blends, check_tilt, check_reach, check_head, check_new_strand, check_landing,
+        jobs = {c.__name__: pool.submit(play, c, str(out)) for c in (check_playback_child, check_playback_adult, check_blends, check_tilt, check_reach, check_head, check_new_strand, check_landing, check_minimal,
                                                                      check_leaves_the_game_alone, check_fingers, check_soft_failure)}
         bare = Path(tmp) / "anim.elf"
         aarch = ["clang", "--target=aarch64-none-elf", "-O2", "-std=gnu11", "-ffreestanding", "-fno-builtin", "-fno-jump-tables", "-fno-stack-protector", "-march=armv8-a", "-DBARE", "-w",

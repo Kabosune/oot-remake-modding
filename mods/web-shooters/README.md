@@ -75,6 +75,10 @@ Mouse Grab uses the left mouse button too: switch one of them off.
 Size of the world, web range, swing strength, gravity, wait between webs, swing camera and its strength, sound volume, own or the game's sounds, aim marker,
 dust, and for testing: web timing, how Link is moved, whether he is turned, a debug overlay and a detailed log.
 
+**Animations** has three choices: **Full** (as it comes: every swing, trick and landing has its own moves), **Minimal** (one calm pose for everything: one hand on
+the web, the other arm down, no tricks and no look at the camera; only the pose changes, he swings just the same) and **Off** (Link keeps the game's own moves, which
+look stuck in the air). It may be changed in mid swing. A setting saved when this was an on / off switch keeps its meaning; version 0.1.1 and older take Minimal for On.
+
 If something goes wrong, each of these can be switched off by itself: animations, webs, own sounds, dust, swing camera, cuffs on his wrists (off to begin with),
 and keeping the shoot button from the game. Sound volume 0 turns off all of the mod's sounds.
 

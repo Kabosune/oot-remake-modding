@@ -533,6 +533,21 @@ def check_web_shooters(fakes, tmp, parts=("child", "adult", "cost", "rest")):
     assert w.f(w.CCT + 0x300, 9) == (0.0,) * 9, "turned with Turn Link off"
     assert [r for r in w.g.rects() if r[4] == 0x101418], "no overlay"
 
+    # Animations was a switch once: 0 is still off and 1 on, 2 is the calm pose, without the performance when he puts them on
+    for text, taken, performs in (("", True, True), ("Animations = 1\n", True, True), ("Animations = 0\n", False, False), ("Animations = 2\n", True, False)):
+        w = World(fakes, files, rays, text + "Webs = 1\n")
+        w.box(1, *wall)
+        w.frames(2)
+        w.frame(L | RIGHT)
+        w.frames(12)
+        assert (w.posed > 0.1) == performs and w.taken() == taken, (text, w.posed, w.taken())
+        w.swing()
+        w.frames(20, ZR)
+        assert (w.posed > 0.1) == taken, (text, w.posed)
+        w.frame(L | RIGHT)
+        w.frames(120)
+        assert w.posed == 0 and not w.taken(), (text, w.posed, w.taken(), w.g.p.log[-6:])
+
     # every risky piece off: he swings, but nothing is drawn, his model isn't touched and the game sees the shoot button
     w = World(fakes, files, rays, "Animations = 0\nWebs = 0\nAim marker = 0\nDust = 0\nOwn sounds = 0\nSwing camera = 0\n"
               "Keep the shoot button from the game = 0\n")

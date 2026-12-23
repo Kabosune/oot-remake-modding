@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Numbers for how good the animations are, child and adult, always taken the same way, so two versions can be compared.
 
-    python measure.py <romfs folder> <work folder> [--src <another src folder>] [--name before]
+    python measure.py <romfs folder> <work folder> [--src <another src folder>] [--name before] [--minimal]
 
 Prints a table and writes <work folder>/numbers-<name>.json. What it looks at:
   strands   the clips and random strands of tests/web-shooters-anim (within a quarter of his own up): shoulder to wrist against shoulder to anchor
@@ -209,7 +209,7 @@ def flight(link, meter, which):
         held = held + 1 if f["web"] is not None and f["clip"] else 0
         if held > 20:                                                    # the hand has had time to get there
             s = W[ix["Arm_1_R"], :, 3]
-            both = f["hand"] == 1 or two_hands(f["clip"])
+            both = f["hand"] == 1 or two_hands(f["clip"])               # with --minimal never
             off[2 if both else 1].append((angle(W[ix["Wrist_R"], :, 3] - s, f["web"] - s), at))
             if both:
                 r = W[ix["Finger_C_1_R"], :, 3]
@@ -377,8 +377,9 @@ def table(r):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("romfs"), p.add_argument("work"), p.add_argument("--src", default=str(look.MOD / "src")), p.add_argument("--name", default="now")
+    p.add_argument("romfs"), p.add_argument("work"), p.add_argument("--src", default=str(look.MOD / "src")), p.add_argument("--name", default="now"), p.add_argument("--minimal", action="store_true")
     a = p.parse_args()
+    look.minimal(a.minimal)
     folder = Path(a.work) / ("cache-" + a.name)
     look.build(folder, a.src)
     lib = str(folder / ("look.dll" if sys.platform == "win32" else "look.so"))

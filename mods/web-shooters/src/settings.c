@@ -13,7 +13,7 @@
 static void changed(KaeItem *item, void *user);
 static void wear(KaeItem *item, void *user);
 
-static const char *const MOVES[] = { "By position", "By velocity" };
+static const char *const MOVES[] = { "By position", "By velocity" }, *const STYLES[] = { "Off", "Full", "Minimal" };   // 0 and 1 as when it was a switch: saved settings keep their meaning
 
 enum { WEAR, TOGGLE, SHOOT, CAMERA_KEY, JUMP, KEYS, POSES, WEBS, BLOCK, SCALE, RANGE, SWING, GRAVITY, WAIT, CAMERA, CAMERA_POWER, VOLUME, OWN_SOUNDS, MARKER, DUST, WRIST, LAG,
        MOVE, TURN, OVERLAY, DETAILS, COUNT };
@@ -24,7 +24,7 @@ static KaeItem items[] = {
     [CAMERA_KEY]   = BIND("Swing camera on / off", "Also F7.", KAE_L | KAE_LEFT),
     [JUMP]         = BIND("Jump off a skid", "Also Space.", KAE_A),
     [KEYS]         = TOG("F8, F7, Space and left mouse", "Off: only the buttons above and the keys you give them.", 1),
-    [POSES]        = TOG("Animations", "Off: Link's bones are left alone, he keeps the game's own moves.", 1),
+    [POSES]        = PICK("Animations", "Full: tricks and all. Minimal: one calm pose, one hand on the web. Off: the game's own moves.", 1, 2, STYLES),
     [WEBS]         = TOG("Webs", "Off: he still swings, but no web is drawn.", 1),
     [BLOCK]        = TOG("Keep the shoot button from the game", "Off: the game sees it too, so he may also raise his shield or shoot.", 1),
     [SCALE]        = NUM("Size of the world (%)", "100 = made for a GTA city. Smaller: shorter webs, slower swings.", 100, 25, 200, 5),
@@ -75,6 +75,7 @@ float settings_volume(void) { return part(VOLUME); }
 bool settings_move_by_velocity(void) { return items[MOVE].value == 1; }
 bool settings_turn(void) { return items[TURN].value; }
 bool settings_poses(void) { return items[POSES].value; }
+bool settings_minimal(void) { return items[POSES].value == 2; }
 bool settings_webs(void) { return items[WEBS].value; }
 bool settings_overlay(void) { return items[OVERLAY].value; }
 bool settings_details(void) { return items[DETAILS].value; }
