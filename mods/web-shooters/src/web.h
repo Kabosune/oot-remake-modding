@@ -42,6 +42,9 @@ typedef struct {
     float loop_vertical, loop_horizontal, loop_rope, loop_speed, loop_lowest, loop_skid; // sound loop volumes 0..1
     bool cam_on; V3 cam_offset; float cam_fov;  // added to the game's camera, already kept out of walls
 } WebOut;
+#define WEB_TUNE_IN_WEB_H
+typedef struct { float scale, range, strength, gravity, wait, camera; } WebTune; // all 1 = the original; camera 0 = off
+extern WebTune web_tune;          // in swing.c; the settings page writes it
 void web_core_reset(void);
 void web_core_step(const WebIn *in, WebOut *out);
 

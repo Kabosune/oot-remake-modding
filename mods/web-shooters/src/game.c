@@ -88,7 +88,7 @@ static struct {
     int64_t position, rotation, components;
 } g;
 
-static struct { char *actor, *parts, *player, *character, *controller, *body; } link;
+static struct { char *actor, *parts, *player, *character, *controller, *body; bool grouped; uint32_t group; } link;
 
 static bool readable(const void *p, size_t size) {
     return (uintptr_t)p > 0x10000 && !((uintptr_t)p & 3) && kae_readable(p, size);
@@ -163,6 +163,9 @@ void game_link(const KaePlayer *who) {
             character = 0;
     }
     link.player = player, link.character = character;
+    char *own = link.body && readable(link.body, BODY_FILTER + 8) ? AT(link.body, BODY_FILTER, char *) : 0;
+    bool known = readable(own, 16);
+    link.group = known ? AT(own, 12, uint32_t) : 0, link.grouped = known && AT(own, 9, uint8_t) & 0xF0;
     void **vt = AT(link.controller, 0, void **);
     game_parts.turn = readable(vt, CCT_SLOT_TURN + 8) && g.move_fn && vt[CCT_SLOT_MOVE / 8] == g.move_fn;
     game_parts.status = player != 0;
@@ -243,7 +246,7 @@ bool web_actor_to_local(uint64_t handle, V3 w, V3 *local) {
 // The actor of a body that can move, else 0. Bodies that never move (houses, trees, rocks that are actors) count as
 // the fixed world: a web holds on to them as to a wall.
 static uint64_t mover_of(char *body) {
-    if (!readable(body, BODY_FILTER + 8) || AT(body, BODY_FLAGS, uint32_t) & 1u << 6)
+    if (AT(body, BODY_FLAGS, uint32_t) & 1u << 6)
         return 0;
     char *user = AT(body, BODY_USER, char *);
     if (!readable(user, 16))
@@ -272,12 +275,9 @@ static bool cast(V3 from, V3 to, int kind, WebHit *hit) {
     q.f.sublayers = q.f.sublayers2 = RAY_SUBLAYERS;
     q.f.x30 = 1;
     // leave out Link: his controller's body names the group his bodies are in
-    char *own = link.body && readable(link.body, BODY_FILTER + 8) ? AT(link.body, BODY_FILTER, char *) : 0;
-    if (readable(own, 16)) {
-        q.group = q.f.ignore = AT(own, 12, uint32_t);
-        if (AT(own, 9, uint8_t) & 0xF0)
-            q.group_on = 1, q.f.own |= 0x1000;
-    }
+    q.group = q.f.ignore = link.group;
+    if (link.grouped)
+        q.group_on = 1, q.f.own |= 0x1000;
     bool got = g.cast(&q, 0) && q.hit;
     V3 pos = { q.pos[0], q.pos[1], q.pos[2] }, normal = { q.normal[0], q.normal[1], q.normal[2] };
     if (!got || !finite3(pos) || !finite3(normal))
@@ -286,9 +286,9 @@ static bool cast(V3 from, V3 to, int kind, WebHit *hit) {
     hit->pos = pos, hit->normal = normal, hit->dist = web_sqrt(dx * dx + dy * dy + dz * dz);
     ray_stats.material = (int)q.material, ray_stats.layer = -1;
     hit->actor = 0;
-    if (readable(q.body, BODY_FILTER + 8)) {
+    if (q.body) {   // fresh from the physics: no need to look whether it is mapped (a system call each, for up to 90 rays)
         char *filter = AT(q.body, BODY_FILTER, char *);
-        if (readable(filter, 12))
+        if (filter)
             ray_stats.layer = (int)(AT(filter, 8, uint32_t) & 0x3F);
         hit->actor = mover_of(q.body);
     }

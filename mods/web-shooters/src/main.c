@@ -144,7 +144,9 @@ static bool off_the_map(V3 pos, float dt) {
 }
 
 static void hold(const KaePlayer *link, V3 now, float dt) {
-    float to[3] = { out.pos.x, out.pos.y, out.pos.z }, still[3] = { 0, 0, 0 };
+    V3 up = settings_turn() && settings_lean() ? out.up : (V3){ 0, 1, 0 };
+    float mid = 0.555f * game_body_height();    // he leans around his middle, so his feet swing out from under it
+    float to[3] = { out.pos.x - up.x * mid, out.pos.y + mid - up.y * mid, out.pos.z - up.z * mid }, still[3] = { 0, 0, 0 };
     V3 gap = { to[0] - now.x, to[1] - now.y, to[2] - now.z };
     if (settings_move_by_velocity() && length(gap) < 3) {
         float v[3] = { gap.x / dt, gap.y / dt, gap.z / dt };
@@ -154,7 +156,7 @@ static void hold(const KaePlayer *link, V3 now, float dt) {
         kae_player_set_velocity(link, still);   // the place already has this frame's way in it
     }
     if (settings_turn())
-        game_turn(out.fwd, settings_lean() ? out.up : (V3){ 0, 1, 0 });
+        game_turn(out.fwd, up);
 }
 
 static void on_player_move(const KaePlayer *link, void *user) {
