@@ -261,6 +261,12 @@ static int walk(const char *path) { // lines: name x y z; the first is the start
     for (int i = 0; i < n_spots; i++) for (int d = 0; d < 4; d++) if (to[i][d] >= 0) { link[i * 4 + d] = first[to[i][d]]; first[to[i][d]] = i * 4 + d; }
     home[s] = 1; todo[m++] = s; while (m) { int i = todo[--m]; for (int e = first[i]; e >= 0; e = link[e]) if (!home[e / 4]) { home[e / 4] = 1; todo[m++] = e / 4; } }
     for (int k = 1; k < n; k++) if (from[k].at >= 0) printf("WALK|%s|%d|%d\n", from[k].name, seen[from[k].at], home[from[k].at]);
+    int k0 = -1, k1 = -1; for (int k = 0; k < n; k++) { if (!strcmp(from[k].name, "K")) k0 = from[k].at; if (!strcmp(from[k].name, "FINISH")) k1 = from[k].at; }
+    if (k0 >= 0 && k1 >= 0) { // and from the last ledge up to the finish: nothing else leads there
+        char *up = calloc(SPOTS, 1); m = 0; up[k0] = 1; todo[m++] = k0;
+        while (m) { int i = todo[--m]; for (int d = 0; d < 4; d++) if (to[i][d] >= 0 && !up[to[i][d]]) { up[to[i][d]] = 1; todo[m++] = to[i][d]; } }
+        printf("LAST|%d\n", up[k1]);
+    }
     int stuck = 0; for (int i = 0; i < n_spots; i++) if (!home[i] && stuck++ < 12) { V3 p = place(&spots[i]); printf("STUCK|%.1f %.1f %.1f\n", p.x, p.y, p.z); }
     float lo = 1e9f; for (int i = 0; i < n_spots; i++) lo = wm_min(lo, spots[i].y);
     printf("SPOTS|%d|%d|%.1f\n", n_spots, stuck, lo); return 0;

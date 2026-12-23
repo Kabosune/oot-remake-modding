@@ -324,7 +324,7 @@ def king(solid, looks):
     disc(solid, "barkKing", px, top, pz, pr)
     solid.add("barkKing", *limb([(x + 3, top - 3.4, z + 0.5), (px, top - 1.2, pz)], [1.2, 0.8], 8), crease=75)
     fx, high, fz, fr = PLATFORMS["FINISH"][:4]
-    start, end = np.arctan2(pz - z, px - x) + 0.33, np.pi + 0.42 + 2 * np.pi   # up around the trunk, not quite one and a half turns
+    start, end = np.arctan2(pz - z, px - x) + 0.02, np.pi - 0.44 + 2 * np.pi   # up around the trunk to the edge of the finish, one and a third turns
     n = int((end - start) / np.radians(9))
     ang, y = np.linspace(start, end, n), np.linspace(top - 0.05, high, n)
     inner = np.interp(y, [16, 31], [4.0, 3.6])
@@ -397,9 +397,9 @@ def props(solid, looks):
         if end is not None:
             ramp(solid, bark, x, z, r, top, end)
     f, g = PLATFORMS["F"], PLATFORMS["F2"]                                     # hops, then a narrow beam
-    mushroom(solid, f[0] + f[3] + 2.1, 9.1, f[2] + 0.5, 1.2)                   # gaps of about 1 m
-    mushroom(solid, f[0] + f[3] + 5.3, 9.2, f[2] + 1.0, 1.1)
-    beam(solid, (f[0] + f[3] + 7.4, 9.3, f[2] + 1.3), (g[0] - g[3] + 0.4, 9.6, g[2]), 0.7)
+    mushroom(solid, f[0] + f[3] + 1.7, 8.75, f[2] + 0.5, 1.2)                  # gaps of half a metre, each a bit lower: the game lets him drop there, he doesn't jump
+    mushroom(solid, f[0] + f[3] + 4.5, 8.5, f[2] + 1.0, 1.1)
+    beam(solid, (f[0] + f[3] + 6.0, 8.3, f[2] + 1.3), (g[0] - g[3] + 0.4, 9.6, g[2]), 0.7)
     needle(solid)
     rootgate(solid, looks)
     elbow(solid, looks)

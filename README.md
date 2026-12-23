@@ -103,7 +103,7 @@ say what's wrong with it.
 - [Scenes, scene changes and spawn points](docs/warps.md): how doors / exits name their destination, and all 465 spawn points with coordinates.
 - [Custom maps](docs/custom-maps.md): every file a scene is made of (Inside the Deku Tree as the example), format versions, and the ways in.
 - [Map builder](docs/map-builder.md): make a map of your own from a small text file, and what is checked before you start the game.
-- [The forest course](docs/forest-course.md): a hard swinging course for Web Shooters, built with the map builder. Not run in the game yet.
+- [The forest course](docs/forest-course.md): a hard swinging course for Web Shooters, built with the map builder. Every leg landed in the game.
 - [Field enemy spawning](docs/enemy-spawning.md): Stalchildren, Leevers and Guay come from ten loose data files (counts, intervals, strong versions).
 - [Event flows](docs/event-flow.md): the 914 cutscene and dialogue scripts (BFEVFL), what actions and flag checks they use, and a table of all 2,422 story flags.
 - [Audio, text, menus and cutscenes](docs/assets-audio-text-ui.md): where each is stored, what can be changed today and with which tools, and what's still unknown.

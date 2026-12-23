@@ -9,7 +9,7 @@ A pilot stands on the platform, shoots at each orange knot in turn and tries eve
 Each leg is flown as child and adult Link, and under both of the mod's rules for what a web holds on to: "host" = a movable actor, which is what
 the map builder's collision is to the mod, and "wall" = the fixed world. A leg passes if all of them can be done with at least MARGIN.
 
-Then he walks: from the arrival to every platform with a ramp, and back to the arrival from everywhere he can walk or drop to, so that no spot
+Then he walks: from the arrival to every platform with a ramp, from K up to the finish, and back to the arrival from everywhere he can walk or drop to, so that no spot
 holds him. `steady` = the stick is only pushed forward, for information: where that fails, the landing has to be steered.
 
 The pilot steers after letting go as a player who watches the landing would; it doesn't jump off skids, tap or use a second try. Its Link walks with
@@ -58,6 +58,8 @@ def on_foot(exe, tmp, course):
                 bad.append(f"{name}: " + ("no way back" if len(r) > 1 else r[0]))
             elif r[0] != str(int(name in ramps)) and name in course["platforms"]:
                 bad.append(f"{name}: " + ("can't be walked to" if name in ramps else "can be walked to, past the course"))
+    if "LAST|1" not in out:
+        bad.append("no way on foot from K up to the finish")
     last = [x.split("|") for x in out if x.startswith("SPOTS|")]
     if not last or float(last[0][3]) < -5:
         bad.append("he can leave the map on foot" if last else "the walking test crashed")
