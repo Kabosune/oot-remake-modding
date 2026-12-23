@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Emotes in the module tests' fake game: the real module next to the real Core, with made-up dances and songs.
 
-    python3 tests/test_emotes.py [--plain | --console] [child] [adult] [rest] [wheel] [pair] [files] [music] [--clip <file.json>] [--log]
+    python3 tests/test_emotes.py [--plain | --console] [child] [adult] [rest] [wheel] [pair] [files] [music] [song] [off] [--clip <file.json>] [--log]
 
 Needs what tests/test_kaegae_modules.py needs (clang, lld, llvm, Unicorn) and no game files. The clip is made by
 mods/emotes/tools/make_test_clip.py; --clip takes another one (which stays on your PC). Parts can run at the same time."""
+import itertools
 import json
 import math
 import struct
@@ -55,7 +56,7 @@ class World(wg.World):
 
     def __init__(self, fakes, files, rays, card, child=True, settings=LOOK, broken=None):
         self.card, self.broken = card, broken or {}
-        self.threads, self.sound, self.heard, self.quiet_heard, self.stuck, self.half = [], [], 0, 0, False, 0
+        self.threads, self.sound, self.heard, self.quiet_heard, self.stuck, self.jammed, self.half = [], [], 0, 0, False, False, 0
         super().__init__(fakes, files, rays, settings, child, "kabosune.emotes", World.before)
         self.dt = 1 / 60
 
@@ -128,6 +129,8 @@ class World(wg.World):
 
     def play(self, seconds):
         """The audio system: it plays what is queued; what was written since the last time is kept in self.sound."""
+        if self.jammed:
+            return
         g, out = self.g, self.g.sdk.exports
         self.half += seconds * RATE
         n, queued = int(self.half), g.sdk_int("sdk_stream_queued")
@@ -184,7 +187,7 @@ class World(wg.World):
     def clean(self):
         assert self.quiet() == 0, "the game's own music stays quiet"
         assert not self.held() and not self.g.p.unresolved and self.g.p.u32(self.sym["model_bad"]) == 0
-        assert self.g.sdk_int("sdk_auto_abort") == 1
+        assert self.g.sdk_int("sdk_auto_abort") == 1 and self.g.sdk_int("sdk_never_aborts") == 1 and self.g.sdk_int("sdk_aborts") == 0
 
 
 def world_of(fakes, files, rays, data, child=True, settings=LOOK):
@@ -545,12 +548,12 @@ def check_music(fakes, files, rays, data):
     w.frames(150)
     at = [a + FULL * b for a, b in w.sound[n:]]
     assert any(p == RATE - 1 and q == 0 for p, q in zip(at, at[1:])), "the whole song doesn't go round"
-    # a slow card: holes, not a hang; and the dance keeps to what is heard
+    # a card that is slow for two seconds isn't heard
     w.stuck = True
-    w.frames(240)
+    w.frames(120)
     w.stuck = False
     w.frames(120)
-    assert " 0 holes" not in g.logged("s heard, dance")[-1]
+    assert w.quiet() == 1 and not w.said("the song is lost")
     w.frame(A)
     rests("a slow card")
     w.frames(200)
@@ -567,6 +570,146 @@ def check_music(fakes, files, rays, data):
         rests(settings or "no stream")
         w.clean()
     print(f"Emotes: ok (the song sample by sample over {len(at)} samples and more, the dance within {max(apart[4:]):.1f} ms of it, 8 ways to end it, songs that can't be played)")
+
+
+def check_song(fakes, files, rays, data):
+    """The wheel over a dance with a song, and songs that stop coming: he always dances on, and the game's music always comes back."""
+    wav = song(9 * RATE)
+    card = {"list.txt": "a | One | music=a.wav\nb | Two | music=b.wav\nc | A loop of nothing | music=a.wav | loop=0-0.00003\n",
+            "a.wav": wav, "b.wav": wav[:44] + wav[44 + 4 * RATE:], **{f"{n}.kemote": data for n in "abc"}}
+
+    def start(slot=0):
+        w = World(fakes, files, rays, card, settings=LOOK + "Music volume = 100\n")
+        w.frames(5)
+        w.dance(slot)
+        w.frames(30)
+        assert w.quiet() == 1
+        return w
+
+    def heard(w, since=0):
+        return [a + FULL * b for a, b in w.sound[since:]]
+
+    def dances(w, frames):
+        """He moves all the time, evenly: the pose never stands still or jumps back."""
+        steps, was = [], bones(w)["Wrist_L"][1]
+        for _ in range(frames):
+            w.frame()
+            now = bones(w)["Wrist_L"][1]
+            steps.append(math.dist(was, now))
+            was = now
+        still = max((sum(1 for _ in g) for k, g in itertools.groupby(steps, lambda v: v < 1e-4) if k), default=0)
+        assert still < 6 and max(steps) < .06, ("he hangs or jitters", still, max(steps))
+
+    def lost(w, why):
+        assert w.said("the song is lost") == 1 and why in w.g.logged("the song is lost")[0] and w.quiet() == 0, w.g.p.log[-5:]
+        assert w.said("dancing without it") == 1 and not w.said("stopped after")
+        dances(w, 120)
+        n = len(w.sound)
+        w.frames(5)
+        assert not any(any(v) for v in w.sound[n:]) and w.quiet() == 0 and w.posed > .02
+
+    # opened and cancelled, twice: every sample of the song still comes, in order, far beyond what was in the buffer
+    w = start()
+    for _ in range(2):
+        w.frames(20, COMBO)
+        assert wheel(w)
+        w.frames(3, COMBO | B)
+        w.frames(5)
+        assert not wheel(w)
+    n = len(w.sound)
+    dances(w, 300)
+    at = heard(w, n)
+    assert w.quiet() == 1 and all(q == (p + 1) % (9 * RATE) for p, q in zip(at, at[1:])) and len(at) > 4 * RATE, "the song doesn't go on"
+    assert not w.said("stopped after") and " 0 holes" in w.g.logged("s heard, dance")[-1]
+    # let go of on another dance: the first song ends, the second one begins at its beginning
+    w.dance(1)
+    w.frames(60)
+    at = [v for v in heard(w, len(w.sound) - RATE // 2) if v]
+    assert w.quiet() == 1 and "'b' starts" in w.g.logged("' starts at")[-1] and RATE < at[-1] < 4 * RATE, at[-1:]
+    w.frame(A)
+    w.frames(30)
+    w.clean()
+    # the card fails in the middle of a song; it is taken out for good, or only for so long that the buffer is empty; the audio stream stops
+    w = start()
+    w.g.p.write(w.g.sdk.exports["sdk_extra_broken"], struct.pack("<i", 1))
+    w.frames(330)
+    assert w.said("the music can't be read any more")
+    lost(w, "SD card")
+    w.g.p.write(w.g.sdk.exports["sdk_extra_broken"], bytes(4))
+    w.dance(1)                                                              # and the next one has its song again
+    w.frames(60)
+    assert w.quiet() == 1 and any(heard(w, len(w.sound) - 4000))
+    w.frame(A)
+    w.frames(30)
+    w.clean()
+    w = start()
+    w.stuck = True
+    w.frames(330)
+    lost(w, "SD card")
+    w.stuck = False
+    lost(w, "SD card")
+    w.frame(A)
+    w.frames(200)
+    w.clean()
+    assert w.g.sdk_int("sdk_extra_open") == 0
+    w = start()
+    w.jammed = True
+    w.frames(330)
+    assert w.said("the audio stream takes nothing") == 1 and w.quiet() == 0 and not w.said("stopped after")
+    w.pick(1)                                                               # the next one doesn't wait for it for ever
+    w.frames(100)
+    assert "'b' starts" in w.g.logged("' starts at")[-1] and w.posed > .02 and w.quiet() == 0
+    w.jammed = False
+    w.frame(A)
+    w.frames(60)
+    w.dance(0)
+    w.frames(60)
+    assert w.quiet() == 1 and any(heard(w, len(w.sound) - 4000)), "the stream runs again, and the music doesn't"
+    w.frame(A)
+    w.frames(30)
+    w.clean()
+    # a loop of one sample is no loop
+    w = start(2)
+    w.frames(60)
+    assert max(heard(w)) > RATE // 2
+    # the wheel opened again while a dance is still being read: nothing starts under it
+    w = start()
+    w.pick(1)
+    w.stuck = True
+    w.frames(20)
+    n = w.said("' starts at")
+    w.frames(5, COMBO)
+    w.stuck = False
+    w.frames(30, COMBO)
+    assert wheel(w) and w.said("' starts at") == n and w.said("opened again") == 1 and w.quiet() == 0
+    x, y = WAY[1]
+    w.frames(3, COMBO, lx=x, ly=y)
+    w.frames(40)
+    assert w.said("' starts at") == n + 1 and "'b'" in w.g.logged("' starts at")[-1] and w.quiet() == 1
+    w.frame(A)
+    w.frames(30)
+    w.clean()
+    print("Emotes: ok (the wheel over a dance with a song: cancelled, another one; a card that fails or stops mid song, a stream that stops)")
+
+
+def check_off(tmp, files):
+    """Where it can't run it says so and does nothing at all: on Longshot, and on game version 1.0.0."""
+    for version, longshot, why in (("1.1.1", True, "emotes: this is Longshot"), ("1.0.0", False, "emotes: game version '1.0.0' isn't supported yet"),
+                                   ("1.0.0", True, "emotes: this is Longshot")):
+        was, tm.PACK = tm.PACK, tm.PACKS[version]
+        try:
+            g = tm.Game(build_fakes(tmp / f"off-{version}-{longshot}"), files, longshot=longshot)
+            g.game("game_boot")
+            for buttons in (0, COMBO, COMBO | A, 0):
+                g.set_controller(buttons, 32000)
+                g.frame()
+                assert g.states(0)[-1][:2] == (buttons, 32000), "the game doesn't get its buttons"
+            g.expect(why, "doing nothing")
+            assert g.sdk_int("sdk_thread_count") == 0 and g.sdk_int("sdk_never_aborts") == 0 and not g.p.unresolved and not g.logged("emotes 0.3.0: ready")
+            assert g.sdk_int("sdk_stream_opens") == 0 and (not longshot or g.sdk_int("sdk_mounts") + g.sdk_int("sdk_sd_card_mounts") == 0), "the SD card was asked for"
+        finally:
+            tm.PACK = was
+    print("Emotes: ok (off on Longshot, without a look at the SD card, and off on 1.0.0; the game keeps its buttons)")
 
 
 def check_rest(fakes, files, rays, data):
@@ -618,12 +761,21 @@ def check_rest(fakes, files, rays, data):
         g.p.write(at, on)
         w.frame()
         ended(why)
-        k = w.said("' starts at")
-        w.frames(3, COMBO)
-        assert not wheel(w) and why in g.logged("Not now:")[-1], f"{why}: the wheel opens all the same"
+        k, said = w.said("' starts at"), w.said("on the screen")
+        saw = [w.frame(COMBO)[0] for _ in range(20)]
+        assert saw == [COMBO] * 20, (f"{why}: the wheel's button is kept from the game", saw)
+        assert not wheel(w) and why in g.logged("ot now:")[-1], f"{why}: the wheel opens all the same"
+        assert w.said("on the screen") == said + ("talk" not in why), f"{why}: words on the screen"
+        g.p.write(at, off)
+        assert w.frames(5, COMBO)[0] == COMBO and not wheel(w), f"{why}: over, and the wheel opens by itself"
         w.frames(30)
         assert w.said("' starts at") == k
+        # it begins in the very frame of the press: a frame later the game has the button
+        g.p.write(at, on)
+        w.frame(COMBO)
+        assert w.frames(3, COMBO)[0] == COMBO and not wheel(w), why
         g.p.write(at, off)
+        w.frames(5)
     # the Mods menu
     begin()
     w.frames(3, PLUS | MINUS)
@@ -656,7 +808,26 @@ def check_rest(fakes, files, rays, data):
     w.model(True)
     w.frames(3)
     assert "Link was made again" in g.logged("stopped after")[-1] and w.posed == 0
-    # other bones in the same unit (a change of clothes) and the mod switched off by Core: calc() alone goes back to the game's pose
+    # other bones in the same unit (a change of clothes): he dances on with them, and his model is the game's afterwards
+    for dancing in (True, False):
+        begin()
+        n, unit = w.said("stopped after"), w.unit
+        child, ours = not g.logged("on Link's bones")[-1].count("child"), g.p.u64(unit)
+        assert ours != tm.MAIN_BASE + wg.UNIT_TABLE
+        if not dancing:
+            w.frame(A)                                                      # just as it ends
+        w.model(child, unit)
+        w.q((unit, ours))
+        w.frames(30)
+        assert w.said("other bones now") == 1 and w.said("stopped after") == n + (not dancing)
+        if dancing:
+            assert w.posed > .02 and ("child" if child else "adult") in g.logged("on Link's bones")[-1]
+            w.frame(A)
+            w.frames(20)
+        assert not w.taken() and w.posed == 0, "his model with other bones isn't given back"
+    w.model(True)
+    w.frames(3)
+    # the mod switched off by Core: calc() alone goes back to the game's pose
     begin()
     for _ in range(25):
         w.pose()
@@ -691,7 +862,7 @@ def check_rest(fakes, files, rays, data):
 def main():
     args = sys.argv
     clip = json.loads(Path(args[args.index("--clip") + 1]).read_text()) if "--clip" in args else make_test_clip.make()
-    every = ("child", "adult", "rest", "wheel", "pair", "files", "music")
+    every = ("child", "adult", "rest", "wheel", "pair", "files", "music", "song", "off")
     parts = [p for p in every if p in args] or every
     for tm.CONSOLE in [c for c, flag in ((False, "--plain"), (True, "--console")) if flag in args] or [False, True]:
         with tempfile.TemporaryDirectory() as tmp:
@@ -701,9 +872,11 @@ def main():
             for age in ("child", "adult"):
                 if age in parts:
                     check_pose(fakes, files, rays, clip, age)
-            for part, check in (("rest", check_rest), ("wheel", check_wheel), ("pair", check_pair), ("files", check_files), ("music", check_music)):
+            for part, check in (("rest", check_rest), ("wheel", check_wheel), ("pair", check_pair), ("files", check_files), ("music", check_music), ("song", check_song)):
                 if part in parts:
                     check(fakes, files, rays, bake.pack(clip))
+            if "off" in parts:
+                check_off(tmp, files)
     print("all Emotes tests passed")
 
 

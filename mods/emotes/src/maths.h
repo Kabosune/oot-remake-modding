@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Emotes: the numbers its bones need.
 #pragma once
 #include "emotes.h"

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Emotes: what is in kaegae/emotes/ on the SD card. One thread of our own reads it all: the list, a dance, and its song bit by bit
 // into the ring. The game's thread only asks (pack_list, pack_fetch) and looks whether it is done. Files are only ever opened to read.
 #include "emotes.h"
@@ -8,7 +9,10 @@ uint32_t fs_open(File *out, const char *path, int mode) __asm__("_ZN2nn2fs8OpenF
 uint32_t fs_size(int64_t *out, File f) __asm__("_ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE");
 uint32_t fs_read(size_t *got, File f, int64_t at, void *to, size_t size) __asm__("_ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvm");
 void fs_close(File f) __asm__("_ZN2nn2fs9CloseFileENS0_10FileHandleE");
-void fs_abort_on_error(bool on) __asm__("_ZN2nn2fs19SetEnabledAutoAbortEb");
+// The system stops the game over a file that can't be opened. nn::fs::ScopedAutoAbortDisabler switches that off for the thread it is made on
+// (read in the sdk of 1.0.0 and 1.1.1: a value per thread, looked at before the switch for everybody that Core uses). `before` is what its
+// destructor would put back; our thread never wants that.
+void fs_never_abort_here(uint64_t *before) __asm__("_ZN2nn2fs23ScopedAutoAbortDisablerC1Ev");
 
 #define FOLDER "kaeemote:/kaegae/emotes/"
 enum { LIST_BYTES = 16384, SONG_MOST = 600 * RATE, SONG_LEAST = RATE / 10, CHUNK = 16384, READY = RATE / 2 };
@@ -30,20 +34,15 @@ static uint32_t open_file(File *f, int64_t *size, const char *id, const char *en
     while (*id && n < sizeof path - 1) path[n++] = *id++;
     while (*ending && n < sizeof path - 1) path[n++] = *ending++;
     path[n] = 0;
-    fs_abort_on_error(false);               // or the system stops the game over a missing file
     uint32_t r = mounted ? 0 : fs_mount("kaeemote");
     mounted = !r;
     if (!r && !(r = fs_open(f, path, 1)) && (r = fs_size(size, *f)))
         fs_close(*f);
-    fs_abort_on_error(true);
     return r;
 }
 static size_t read_file(File f, int64_t at, void *to, size_t size) {
     size_t got = 0;
-    fs_abort_on_error(false);
-    uint32_t r = fs_read(&got, f, at, to, size);
-    fs_abort_on_error(true);
-    return r ? 0 : got;
+    return fs_read(&got, f, at, to, size) ? 0 : got;
 }
 
 // ---- the list ----
@@ -227,7 +226,8 @@ static const char *open_song(const Emote *e) {
             if (!format || bytes / 4 < SONG_LEAST)
                 break;
             song.data = at, song.frames = bytes / 4 > SONG_MOST ? SONG_MOST : (uint32_t)(bytes / 4), song.at = 0;
-            ring.from = e->loop_from, ring.to = e->loop_to && e->loop_to < song.frames ? e->loop_to : song.frames;
+            // a loop shorter than SONG_LEAST is no loop: it would be read a few samples at a time
+            ring.from = e->loop_from, ring.to = e->loop_to >= SONG_LEAST && e->loop_to < song.frames ? e->loop_to : song.frames;
             if (ring.from + SONG_LEAST > ring.to)
                 ring.from = 0;
             return 0;
@@ -261,11 +261,11 @@ static void step(void) {
     static uint32_t doing;                  // the job whose song waits for the ring
     uint32_t asked = GET(job.asked);
     if (asked != job.done && doing != asked) {
-        SET(ring.song, 0);
-        close_song();
         if (job.list) {
-            read_list();
+            read_list();                    // the song that is playing goes on: the wheel can be opened over a dance
         } else {
+            SET(ring.song, 0);
+            close_song();
             read_dance(&pack_emote[job.which]);
             if (!pack_failed && job.song && pack_emote[job.which].music[0]) {
                 doing = asked;
@@ -302,6 +302,8 @@ static void step(void) {
 }
 static void reader(void *arg) {
     (void)arg;
+    static uint64_t before;
+    fs_never_abort_here(&before);
     for (;;) {
         step();
         os_sleep(10 * 1000000);

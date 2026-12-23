@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Emotes on KaeGae Core: a wheel of dances from the SD card, Link's body, and a song to go with it.
 //
 //   input        the button combination and the stick for the wheel, and whether the player wants anything else (which ends the dance)
@@ -8,6 +9,7 @@
 // Reading files and feeding the music have threads of their own (pack.c, music.c). Nothing about Link himself is changed: not his place,
 // his state or a save. Only his picture dances.
 #include "emotes.h"
+#include <kae_svc.h>             // the registers a system call may change
 
 #define VERSION "0.3.0"
 #define AT(p, off, type) (*(type *)((char *)(p) + (off)))
@@ -57,6 +59,7 @@ static struct {
     int frames;
     // from the input event, for the next player_move
     bool was_held, asked, other;
+    bool may_open, refused;                 // he was free at the last player_move; the wheel's buttons were pressed when he wasn't
     int picked;                             // let go of the wheel with this one, -1: none
     uint64_t still_down;                    // buttons held since before it began: not a wish to stop it
     uint64_t eaten;                         // buttons the wheel used: the game gets them when they are pressed again
@@ -89,6 +92,8 @@ static bool on_ground(const KaePlayer *link) {
     return readable(result, 0x14) && AT(result, 0x10, uint32_t) == 0;
 }
 
+static const char TALK[] = "an event or a talk";
+
 // Why he can't dance right now, or null. What can't be read counts as a reason: better no emote than one at the wrong time
 static const char *busy(const KaePlayer *link) {
     if (kae_menu_open())
@@ -105,7 +110,7 @@ static const char *busy(const KaePlayer *link) {
     if (!readable(mgr, EVENT_RUNNING + 8))
         return "events can't be read";
     if (AT(mgr, EVENT_RUNNING, uint64_t))
-        return "an event or a talk";
+        return TALK;
     char *player = part(link->actor, PARTS_PLAYER, 0x18, PLAYER_STATUS + 4);
     if (!player)
         return "his state can't be read";
@@ -130,6 +135,12 @@ static float speed(const KaePlayer *link) {
 }
 
 // ---- the dance ----
+static void refuse(const char *why) {
+    if (why == TALK)                        // the same button moves the choice there: no words over it
+        KAE_LOG("emotes: not now: %s", why);
+    else
+        toast("Not now: ", why, 0);
+}
 static void end(const char *why) {          // whatever it was doing, for any reason. Also from the frame event
     if (m.phase == DANCING)
         KAE_LOG("emotes: stopped after %.1f s: %s", (double)m.danced, why);
@@ -139,7 +150,6 @@ static void end(const char *why) {          // whatever it was doing, for any re
     music_stop();
     game_music_back();
 }
-static void refuse(const char *why) { toast("Not now: ", why, 0); }
 
 static void choose(int which) {
     const Emote *e = &pack_emote[which];
@@ -176,12 +186,11 @@ static void begin(const KaePlayer *link) {
     KAE_LOG("emotes: '%s' starts at %.2f %.2f %.2f, %s", e->id, (double)m.from[0], (double)m.from[1], (double)m.from[2], m.with_song ? "with music" : "no music");
 }
 
-static const char *over(const KaePlayer *link) {
+static const char *over(const KaePlayer *link, const char *not_free) {
     if (m.other)
         return "the player does something else";
-    const char *why = busy(link);
-    if (why)
-        return why;
+    if (not_free)
+        return not_free;
     if (life_of(link->actor) < m.life)
         return "he lost health";
     float x = link->position[0] - m.from[0], y = link->position[1] - m.from[1], z = link->position[2] - m.from[2];
@@ -202,13 +211,13 @@ static void go_on(float dt) {
         m.apart = off, m.silent = 0;
         double most = 0.1 * (double)dt, step = off * 2 * (double)dt;
         m.t += (double)dt + (off > 0.15 || off < -0.15 ? off : step > most ? most : step < -most ? -most : step);
-    } else if (m.with_song && m.silent < 1 && !music_failed()) {
+    } else if (m.with_song && m.silent < 1 && !music_failed() && !music_lost()) {
         m.silent += dt;                     // it has only just been asked for
         if (m.t > 0)
             m.t += (double)dt;
     } else {
         if (m.with_song) {
-            KAE_LOG("emotes: the music doesn't come: dancing without it");
+            KAE_LOG("emotes: %s: dancing without it", music_lost() ? "the music stopped" : "the music doesn't come");
             m.with_song = false;
             music_stop();
             game_music_back();
@@ -247,27 +256,27 @@ static void on_player_move(const KaePlayer *link, void *user) {
     if (link->actor != m.actor) {           // another area, another Link: the old model is gone
         end("Link was made again");
         wheel_close();
-        pose_forget();
+        pose_forget(link->actor);
         m.actor = link->actor, m.weight = 0;
     }
-    bool asked = m.asked, other = m.other;
+    bool asked = m.asked, refused = m.refused, other = m.other;
     int picked = m.picked;
-    m.asked = false, m.picked = -1;
-    if (asked) {                            // the wheel can be opened over a dance, to pick another
-        const char *why = busy(link);
-        if (why)
-            refuse(why);
-        else
-            wheel_open();
-    } else if (wheel_is_open()) {
-        const char *why = busy(link);
-        if (why)
-            wheel_close(), refuse(why);
+    m.asked = m.refused = false, m.picked = -1;
+    const char *not_free = busy(link);
+    m.may_open = !not_free;                 // so on_input leaves the button to the game when the wheel can't open
+    if (asked && !not_free) {               // the wheel can be opened over a dance, to pick another
+        if (m.phase == WAITING || m.phase == LOADING)
+            end("the wheel is opened again");
+        wheel_open();
+    } else if (not_free && (asked || refused || wheel_is_open())) {
+        if (asked)
+            m.eaten = 0;                    // it began in this very frame: the game gets the button after all
+        wheel_close(), refuse(not_free);
     }
     if (picked >= 0)
         choose(picked);
     if (m.phase == WAITING) {
-        const char *why = other ? 0 : busy(link);
+        const char *why = other ? 0 : not_free;
         if (!why && speed(link) > 1.0f)
             why = "he is moving";
         if (other) {
@@ -279,7 +288,7 @@ static void on_player_move(const KaePlayer *link, void *user) {
             end(why), refuse(why);
         }
     } else if (m.phase == LOADING) {
-        const char *why = other ? "the player does something else" : busy(link);
+        const char *why = other ? "the player does something else" : not_free;
         if (why)
             end(why);
         else if (pack_ready())
@@ -287,7 +296,7 @@ static void on_player_move(const KaePlayer *link, void *user) {
         else if ((m.wait -= dt) <= 0)
             end("the SD card is too slow"), refuse("the SD card doesn't answer");
     } else if (m.phase == DANCING) {
-        const char *why = over(link), *taken = why ? 0 : pose_take(link->actor);     // also finds his model again if it was rebuilt
+        const char *why = over(link, not_free), *taken = why ? 0 : pose_take(link->actor);     // also finds his model again if it was rebuilt
         if (why || taken)
             end(why ? why : taken);
     }
@@ -316,7 +325,7 @@ static void on_frame(void *user) {
     music_volume(items[MUSIC].value ? items[VOLUME].value : 0);
     if (m.since_move < 1000 && ++m.since_move == QUIET_FRAMES + 1) {
         wheel_close();
-        m.asked = false, m.picked = -1;
+        m.asked = m.refused = m.may_open = false, m.picked = -1;
         if (m.phase != IDLE || m.weight > 0) {
             end("the game is paused or loading");
             m.weight = 0, m.tick = 0;
@@ -354,8 +363,12 @@ static void on_input(KaeInput *seen, const KaeInput *real, void *user) {
     }
     // not when it is part of something bigger (R + D-pad down), or when another mod has taken it (a menu of its own)
     bool alone = !by_buttons || (!(down & ~combo) && (seen->buttons & combo) == combo);
-    if (held && !m.was_held && alone && !menu && m.since_move <= QUIET_FRAMES)
-        m.asked = true, m.still_down = down, m.eaten |= by_buttons ? combo : 0, m.part_from = 0;
+    if (held && !m.was_held && alone && !menu && m.since_move <= QUIET_FRAMES) {
+        if (m.may_open)
+            m.asked = true, m.still_down = down, m.eaten |= by_buttons ? combo : 0, m.part_from = 0;
+        else
+            m.refused = true;               // the button stays the game's: it may be moving a choice in a talk
+    }
     m.was_held = held;
     // the stick that chose is still pushed: Link gets it when it has been let go, or after a second
     bool fresh_pick = m.stick_from && since(m.stick_from) < 1, still_pushed = fresh_pick && pushed(real->lx, real->ly);
@@ -382,7 +395,27 @@ static void on_input(KaeInput *seen, const KaeInput *real, void *user) {
 }
 
 // ---- start ----
+// Longshot, the PC port, always gives the same two "random" numbers. It runs 1.1.1 too, but asking for the SD card stops the game there.
+static bool on_longshot(void) {
+    uint64_t v[2];
+    for (uint64_t i = 0; i < 2; i++) {
+        register uint64_t x0 __asm__("x0");
+        register uint64_t x1 __asm__("x1") = 11;        // svcGetInfo: RandomEntropy
+        register uint64_t x2 __asm__("x2") = 0;
+        register uint64_t x3 __asm__("x3") = i;
+        __asm__ volatile("svc #0x29" : "=r"(x0), "+r"(x1), "+r"(x2), "+r"(x3) : : "x4", "x5", "x6", "x7", KAE_SVC_CHANGES);
+        if ((uint32_t)x0)
+            return false;
+        v[i] = x1;
+    }
+    return v[0] == 0x5A3C9E1F0B7D2468 && v[1] == (0x5A3C9E1F0B7D2468 ^ 0x9E3779B97F4A7C15);
+}
+
 static int start(void) {
+    if (on_longshot()) {
+        KAE_LOG("emotes: this is Longshot, where the mod can't read its files yet: doing nothing");
+        return 2;
+    }
     const char *build = kae_game_build(), *want = "E0F3CCFA";
     for (int i = 0; i < 8; i++)
         if ((build[i] & ~0x20) != (want[i] & ~0x20)) {

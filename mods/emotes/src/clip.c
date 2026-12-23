@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Emotes: a dance as tools/bake.py writes it (.kemote).
 #include "emotes.h"
 

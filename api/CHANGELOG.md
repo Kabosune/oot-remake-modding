@@ -17,6 +17,10 @@ every feature is in: after 1.0, new Cores never break older mods.
 
 - Hold D-pad down (it was L + X, but L alone opens the game's item bar), pick with a stick, let go. B cancels, R turns the page.
 - The song is streamed from the card and leads the dance. The game's own music is turned down meanwhile. Settings for both, and for the volume.
+- D-pad down is only taken from the game when the wheel can open. In a talk, a menu, on Epona and so on the game gets it.
+- If a song stops halfway he dances on and the game's own music comes back.
+- It stays off in Longshot, where it can't read its files yet, and on 1.0.0. Both are only tested outside the game.
+- Now under GPL-3.0: parts of it come from Web Shooters.
 - He no longer dances with a bomb or anything else in his hands.
 - His rest pose is read from the running game, so `link_rest.h` and its numbers are gone.
 

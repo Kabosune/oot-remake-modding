@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Emotes: the bones of Link an emote moves, parents first; child and adult have the same names.
 #pragma once
 #include "emotes.h"

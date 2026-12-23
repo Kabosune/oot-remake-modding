@@ -59,7 +59,7 @@ Dark Deku Tree is a romfs mod without Core.
 | [Dark Deku Tree](mods/dark-deku-tree/README.md) | [dark-deku-tree.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/dark-deku-tree.zip) | Inside the Deku Tree with no baked light, ambient light or fog: pitch dark, for Flashlight & Lantern. **No Core needed**, but its files are built from your own dump with `python3 tools/kaegae.py build --romfs <dump>` (see its page). Works in Fritchii on 1.1.1 (22 Nov). |
 
 **A prototype, no download:** [Emotes](mods/emotes/README.md) gives Link a wheel of Fortnite-style dances with music (hold D-pad down). It works in Fritchii on 1.1.1, as child and adult.
-It comes without any dance or song: you make a pack from your own files.
+It comes without any dance or song: you make a pack from your own files. GPL-3.0.
 
 Mods install like any exefs mod: copy the zip's `0400486024DEC000` folder into the emulator's
 `load` folder (Fritchii v5.8 and later: `%APPDATA%\fritchii\load\`; Lichii, Eden and older
@@ -187,8 +187,9 @@ themselves to it.
   [Slopped Up Sloperina](mods/slopped-up-sloperina/README.md) is a port of.
 
 Licences: MIT ([LICENSE](LICENSE)), except `mods/slopped-up-sloperina/`, which is sloperinaGZ's code
-and stays GPL-3.0 ([its LICENSE](mods/slopped-up-sloperina/LICENSE)), and `mods/web-shooters/`, a port of a GPL-3.0
-mod ([its LICENSE](mods/web-shooters/LICENSE)).
+and stays GPL-3.0 ([its LICENSE](mods/slopped-up-sloperina/LICENSE)), `mods/web-shooters/`, a port of a GPL-3.0
+mod ([its LICENSE](mods/web-shooters/LICENSE)), and `mods/emotes/`, which uses parts of that port and is GPL-3.0 too
+([its LICENSE](mods/emotes/LICENSE)).
 
 An unofficial fan project, not affiliated with or endorsed by Nintendo. The Legend of Zelda and
 Ocarina of Time are trademarks of Nintendo.

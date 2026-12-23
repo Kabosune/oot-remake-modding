@@ -5,7 +5,8 @@ already have into plain JSON, [tools/emotepack.py](../tools/emotepack.py) turns 
 Link is separate work, and what this page measures was measured in the files, not in the game.
 
 **No clips are in this repo, and none may be added.** The emotes and icons belong to Epic Games and the songs to their labels or Epic; a converted copy is still theirs. The
-licences of the mods below cover their code, not the dances. The test clips and songs are made by the tests. These tools are MIT, like the repo.
+licences of the mods below cover their code, not the dances. The test clips and songs are made by the tests. These two tools are MIT, like the repo; the Emotes mod with its
+converter `bake.py` is GPL-3.0.
 
 ## Short answer
 

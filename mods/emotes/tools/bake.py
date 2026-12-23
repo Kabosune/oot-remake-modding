@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """An emote as neutral data (.json, the format is in ../README.md) -> a .kemote file the mod plays on Link.
 
     python3 bake.py <clip.json> <out.kemote>

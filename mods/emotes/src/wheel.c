@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Emotes: the wheel on the screen, and short messages. Core draws filled rectangles and text; the ring is made of small squares, worked
 // out once per picture size and put together to rows. Its middle stays open, so Link can be seen, and the words are above.
 #include "emotes.h"
@@ -147,7 +148,7 @@ static void draw(const KaeFrame *frame, void *user) {
         box(x, h * 20 / 100, small, FAINT, number);
     }
     const Emote *e = ready && picked >= 0 && first + picked < count ? &pack_emote[first + picked] : 0;
-    const char *say = !ready ? "Reading the SD card..." : pack_problem ? pack_problem : !e ? "Pick a dance with the left stick" : e->problem ? e->problem : e->name;
+    const char *say = !ready ? "Reading the SD card..." : pack_problem ? pack_problem : !e ? "Pick a dance with a stick" : e->problem ? e->problem : e->name;
     int at = h * 9 / 100;
     box(x, at, big, e && !e->problem ? PICKED : INK, say);
     box(x, at + line, small, FAINT, e && !e->problem ? "Let go to dance      B: cancel" : pack_bad_lines && ready ? "Some lines of list.txt were not understood (see the log)" : "Let go to close");

@@ -30,11 +30,11 @@ def why(error):
 # ---------------------------------------------------------------- quaternions [x, y, z, w] and vectors
 
 
-def qmul(a, b):
-    ax, ay, az, aw = a
-    bx, by, bz, bw = b
-    return (aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
-            aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz)
+def qmul(p, q):
+    """The product p q (q turns first), from its vector and scalar parts."""
+    x, y, z = cross(p, q)
+    s, t = p[3], q[3]
+    return (s * q[0] + t * p[0] + x, s * q[1] + t * p[1] + y, s * q[2] + t * p[2] + z, s * t - (p[0] * q[0] + p[1] * q[1] + p[2] * q[2]))
 
 
 def qconj(q):
@@ -48,8 +48,8 @@ def qnorm(q):
     return tuple(c / n for c in q)
 
 
-def qdot(a, b):
-    return sum(x * y for x, y in zip(a, b))
+def qdot(p, q):
+    return p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3]
 
 
 def qrot(q, v):
@@ -64,20 +64,23 @@ def qangle(a, b):
     return math.degrees(2 * math.atan2(math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2), abs(d[3])))
 
 
-def add(a, b):
-    return tuple(x + y for x, y in zip(a, b))
+def add(v, w):
+    return v[0] + w[0], v[1] + w[1], v[2] + w[2]
 
 
-def sub(a, b):
-    return tuple(x - y for x, y in zip(a, b))
+def sub(v, w):
+    return v[0] - w[0], v[1] - w[1], v[2] - w[2]
 
 
-def mul(a, s):
-    return tuple(x * s for x in a)
+def mul(v, s):
+    """Also for quaternions."""
+    return tuple(s * c for c in v)
 
 
-def cross(a, b):
-    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+def cross(v, w):
+    """At right angles to both. Only the first three numbers count, so quaternions may be passed too."""
+    (a, b, c), (d, e, f) = v[:3], w[:3]
+    return b * f - c * e, c * d - a * f, a * e - b * d
 
 
 def length(a):

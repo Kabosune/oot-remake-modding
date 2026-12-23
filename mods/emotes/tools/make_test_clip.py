@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """A made-up emote in the neutral format, for tests and for trying the mod without anyone's animation: hips and straight arms swing
 against each other, the feet stay where they are.        python3 make_test_clip.py <out.json>"""
 import json

@@ -3,10 +3,11 @@
 Fortnite-style dances on Link in the Ocarina of Time remake, with a wheel to pick them and music to go with them. It runs on [KaeGae Core](../../api/README.md).
 Child and adult Link can both dance.
 
-**This is a prototype, not a release: there is no download, and it comes without any dance or song.** The mod is our own code (MIT). The dances belong to Epic Games and the
+**This is a prototype, not a release: there is no download, and it comes without any dance or song.** The mod is GPL-3.0 ([why](#credits-and-licence)). The dances belong to Epic Games and the
 songs to their labels, so none is in the repo and none may be added. You make a pack from what you have; [Emote clips](../../docs/emote-clips.md) says how.
 
-**Status, 23 December 2026:** works in Fritchii v6.5 on game 1.1.1 with the released Core 0.9.4. On 1.0.0 it is written to say so in the log and stay off (not tried).
+**Status, 23 December 2026:** works in Fritchii v6.5 on game 1.1.1 with the released Core 0.9.4. On 1.0.0 and in Longshot it says so in the log and stays off
+(tested on a stand-in for the game, not tried in the real ones). In Longshot it can't read its files yet.
 
 ## Trying it
 
@@ -15,6 +16,9 @@ songs to their labels, so none is in the repo and none may be added. You make a 
 2. Put the pack's files in `kaegae/emotes/` on the (emulated) SD card.
 3. `python3 tools/kaemod.py mods/emotes --no-core --name "Emotes" --out emotes.zip`, then `python3 tools/kaegae.py install emotes.zip`.
 4. In the game, stand still and **hold D-pad down**. Pick a dance with either stick (your left thumb is on the D-pad, so the right one), let go, and he dances. **B** closes the wheel, **R** turns the page when there are more than eight.
+
+**The mod takes D-pad down** while the wheel can open, so the game doesn't get that press. Whenever the wheel can't open (a talk, a menu, riding, something in his hands and so on), the
+game gets D-pad down as usual. Pick another button in the Mods menu if you need it.
 
 Moving, or pressing any button, ends the dance. The right stick and R3 still turn the camera. Hold D-pad down during a dance to pick another one.
 While the wheel is open the game sees no buttons and no sticks, so Link doesn't walk, attack or use an item. The wheel reads the card again each time it opens, so new files
@@ -32,7 +36,8 @@ show up without a restart.
 
 Any button, the left stick, being hurt or losing health, the Mods menu, a pause, an event or talk, riding, water, climbing, ledges, something in his hands, leaving the
 ground, being moved more than 25 cm, his model being made again (another area), or the game not updating him for a while. Then his bones go back to the game's within 0.15 seconds,
-the song fades within 0.1 seconds, and the game's music comes back over two seconds. The same reasons keep the wheel from opening, with a short message saying why.
+the song fades within 0.1 seconds, and the game's music comes back over two seconds. The same reasons keep the wheel from opening, with a short message saying why. In a talk or an event there is
+only a line in the log, because D-pad down moves the choice there.
 What the mod can't read counts as a reason too. It writes nothing but bone matrices and one pointer in his model, nothing in a save, and only ever opens its files for reading.
 
 ## The pack
@@ -44,17 +49,16 @@ floss | Floss | music=floss.wav | loop=0.000000-25.200000 | volume=80
 ```
 
 - The first field is the file's name without `.kemote` (a-z, 0-9, `-`, `_`, at most 24), then the name on the wheel (at most 24 letters, ASCII and Latin-1). The rest can be left out.
-- `music`: a WAV, 48000 Hz, 16 bit, stereo, at most 10 minutes. `loop`: the part that repeats, in seconds; what comes before it plays once. Without it the whole file repeats.
+- `music`: a WAV, 48000 Hz, 16 bit, stereo, at most 10 minutes. `loop`: the part that repeats, in seconds, at least 0.1 long; what comes before it plays once. Without it the whole file repeats.
   `volume`: percent, at most 100.
 - At most 64 dances and 16 kB.
 - No list, an empty one, a line that isn't understood, a missing or damaged file: a message on the screen or a grey field on the wheel, and a line in the log. A dance whose song can't be
-  played is danced without it.
+  played is danced without it. If a song stops halfway (the card fails or is too slow, or the sound stream takes nothing for a second), he dances on and the game's music comes back.
 
 ## What has been seen in the game
 
 Fritchii v6.5, game 1.1.1, Core 0.9.4, 23 December 2026, read from the log, from pictures and from recordings of the PC's sound. Played by scripted button presses, with a pack of eight dances and
-their songs that isn't in the repo. The last change, D-pad down and the right stick for
-the wheel, came after most of these runs. Tried again after it, as adult Link: the wheel with each stick, two dances and the volume.
+their songs that isn't in the repo. The table is from the first version of the wheel; what changed after a review was played again and is listed below it.
 
 | | |
 |---|---|
@@ -69,6 +73,17 @@ the wheel, came after most of these runs. Tried again after it, as adult Link: t
 | Ground | a flat step, a flight of stairs, a grassy slope |
 | No list, an empty one, a damaged dance, a missing dance, a missing song, a wrong line | a message each, no crash |
 | With Web Shooters 0.1.1 | see below |
+
+**Played again with the present version,** the same day:
+
+- Child: the Floss with music, the wheel opened over it for two seconds and cancelled with B. The song went on without a hole. Then another dance picked over it: its own song started and the game's music
+  stayed down.
+- Adult: the Floss with music. On both, the dance stayed within 3 ms of the song and his bones went back exactly.
+- D-pad down in a talk with Ingo moved the choice and showed no message. On Epona the wheel stayed closed with "Not now: he is riding".
+- Missing and damaged dance files and a missing song: no crash.
+- **Not explained:** once, just after a talk, a dance was picked and nothing happened, with no message. It worked in all 16 tries after that.
+
+**Only in the tests:** a song that is lost halfway, his skeleton changing inside the same model, staying off on 1.0.0 and in Longshot.
 
 **Not seen:** a story cutscene (a talk and an arrival use the same check), pots and rocks (the same check as the bomb and the chicken), swimming, climbing and ledges, a real console, Longshot, game version 1.0.0.
 
@@ -129,12 +144,13 @@ At most 1 MB, which is over a minute.
 ## Tests
 
 ```
-python3 tests/test_emotes.py --plain     # or --console; add child, adult, rest, wheel, pair, files or music for one part
+python3 tests/test_emotes.py --plain     # or --console; add child, adult, rest, wheel, pair, files, music, song or off for one part
 python3 tests/test_emotes.py --plain child adult --clip <file.json>
 ```
 
 The real module and the real Core on a stand-in for the game, without game files and with made-up dances and songs: the pose and the feet on both Links, every reason to end it, an area
-change, a model another mod has, the wheel, broken files and lists, a card that fails or hangs, and the song sample by sample.
+change, new bones in the same model, a model another mod has, the wheel, what the game sees of D-pad down for each reason not to open it, broken files and lists, a card that fails or hangs, a song
+that is lost, the song sample by sample, and staying off on 1.0.0 and in Longshot.
 
 ## What is left
 
@@ -144,10 +160,15 @@ change, a model another mod has, the wheel, broken files and lists, a card that 
 - **Feet on a slope,** and putting sword and shield away by itself.
 - **Dances we may give away:** nobody can be given Epic's. Either players convert their own, or the mod ships ones we made ourselves.
 
-## Credits
+## Credits and licence
+
+**GPL-3.0** ([LICENSE](LICENSE)), this whole folder, because parts of it come from Web Shooters, which is GPL-3.0. The dances and songs aren't covered by it and aren't in here.
 
 - KaboWabo/Kabosune (me :3)
 - AI assistance (Claude Opus 5.6)
-- The bone functions were found for [Web Shooters](../web-shooters/README.md). That mod is GPL-3.0 and none of its code is in here.
-- The idea comes from [VI-Emotes](https://github.com/skicarver522/VI-Emotes) (MIT) and [GTA-6-Emotes](https://github.com/dreddsy/GTA-6-Emotes) (GPL-3.0). No code of theirs is in here.
-- [tools/emotepack.py](../../tools/emotepack.py) makes the packs.
+- **dreddsy**, for [GTA-6-Webshooters](https://github.com/dreddsy/GTA-6-Webshooters) (GPL-3.0). Our [Web Shooters](../web-shooters/README.md) is a port of it, and from that port come the maths
+  (`src/maths.h`, `tools/rig.py`), the way onto Link's model and the checks whether he is busy.
+- **skicarver522**, for [VI-Emotes](https://github.com/skicarver522/VI-Emotes) (MIT): the idea of the emote wheel, and the layout of its `.vian` clips, which
+  [tools/emoteclip.py](../../tools/emoteclip.py) reads. None of its code is in here.
+- dreddsy's [GTA-6-Emotes](https://github.com/dreddsy/GTA-6-Emotes) (GPL-3.0) was read for how dances come out of Fortnite. None of its code is in here.
+- [tools/emotepack.py](../../tools/emotepack.py) makes the packs. It and `emoteclip.py` are MIT, like the rest of the repo.

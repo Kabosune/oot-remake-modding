@@ -179,6 +179,7 @@ EXPORT int sdk_file_len = -1;            // -1: no file yet
 EXPORT struct { char path[96]; const char *data; int64_t size; } sdk_extra[80];      // the other files; a test fills them in
 EXPORT int sdk_extra_count, sdk_extra_open, sdk_extra_broken;     // how many are open now; 1: every read of them fails
 EXPORT int sdk_mounts, sdk_writes, sdk_auto_abort = 1, sdk_mount_result;
+EXPORT int sdk_never_aborts, sdk_aborts;   // mod threads that switched it off for themselves; missing files that would have stopped the game
 static const char settings_path[] = "kaesd:/kaegae/settings.txt";
 EXPORT uint32_t _ZN2nn2fs19MountSdCardForDebugEPKc(const char *name) { (void)name; sdk_mounts++; return (uint32_t)sdk_mount_result; }
 EXPORT int sdk_cache_mounts, sdk_cache_index = -1;
@@ -197,8 +198,10 @@ EXPORT uint32_t _ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci(file_t *out, const cha
             sdk_extra_open++;
             return 0;
         }
-    if (!same(path, settings_path) || sdk_file_len < 0)
+    if (!same(path, settings_path) || sdk_file_len < 0) {
+        sdk_aborts += sdk_auto_abort && !sdk_never_aborts;
         return 0x202;   // path not found
+    }
     (void)mode;
     out->handle = (void *)1;
     return 0;
@@ -241,6 +244,7 @@ EXPORT uint32_t _ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE(long *out, file_t f) 
     return 0;
 }
 EXPORT void _ZN2nn2fs19SetEnabledAutoAbortEb(int on) { sdk_auto_abort = on; }
+EXPORT void _ZN2nn2fs23ScopedAutoAbortDisablerC1Ev(uint64_t *before) { *before = 1; sdk_never_aborts++; }
 #endif
 
 // ---- threads and an audio stream, for the mods that have them (tests/test_emotes.py runs the threads itself, a turn at a time) ----

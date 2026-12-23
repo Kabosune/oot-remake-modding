@@ -1,12 +1,14 @@
 # Emotes' manifest: a core mod (no patches of its own; it runs on KaeGae Core). A prototype, not released.
+# Parts of it come from Web Shooters (../web-shooters), so it is GPL-3.0 (LICENSE here), unlike most of this repository.
 manifest = 1
 
 id       = "kabosune.emotes"
 name     = "Emotes"
 version  = "0.3.0"
 authors  = ["KaboWabo/Kabosune"]
-license  = "MIT"
+license  = "GPL-3.0-only"
 homepage = "https://github.com/Kabosune/oot-remake-modding"
+ship     = ["LICENSE", "SOURCE.txt"]   # in the zip: GPL-3.0 and where the source is
 
 [game]
 title  = "0400486024DEC000"
@@ -28,7 +30,7 @@ _ZN2nn2fs19MountSdCardForDebugEPKc = "sdk"
 _ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci = "sdk"
 _ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvm = "sdk"
 _ZN2nn2fs9CloseFileENS0_10FileHandleE = "sdk"
-_ZN2nn2fs19SetEnabledAutoAbortEb = "sdk"
+_ZN2nn2fs23ScopedAutoAbortDisablerC1Ev = "sdk"
 _ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE = "sdk"
 _ZN2nn2os12CreateThreadEPNS0_10ThreadTypeEPFvPvES3_S3_mi = "sdk"
 _ZN2nn2os11StartThreadEPNS0_10ThreadTypeE = "sdk"

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Emotes: what its parts offer each other. y is up, metres and seconds, right-handed.
 #pragma once
 #include <kaegae.h>
@@ -52,7 +53,8 @@ void music_stop(void);                      // fades out within a tenth of a sec
 void music_volume(int percent);             // the player's setting
 void music_beat(void);                      // the game is running; without this for half a second it goes quiet by itself
 bool music_time(double *seconds);           // which moment of the song file is heard now; false: nothing yet
-bool music_failed(void);
+bool music_failed(void);                    // there is no music at all
+bool music_lost(void);                      // the song that was asked for has run dry and won't come back
 typedef struct { uint32_t heard, holes, most_late; } MusicSeen;    // samples, times the card was too slow, most samples between two feeds
 extern volatile MusicSeen music_seen;
 void game_music_quiet(void);                // turns the game's own music down, and back. Any number of calls, the game's thread
@@ -75,7 +77,7 @@ bool pose_init(void);
 const char *pose_take(void *actor);         // puts our function into Link's model; null, or why it can't
 void pose_show(float seconds, float weight);             // what his bones do from now on; weight 0 = the game's own pose
 bool pose_release(void *actor);             // the model is the game's alone again; true when nothing is left to do
-void pose_forget(void);                     // Link was made again: his old model isn't ours to touch any more
+void pose_forget(void *actor);              // Link was made again: his old model isn't ours to touch any more. The new one is given back if it has our function
 typedef struct { uint32_t count; V3 ankle[2], hips, head; float toe[2], wrong, us; } PoseSeen;  // from the finished matrices, relative to where he stands
 extern volatile PoseSeen pose_seen;         // wrong: the largest angle, in degrees, between a bone as asked for and as it ended up
 

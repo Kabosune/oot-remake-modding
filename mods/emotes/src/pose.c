@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Emotes: a clip on Link's bones, child and adult.
 //
 // Link's body is a model unit (gsys) with a local and a world matrix per bone. Every frame the game's animation writes the locals and then
@@ -6,8 +7,8 @@
 // writes the emote into the locals, then calls the game's function. No code is patched and no other model is touched.
 //
 // Safe because: the copied table is in this module, which is never unloaded, and has the game's other functions in it, destructors
-// included; bone numbers are only used while the unit has the skeleton they were looked up in; and when nobody calls pose_show any more
-// (the mod is switched off, Link is gone) calc() goes back to the game's pose by itself.
+// included; bone numbers are only used while the unit has the skeleton they were looked up in, and looked up again when it gets another
+// one; and when nobody calls pose_show any more (the mod is switched off, Link is gone) calc() goes back to the game's pose by itself.
 #include "link_bones.h"
 #include "maths.h"
 
@@ -179,7 +180,7 @@ static void look(Body *b, const Mtx *root, uint64_t took) {
 
 static void calc(void *unit, const Mtx *root, const V3 *scale) {
     Body *b = __atomic_load_n(&body, __ATOMIC_ACQUIRE);
-    bool link = b && b->unit == unit && same_bones(b), posed = false;
+    bool his = b && b->unit == unit, link = his && same_bones(b), posed = false;
     uint64_t start = os_tick(), took = 0;
     if (link) {
         union { uint64_t both; float f[2]; } now = { __atomic_load_n(&shown, __ATOMIC_ACQUIRE) };
@@ -195,7 +196,7 @@ static void calc(void *unit, const Mtx *root, const V3 *scale) {
     game.calc(unit, root, scale);
     if (posed)
         look(b, root, took);
-    else if (link)
+    else if (his)                           // other bones than the ones we wrote to: nothing of ours is in them
         __atomic_fetch_add(&clean, 1, __ATOMIC_RELEASE);
 }
 
@@ -224,6 +225,12 @@ const char *pose_take(void *actor) {
         const uintptr_t *from = ptr_at(unit, 0);
         if (body && unit == body->unit && from == &table.slot[2] && same_bones(body))
             return 0;                       // still in place
+        if (from == &table.slot[2]) {       // ours, but he has other bones now: from the start, with the game's table
+            __atomic_store_n((const uintptr_t **)unit, table.from, __ATOMIC_RELEASE);
+            from = table.from;
+            __atomic_store_n(&body, (Body *)0, __ATOMIC_RELEASE);
+            KAE_LOG("emotes: Link's model has other bones now");
+        }
         if (!is_unit(from)) {
             strange |= from != 0;
             continue;
@@ -265,24 +272,26 @@ void pose_show(float seconds, float weight) {
     __atomic_store_n(&unseen, 0, __ATOMIC_RELAXED);
 }
 
+void pose_forget(void *actor) {
+    __atomic_store_n(&body, (Body *)0, __ATOMIC_RELEASE);
+    void **list;
+    int count = table.from ? units(actor, &list) : 0;
+    for (int u = 0; u < count; u++) {       // only what he has now: another unit may be gone
+        void *unit = ptr_at(ptr_at(list, u * 8), 0);
+        if (ptr_at(unit, 0) == &table.slot[2])
+            __atomic_store_n((const uintptr_t **)unit, table.from, __ATOMIC_RELEASE);
+    }
+}
+
 bool pose_release(void *actor) {
     if (!body)
         return true;
     if (!__atomic_load_n(&clean, __ATOMIC_ACQUIRE))
         return false;                       // his own locals aren't back yet
-    void **list;
-    int count = units(actor, &list);
-    for (int u = 0; u < count; u++) {       // only a unit he still has
-        void *unit = ptr_at(ptr_at(list, u * 8), 0);
-        if (unit == body->unit && ptr_at(unit, 0) == &table.slot[2])
-            __atomic_store_n((const uintptr_t **)unit, table.from, __ATOMIC_RELEASE);
-    }
-    pose_forget();
+    pose_forget(actor);
     KAE_LOG("emotes: Link's bones are the game's again");
     return true;
 }
-
-void pose_forget(void) { __atomic_store_n(&body, (Body *)0, __ATOMIC_RELEASE); }
 
 bool pose_init(void) {
     char *base = (char *)kae_game_base();

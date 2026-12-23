@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Emotes: the song. An nn::audio output stream of our own next to the game's, and a thread that keeps about 60 ms queued in it. The
 // samples come from the ring pack.c fills, so a slow SD card is heard as a short hole and never felt in the game.
 #include "emotes.h"
@@ -13,7 +14,8 @@ WEAK int stream_free(const void *stream) __asm__("_ZN2nn5audio29GetOutputStreamF
 WEAK int stream_write(void *stream, const void *frames, int count) __asm__("_ZN2nn5audio17WriteOutputStreamEPNS0_16OutputStreamTypeEPKvi");
 WEAK void *aligned_alloc(size_t align, size_t size);
 
-enum { ROOM = RATE / 10, QUEUED = RATE * 6 / 100, PIECE = RATE / 100, TICK_SHIFT = 10 };
+enum { ROOM = RATE / 10, QUEUED = RATE * 6 / 100, PIECE = RATE / 100, TICK_SHIFT = 10,
+       DRY = 10, STUCK = 200 };             // pieces without a sample (0.1 s), looks at a stream that takes nothing (a second): the song is lost
 #define IN (1.0f / (RATE * 0.01f))          // gain a sample: 10 ms to full
 #define OUT (1.0f / (RATE * 0.10f))         // 100 ms to nothing
 
@@ -21,6 +23,7 @@ volatile MusicSeen music_seen;
 static uint32_t want, want_percent, player_percent = 100, beat;
 static uint64_t heard;                      // samples of the song heard (low half) and when that was, in ticks >> TICK_SHIFT
 static int state;                           // of the stream: 0 not opened yet, 1 runs, -1 failed
+static uint32_t lost;                       // the song that ran dry, or whose stream stopped: it doesn't come back
 static bool begun;
 
 static _Alignas(0x1000) uint8_t stream[0x1000];
@@ -51,10 +54,16 @@ static float full(void) {                   // loudness is felt as a square, abo
     return v * v * (float)GET(want_percent) / 100;
 }
 
+static void lose(uint32_t song, const char *why) {
+    if (GET(lost) != song)
+        KAE_LOG("emotes: the song is lost: %s", why);
+    SET(lost, song);
+}
+
 static void feed(void) {
     static int16_t piece[PIECE][2];
     static float gain;
-    static uint32_t last_beat, idle;
+    static uint32_t last_beat, idle, dry, stuck;
     static uint64_t beat_at, fed_at;
     uint64_t now = os_tick();
     if (GET(beat) != last_beat)
@@ -66,22 +75,29 @@ static void feed(void) {
     }
     fed_at = now;
     int queued = ROOM - stream_free(stream);
+    if (ring.user && ++stuck > STUCK) {     // nothing was taken for a second: the pack's thread must not wait for it for ever
+        lose(ring.user, "the audio stream takes nothing");
+        SET(ring.user, 0);
+    }
     while (queued + PIECE <= QUEUED) {
         uint32_t song = GET(want);
-        if (!ring.user && song && alive && GET(ring.song) == song) {
+        if (!ring.user && song && song != lost && alive && GET(ring.song) == song) {
             SET(ring.user, song);           // both say what they do before they look at the other: one of them always sees it
             if (GET(ring.song) != song)
                 SET(ring.user, 0);
-            gain = 0;
+            gain = 0, dry = stuck = 0;
         }
         if (!ring.user && ++idle > 100)     // silent for a second: nothing more needs to be fed
             return;
-        float goal = ring.user && ring.user == song && alive ? full() : 0;
+        float goal = ring.user && ring.user == song && song != lost && alive ? full() : 0;
         uint32_t have = ring.user ? GET(ring.wrote) - ring.took : 0, n = have < PIECE ? have : PIECE, at = ring.took;
         if (ring.user) {
             idle = 0;
             if (n < PIECE && goal > 0)
                 music_seen.holes++;
+            dry = n ? 0 : dry + 1;
+            if (dry >= DRY && goal > 0)     // the card is far behind, or the file is gone
+                lose(song, "the SD card doesn't keep up, or its file can't be read any more");
         }
         for (uint32_t i = 0; i < PIECE; i++) {
             gain = gain < goal ? (gain + IN > goal ? goal : gain + IN) : (gain - OUT < goal ? goal : gain - OUT);
@@ -91,6 +107,7 @@ static void feed(void) {
         int wrote = stream_write(stream, piece, PIECE);
         if (wrote <= 0)
             return;
+        stuck = 0;
         if (ring.user) {
             SET(ring.took, at + (n < (uint32_t)wrote ? n : (uint32_t)wrote));
             if (gain <= 0 && goal <= 0)
@@ -123,11 +140,12 @@ void music_stop(void) { SET(want, 0); }
 void music_volume(int percent) { SET(player_percent, (uint32_t)percent); }
 void music_beat(void) { SET(beat, beat + 1); }
 bool music_failed(void) { return !begun || GET(state) < 0; }
+bool music_lost(void) { return GET(want) && GET(lost) == GET(want); }
 
 bool music_time(double *seconds) {
     uint64_t both = __atomic_load_n(&heard, __ATOMIC_ACQUIRE);
     uint32_t at = (uint32_t)both, song = GET(want);
-    if (!at || !song || GET(ring.user) != song)
+    if (!at || !song || GET(ring.user) != song || GET(lost) == song)
         return false;
     float since = (float)((uint32_t)(os_tick() >> TICK_SHIFT) - (uint32_t)(both >> 32)) * (1 << TICK_SHIFT) * tick_seconds;
     if (!(since >= 0 && since < 0.05f))

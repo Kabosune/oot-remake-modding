@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 // Emotes: how Link's bones stand at rest, read from the skeleton the running game has loaded for him, so the mod carries no numbers
 // from the game's files. A clip is turns away from a T pose; his own rest pose isn't exactly one, so arms and legs are straightened first.
 #include "link_bones.h"

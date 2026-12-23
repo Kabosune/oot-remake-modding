@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Link's bones and the maths the emote tools share. Quaternions are (x, y, z, w), right-handed, y up, facing +z, his left = +x.
 
 A clip is stored as turns away from a T pose (arms out, palms down, legs straight down), in the character's own space, so
