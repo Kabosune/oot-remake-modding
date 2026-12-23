@@ -1,0 +1,11 @@
+Emotes is free software under the GNU General Public License, version 3 (LICENSE, next to this file).
+Its maths, the way it gets onto Link's model and the checks whether he is busy come from Web Shooters in the same
+repository, which is a port of GTA-6-Webshooters by dreddsy (https://github.com/dreddsy/GTA-6-Webshooters, commit
+59bf974eae3ba79d773db172b80ae48ead9f6e52). The idea of an emote wheel, and the clips tools/emoteclip.py reads, come from
+VI-Emotes by skicarver522 (https://github.com/skicarver522/VI-Emotes, MIT); none of its code is in here.
+
+The source of this build:
+  https://github.com/Kabosune/oot-remake-modding/tree/main/mods/emotes
+
+Build it with: python3 tools/kaemod.py mods/emotes --no-core
+No dance and no song is part of it.

@@ -214,4 +214,6 @@ EXPORT void _ZN2nn3hid6detail13GetNpadStatesEPiPNS0_17NpadHandheldStateEiRKj(int
 EXPORT int sdk_sd_card_mounts;
 EXPORT uint32_t _ZN2nn2fs11MountSdCardEPKc(const char *name) { (void)name; sdk_sd_card_mounts++; return 0x7D402; }
 EXPORT uint32_t _ZN2nn2fs10DeleteFileEPKc(const char *path) { (void)path; return 0x202; }
+#ifdef OLD_SDK   // fake_sdk.c has it otherwise
 EXPORT uint32_t _ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE(long *out, void *f) { (void)f; *out = 0; return 0x202; }
+#endif
