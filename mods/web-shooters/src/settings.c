@@ -10,6 +10,9 @@
 #define TOG(label, help, def) { KAE_TOGGLE, label, help, def, def, 0, 0, 0, 0, 0, 0, changed, 0 }
 #define PICK(label, help, def, last, names) { KAE_CHOICE, label, help, def, def, 0, last, 0, names, 0, 0, changed, 0 }
 
+// The choices of Animations. 0 and 1 are what they were when it was a switch, so saved settings keep their meaning.
+static const char *const STYLES[] = { "Off", "Full", "Minimal" };
+
 static void changed(KaeItem *item, void *user);
 static void wear(KaeItem *item, void *user);
 
@@ -19,13 +22,13 @@ enum { WEAR, LOOK, TOGGLE, SHOOT, CAMERA_KEY, JUMP, KEYS, POSES, WEBS, BLOCK, SC
        MOVE, TURN, OVERLAY, DETAILS, COUNT };
 static KaeItem items[] = {
     [WEAR]         = { KAE_ACTION, "Put on / take off now", "The same as the buttons below.", 0, 0, 0, 0, 0, 0, 0, 0, wear, 0 },
-    [LOOK]         = PICK("Swing with", "Hookshot: he holds it, and its chain is shot instead of a web. Only a look. Needs Animations and Webs on.", 0, 1, LOOKS),
+    [LOOK]         = PICK("Swing with", "Hookshot: its chain is shot instead of a web. Only a look. Needs Webs on, Animations Full or Minimal.", 0, 1, LOOKS),
     [TOGGLE]       = BIND("Put on / take off", "Also F8.", KAE_L | KAE_RIGHT),
     [SHOOT]        = BIND("Shoot a web (hold)", "Also the left mouse button. Let go to fly off. The game doesn't see it while they are on.", KAE_ZR),
     [CAMERA_KEY]   = BIND("Swing camera on / off", "Also F7.", KAE_L | KAE_LEFT),
     [JUMP]         = BIND("Jump off a skid", "Also Space.", KAE_A),
     [KEYS]         = TOG("F8, F7, Space and left mouse", "Off: only the buttons above and the keys you give them.", 1),
-    [POSES]        = TOG("Animations", "Off: Link's bones are left alone, he keeps the game's own moves.", 1),
+    [POSES]        = PICK("Animations", "Full: tricks and all. Minimal: one calm pose, one hand on the web. Off: the game's own moves.", 1, 2, STYLES),
     [WEBS]         = TOG("Webs", "Off: he still swings, but no web is drawn.", 1),
     [BLOCK]        = TOG("Keep the shoot button from the game", "Off: the game sees it too, so he may also raise his shield or shoot.", 1),
     [SCALE]        = NUM("Size of the world (%)", "100 = made for a GTA city. Smaller: shorter webs, slower swings.", 100, 25, 200, 5),
@@ -77,6 +80,7 @@ float settings_volume(void) { return part(VOLUME); }
 bool settings_move_by_velocity(void) { return items[MOVE].value == 1; }
 bool settings_turn(void) { return items[TURN].value; }
 bool settings_poses(void) { return items[POSES].value; }
+bool settings_minimal(void) { return items[POSES].value == 2; }
 bool settings_webs(void) { return items[WEBS].value; }
 bool settings_overlay(void) { return items[OVERLAY].value; }
 bool settings_details(void) { return items[DETAILS].value; }

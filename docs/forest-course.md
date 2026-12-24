@@ -21,7 +21,7 @@ both change `Pack/EnvPalette.pack` ([why](map-builder.md#dark-nights)). **The wa
 ## The route
 
 Shoot at the **orange knots**. All distances are in metres; the gap is from edge to edge. "Time to let go" is how long the button may come up with the leg still
-working, web by web: the shortest of child and adult Link with this map as fixed ground, from `tests/test_course.py`. The 0.1.1 download still [drags him on low or flat webs](#what-webs-hold-on-to-here), and its times differ.
+working, web by web: the shortest of child and adult Link with this map as fixed ground, from `tests/test_course.py`. That needs Web Shooters 0.1.2: 0.1.1 [drags him on low or flat webs](#what-webs-hold-on-to-here), and its times differ.
 
 | Section | Looks | Gap | Lands on | Time to let go | What it tests |
 |---|---|---|---|---|---|
@@ -86,7 +86,7 @@ were about 0.9 m, and he mostly dropped instead of jumping; now they're half a m
   for a map made of boxes) and takes it for fixed ground: `map_ground` in `game.c`. Level ground takes no web, as in Hyrule.
 - **Seen in the game** (23 December): KaboWabo played the course with a test build that has this, and says low and flat webs swing him now. The log has 175 webs, 173 of them on the layer of the map's collision, and
   every one says `actor 0`, fixed ground. 55 went less than 5 m up and 111 were flatter than 20 degrees. None pulled or dragged him.
-- **The 0.1.1 download doesn't have it yet.** It takes every custom map for something that can move, so a web less than 5 m up or flatter than about 20 degrees drags him along the ground, about 26 m at worst. The knots
+- **It's new in Web Shooters 0.1.2.** 0.1.1 took every custom map for something that can move, so a web less than 5 m up or flatter than about 20 degrees dragged him along the ground, about 26 m at worst. The knots
   are all at least 14 m above their platform and steeper than 25 degrees because of that, so the course works with it too.
 
 ## How it was sized

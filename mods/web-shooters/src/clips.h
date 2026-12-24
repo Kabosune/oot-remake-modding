@@ -27,7 +27,9 @@
     /* Sliding on the ground, by the direction of the slide; ...t = with a twist. f_ = the original's second set */ \
     X(m_fast, 1.0f, 0) X(m_left, 1.0f, 0) X(m_right, 1.0f, 0) X(m_back, 1.0f, 0) X(m_leftt, 1.0f, 0) \
     X(m_rightt, 1.0f, 0) X(f_fast, 1.0f, 0) X(f_left, 1.0f, 0) X(f_right, 1.0f, 0) X(f_back, 1.0f, 0) \
-    X(f_leftt, 1.0f, 0) X(f_rightt, 1.0f, 0)
+    X(f_leftt, 1.0f, 0) X(f_rightt, 1.0f, 0) \
+    /* The one pose of Animations: Minimal. The swing never asks for it; anim.c puts it in place of all the others */ \
+    X(calm, 4.0f, 1)
 
 typedef enum {
 #define X(id, seconds, loops) WEB_CLIP_##id,

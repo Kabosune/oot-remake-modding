@@ -13,7 +13,7 @@
 // While they are off almost none of this runs: the buttons are looked at, and player_move returns at once.
 #include "game.h"
 
-#define VERSION "0.1.1"
+#define VERSION "0.1.2"
 
 enum { QUIET_FRAMES = 3 };         // frames without Link's movement update: the game is paused or loading
 enum { POSE_OUT = 60 };            // frames the poses get to blend out: the longest blend is far shorter
@@ -248,6 +248,9 @@ static void pose(const KaePlayer *link) {
         m.pose_left = POSE_OUT;
     if (!m.pose_left)
         return;
+    if (ok3(m.eye))
+        web_anim_camera(m.eye);
+    web_anim_minimal(settings_minimal());
     web_anim_apply((uint64_t)(uintptr_t)link->actor, on ? &out : &NOTHING);
     if (!worn && !--m.pose_left)
         web_anim_release((uint64_t)(uintptr_t)link->actor);
@@ -322,6 +325,8 @@ static void step(const KaePlayer *link, uint64_t now) {
     uint64_t part = web_ticks();
     web_core_step(&in, &out);
     web_spent(WEB_T_CORE, part);
+    if (settings_minimal())
+        out.strand[0].hand = out.strand[1].hand = 0;   // one hand on every web, so it starts at that one
     if (!ok3(out.pos) || !ok3(out.vel) || !ok3(out.fwd) || !ok3(out.up)) {
         if (!m.bad++)
             web_log("web shooters: the swing core's answer has no usable numbers");

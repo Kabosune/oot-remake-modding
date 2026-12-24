@@ -90,9 +90,12 @@ API void t_use(int unit, int right_table) { units[unit].table = right_table ? ga
 API void t_local(int unit, const float *m) { memcpy(units[unit].local, m, sizeof(Mtx) * units[unit].bones); }      // the game's animation of this frame
 API void t_get(int unit, float *local, float *world) { memcpy(local, units[unit].local, sizeof(Mtx) * units[unit].bones); memcpy(world, units[unit].world, sizeof(Mtx) * units[unit].bones); }
 API void t_calc(int unit, const float *root, float size) { V3 s = { size, size, size }; ((CalcFn)units[unit].table[SLOT_CALC / 8])(&units[unit], (const Mtx *)root, &s); }
+static uint32_t say_events; static V3 say_vel;            // for the next t_apply only
+API void t_say(uint32_t events, float down) { say_events = events, say_vel = (V3){ 0, -down, 0 }; }
 API void t_apply(float dt, int clip, float phase, float time, float blend, int loop, int holds, const float *fwd, const float *up, int strand, int hand, const float *to) {
     WebOut o;
     memset(&o, 0, sizeof o);
+    o.events = say_events, o.vel = say_vel, say_events = 0, say_vel = (V3){ 0, 0, 0 };
     o.mode = WEB_SWING, o.holds_link = holds, o.clip = clip, o.clip_phase = phase, o.clip_time = time, o.clip_blend = blend, o.clip_loop = loop;
     memcpy(&o.fwd, fwd, 12), memcpy(&o.up, up, 12);
     o.strand[0].on = strand, o.strand[0].hand = hand;
@@ -100,6 +103,8 @@ API void t_apply(float dt, int clip, float phase, float time, float blend, int l
     test_tick += (uint64_t)(dt * 31250000.f + .5f);
     web_anim_apply((uint64_t)(uintptr_t)&actor, &o);
 }
+API void t_minimal(int on) { web_anim_minimal(on); }
+API void t_camera(const float *at) { V3 c; memcpy(&c, at, 12); web_anim_camera(c); }
 API int t_hand(int hand, float *at) { return web_anim_hand(hand, (V3 *)at); }
 API int t_elbow(int hand, float *at) { return web_anim_elbow(hand, (V3 *)at); }
 API int t_state(void) { return way; }
