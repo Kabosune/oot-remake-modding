@@ -1226,6 +1226,10 @@ def suite():
         import test_web_shooters_game
         test_web_shooters_game.tm = sys.modules[__name__]
         test_web_shooters_game.check_web_shooters(fakes, tmp)
+        # Movement Styles: the same (its speeds at several frame rates only in its own test file)
+        import test_movement_styles_game
+        test_movement_styles_game.tm = sys.modules[__name__]
+        test_movement_styles_game.check_movement_styles(fakes, tmp, ("manners", "both"))
 
         # the view event (0.8) and the two mods on it: First Person 2 and FPV Drone 2. The fake view
         # update fills the registers, passes Core's hook point and stores them: they must come back.

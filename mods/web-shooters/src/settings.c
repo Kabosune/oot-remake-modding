@@ -16,12 +16,13 @@ static const char *const STYLES[] = { "Off", "Full", "Minimal" };
 static void changed(KaeItem *item, void *user);
 static void wear(KaeItem *item, void *user);
 
-static const char *const MOVES[] = { "By position", "By velocity" };
+static const char *const MOVES[] = { "By position", "By velocity" }, *const LOOKS[] = { "Webs", "Hookshot" };
 
-enum { WEAR, TOGGLE, SHOOT, CAMERA_KEY, JUMP, KEYS, POSES, WEBS, BLOCK, SCALE, RANGE, SWING, GRAVITY, WAIT, CAMERA, CAMERA_POWER, VOLUME, OWN_SOUNDS, MARKER, DUST, WRIST, LAG,
+enum { WEAR, LOOK, TOGGLE, SHOOT, CAMERA_KEY, JUMP, KEYS, POSES, WEBS, BLOCK, SCALE, RANGE, SWING, GRAVITY, WAIT, CAMERA, CAMERA_POWER, VOLUME, OWN_SOUNDS, MARKER, DUST, WRIST, LAG,
        MOVE, TURN, OVERLAY, DETAILS, COUNT };
 static KaeItem items[] = {
     [WEAR]         = { KAE_ACTION, "Put on / take off now", "The same as the buttons below.", 0, 0, 0, 0, 0, 0, 0, 0, wear, 0 },
+    [LOOK]         = PICK("Swing with", "Hookshot: he holds it, and its chain is shot instead of a web. Only a look. Needs Animations and Webs on.", 0, 1, LOOKS),
     [TOGGLE]       = BIND("Put on / take off", "Also F8.", KAE_L | KAE_RIGHT),
     [SHOOT]        = BIND("Shoot a web (hold)", "Also the left mouse button. Let go to fly off. The game doesn't see it while they are on.", KAE_ZR),
     [CAMERA_KEY]   = BIND("Swing camera on / off", "Also F7.", KAE_L | KAE_LEFT),
@@ -65,6 +66,7 @@ static void changed(KaeItem *item, void *user) {
     web_tune = (WebTune){ part(SCALE), part(RANGE), part(SWING), part(GRAVITY), part(WAIT) * 10 / 1.5f, items[CAMERA].value ? part(CAMERA_POWER) : 0 };
     int lag = items[LAG].value;
     web_opt_aim = items[MARKER].value != 0, web_opt_dust = items[DUST].value != 0, web_opt_own_sounds = items[OWN_SOUNDS].value != 0;
+    web_opt_hookshot = items[LOOK].value == 1;
     web_opt_wrist = items[WRIST].value != 0;
     web_opt_lag = lag < 0 ? 0 : lag > 3 ? 3 : lag;
 }

@@ -1,0 +1,30 @@
+# Movement Styles' manifest: a core mod (no patches of its own; it runs on KaeGae Core).
+# GPL-3.0 (LICENSE here), unlike most of this repository: src/game.c comes from Web Shooters. portable/ is MIT (portable/LICENSE).
+manifest = 1
+
+id       = "kabosune.movement-styles"
+name     = "Movement Styles"
+version  = "0.2.1"
+authors  = ["KaboWabo/Kabosune"]
+license  = "GPL-3.0-only"
+homepage = "https://github.com/Kabosune/oot-remake-modding"
+ship     = ["LICENSE", "SOURCE.txt"]   # in the zip: GPL-3.0, where the source is, and portable-mods' MIT notice
+
+[game]
+title = "0400486024DEC000"
+
+[core]
+api     = "0.8"
+sources = ["src/*.c", "portable/*.c"]
+events  = ["frame", "input", "draw", "view", "player_move"]
+symbols = ["function:CctChangePosition", "function:IsChildLink", "global:EventMgrPtr", "vtable:vtable.Actor",
+           "field:Actor.position", "field:Actor.rotation", "field:Actor.components"]
+
+[core.imports]                # system functions the mod imports itself, and which module exports them
+snprintf = "sdk"
+vsnprintf = "sdk"
+_ZN2nn2os13GetSystemTickEv = "sdk"            # the clock and how fast it runs: 31.25 MHz on this system, not 19.2
+_ZN2nn2os22GetSystemTickFrequencyEv = "sdk"
+_ZN2nn3hid18InitializeKeyboardEv = "sdk"
+_ZN2nn3hid16GetKeyboardStateEPNS0_13KeyboardStateE = "sdk"
+_ZN2nn3hid14GetMouseStatesEPNS0_10MouseStateEi = "sdk"
