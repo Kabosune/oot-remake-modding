@@ -28,6 +28,7 @@ LEFT, UP, RIGHT, DOWN = (1 << i for i in (12, 13, 14, 15))
 MENU = 1 << 10 | 1 << 11
 FULL = 32767
 SPACE, F3, W_KEY = 0x2C, 0x3C, 0x1A
+X = 4
 MOD = "[kabosune.movement-styles]\n"
 
 
@@ -81,7 +82,7 @@ def world(fakes, files, rays, settings="", **kw):
 def check_manners(fakes, files, rays):
     w = world(fakes, files, rays, child=True)
     g = w.g
-    g.expect("movement: the system's clock runs at 31250000 Hz", "movement: rays ready, events ready, riding ready", "mod kabosune.movement-styles 0.1.3 started")
+    g.expect("movement: the system's clock runs at 31250000 Hz", "movement: rays ready, events ready, riding ready", "mod kabosune.movement-styles 0.2.0 started")
     # off: nothing of Link's, nothing of the buttons', no rays, and hardly any work
     mod = [x for x in g.p.modules if x.name.startswith("subsdk") and x.name != "subsdk1"][-1]
     done = [0]
@@ -338,9 +339,63 @@ def check_speed(fakes, files, rays, tmp):
     print("Movement Styles: ok (the module's speeds at 20, 30 and 60 frames a second, its line in the log)")
 
 
+def top_of(w, buttons, seconds=1.0, **kw):
+    """The most he is above the floor while these are held."""
+    most = 0
+    for _ in range(round(seconds / w.dt)):
+        w.frame(buttons, **kw)
+        most = max(most, w.pos[1])
+    return most
+
+
+def check_jumps(fakes, tmp, rays, files):
+    """Web Shooters worn and no web: the shoot button is theirs, so another one jumps, by itself."""
+    apex = "Style = 3\nHold jump to hop on = 0\n"                 # the owner's own settings file, from 0.1.3
+    w = world(fakes, files, rays, apex, gravity=True, child=True)
+    g = w.g
+    w.box(0, (-900, -1, -900), (900, 0, 900))
+    w.on()
+    assert w.frame(X, ly=FULL)[0] == X and not w.said("jump, 1"), "X isn't a jump while ZR is free"
+    w.frames(40)
+    w.frames(180, ZR, ly=FULL)
+    assert w.said("hop, 3 in a row") == 1, ("Apex, jump held: he doesn't hop on", g.p.log[-4:])
+    w.frames(60)
+    w.frame(L | RIGHT)
+    w.frames(5)
+    w.frames(30, ly=FULL)
+    before = w.said("jump, 1")
+    # a shot at the sky while he runs: no web, he runs on, and the screen says which button jumps
+    w.frames(12, ZR, ly=FULL)
+    assert w.said("web shooters: a web holds") == 0 and w.said("X jumps now: another mod has the jump button") == 1, g.p.log[-5:]
+    slowest = 99
+    for _ in range(20):
+        last = w.pos
+        w.frame(ly=FULL)
+        slowest = min(slowest, math.dist(w.pos, last) / w.dt)
+    assert w.held() and slowest > 7, ("a shot at nothing stopped him", slowest, g.p.log[-5:])
+    assert g.rects(), "no notice"
+    seen = w.frame(X, ly=FULL)
+    assert seen[0] == 0 and top_of(w, X, 0.6, ly=FULL) > 0.8 and w.said("jump, 1") == before + 1, ("X doesn't jump", seen, w.pos, g.p.log[-5:])
+    w.frames(90)
+    assert not w.held()
+    assert top_of(w, X, 0.6) > 0.8, ("X doesn't jump from standing", g.p.log[-5:])
+    w.frames(90)
+    # X while ZR stays held and nothing is shot
+    w.frames(30, ZR, ly=FULL)
+    assert w.held() and top_of(w, ZR | X, 0.6, ly=FULL) > 0.8, ("no jump with the shoot button down", g.p.log[-5:])
+    w.frames(90)
+    # taken off: ZR again, and X is the game's
+    w.frame(L | RIGHT)
+    w.frames(20)
+    assert top_of(w, ZR, 0.6) > 0.8 and w.said("ZR jumps now again") == 1, g.p.log[-5:]
+    w.frames(90)
+    assert w.frame(X)[0] == X and not g.p.unresolved
+
+
 def check_both(fakes, tmp, rays):
     """Web Shooters installed too: whoever has Link, the other one leaves him alone."""
     files = tm.kaemod.build([tm.kaemod.Mod(tm.REPO / "mods" / n) for n in ("movement-styles", "web-shooters")], False, tmp / "both")
+    check_jumps(fakes, tmp, rays, files)
     w = world(fakes, files, rays, gravity=True)
     g = w.g
     w.box(0, (-900, -1, -900), (900, 0, 900))
@@ -364,6 +419,7 @@ def check_both(fakes, tmp, rays):
     w.keys(SPACE)
     w.frames(10, ZR)
     w.keys()
+    w.frames(5, ZR | X)
     assert w.said(ours) == 1, "a jump key took him out of a web"
     for _ in range(900):
         w.frame()
@@ -382,7 +438,7 @@ def check_both(fakes, tmp, rays):
     w.frames(3, ZR)
     assert w.held() and w.said(ours) == 3 and w.said(theirs) == 1, g.p.log[-4:]
     assert not g.p.unresolved, g.p.unresolved
-    print("Movement Styles: ok (with Web Shooters: a web takes over in mid hop, never both, and back after landing)")
+    print("Movement Styles: ok (with Web Shooters: X jumps while ZR shoots; a web takes over in mid hop, never both, and back after landing)")
 
 
 def check_movement_styles(fakes, tmp, parts=("manners", "speed", "both")):

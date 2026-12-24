@@ -4,8 +4,8 @@ The movement of Quake, bunny hopping, Apex Legends and Deadlock for Link in the 
 [KaeGae Core](../../api/README.md). The movement itself is the solver, climbing and grapple of
 [portable-mods](https://github.com/Kabosune/portable-mods), its files used as they are.
 
-**Status, 22 December 2026: 0.1.3 works in the game** (1.1.1, child Link, in Fritchii, played by scripted input), see [What was tested](#what-was-tested). Nobody has judged
-yet how it feels. There is no download yet. It needs KaeGae Core 0.9.4 and game version **1.1.1**; on 1.0.0 it says so in the log and stays off.
+**Status, 23 December 2026:** 0.1.3 was played by hand, and jumping was bad: "link is magnetized to the floor". 0.2.0 is about that; it passes the PC tests and **hasn't been in the
+game yet**. What was seen of the rest is under [What was tested](#what-was-tested). There is no download yet. It needs KaeGae Core 0.9.4 and game version **1.1.1**; on 1.0.0 it says so in the log and stays off.
 
 It starts switched off, and until it is switched on nothing about Link or his buttons is changed.
 
@@ -15,7 +15,7 @@ It starts switched off, and until it is switched on nothing about Link or his bu
 |---|---|---|
 | Switch it on / off | L + D-pad down | F3 |
 | Next style | L + D-pad up | |
-| Jump; hold it to hop on (Apex and Deadlock: press it for each jump) | ZR | Space, or the mouse wheel down |
+| Jump; hold it to hop on | ZR; X while another mod has ZR (Web Shooters) | Space, or the mouse wheel down |
 | Crouch, slide | R | C or left Ctrl |
 | The style's own move: grapple, ledge boost (Apex), dash (Deadlock, Everything) | L | Q |
 | Tap strafe (Apex, Everything) | flick the stick right after a jump | mouse wheel up |
@@ -23,7 +23,7 @@ It starts switched off, and until it is switched on nothing about Link or his bu
 All of them can be changed on the mod's page in the Mods menu (- and + together). While it is on the game doesn't see these buttons; L stays the game's in styles
 without a move of their own. Everything else is the game's as always:
 
-- **A** on the ground gives Link back for a moment, so talking, doors, lifting and rolling work.
+- **A** on the ground gives Link back for a moment, so talking, doors, lifting and rolling work. A jump ends that moment.
 - **ZL** on the ground too: while you target, Link is the game's, his shield (R) included.
 - In deep water he swims as always, and ladders and climbable walls in front of him are the game's too.
 - Pushing against a wall, and standing still, as well. He is taken again as soon as you move on.
@@ -43,13 +43,17 @@ Child Link's own run is about 4.5 m/s (measured in the game). These are portable
 
 **Run before you jump.** As in the originals, jumping from standing gets you next to nowhere, above all with jump held in the Half-Life style (about 1 m/s).
 
+**Jumping** is easier than in the originals, on purpose. A press counts for a quarter of a second, also while Link is still the game's; just off an edge he can still jump;
+holding the button hops on in every style; and running uphill he jumps as high as on flat ground. In Apex, an edge the jump clears anyway is jumped, a higher one climbed.
+From standing he goes straight up, about 1.1 to 1.3 m.
+
 **Air strafing with a stick.** In those games you strafe by turning the view with the mouse while holding a side key. With a stick and a camera behind Link that
 isn't possible, so by default the mod turns the view it gives the solver for you: push the stick to one side of where he flies, then to the other. The solver doesn't know the
 difference and gets no extra speed. It can be switched off ("Air strafe help").
 
 ## Settings
 
-Style, buttons, keyboard and mouse keys, air strafe help, tap strafing with the stick, holding jump to hop on, top speed (30 m/s), size of the movement, climbing, superglide help, grapple,
+Style, buttons, keyboard and mouse keys, air strafe help, tap strafing with the stick, holding jump to hop on (on, off, or only in the styles that had it), jump height, top speed (30 m/s), size of the movement, climbing, superglide help, grapple,
 fall damage, speed readout (off, speed, details), and for testing: how Link is moved, whether he is turned in the air, a detailed log.
 
 - **Fall damage** on: hopping down a hill doesn't count as one long fall, but after a drop of more than 6 m the landing is the game's, with what it does to him then.
@@ -57,7 +61,8 @@ fall damage, speed readout (off, speed, details), and for testing: how Link is m
 
 ## With other mods
 
-With **Web Shooters** on, ZR is theirs: jump with Space or another button. When a web takes Link, or FPV Drone flies, this mod lets go at once and stays away until
+With **Web Shooters** on, ZR is theirs, and **X jumps** instead. The mod notices it at the first press of ZR (that one shoots) and says on the screen which button jumps now. After
+they are taken off, ZR jumps again from its first press. The second button is on the settings page too. While it jumps, the game doesn't get X. When a web takes Link, or FPV Drone flies, this mod lets go at once and stays away until
 the game gets your controls again. Two mods never move him together. Only Web Shooters has been tested for this, in the stand-in for the game; FPV Drone hides the controls in the same way.
 
 ## What was tested
@@ -87,11 +92,19 @@ On the PC:
 - the built module on the real Core with a stand-in for the game: the same speeds at 20, 30 and 60 frames a second as on the PC, 13 reasons to give Link back, a pause, a warp, another area,
   together with Web Shooters.
 
+- jumping: from standing, up slopes of 10 to 40 degrees, on stairs, with the button held, pressed early, pressed while the game had him, over low edges, in all six styles or in Apex;
+  and with Web Shooters worn. The same tests fail on 0.1.3: at 20 degrees its Apex jump was 0.4 m high instead of 1.2, and at 30 he ended up in the ground.
+
+Not checked: what the game itself does with X, which it doesn't get while X jumps.
+
 Known: running over the top edge of a ladder he falls instead of climbing down. Slipping off an edge the game may catch him there
 while the mod still holds him; it lets go after about half a second.
 
 ## Changes
 
+- **0.2.0**: jumping. A hill no longer eats the jump. Presses aren't lost any more after the action button, just before he is free or just before he lands. Holding jump hops on in Apex
+  and Deadlock too. X jumps while Web Shooters have ZR, and a web that finds nothing doesn't stop him. Low edges are jumped in Apex, not climbed. New settings: the second jump button, jump height.
+  A line in the log for each jump press that came to nothing.
 - **0.1.3**: hanging on a ladder he stays the game's (pulling down or jumping made him drop off). Ladders are found between the rungs too. A jump or crouch button still held when
   he is given back is no new press for the game: R in water opened the item bar.
 - **0.1.2**: in deep water he swims; 0.1.0 let him run along the bottom. 0.1.1 tried to find the water with a ray, which hits none.
@@ -105,6 +118,8 @@ Lines start with `movement:`. Every 10 seconds while it is on:
 ```
 movement: 10 s, Bhop (Half-Life), moved Link in 280 of 600 frames: 16.7 ms a frame, longest 21; ours 0.150 ms; 12.0 rays, most 60; top speed 11.6 m/s
 ```
+
+With the detailed log on, a jump press that comes to nothing says why: `movement: jump ignored: targeting`, `a ladder`, `in the air` and so on.
 
 (The numbers are made up. A frame is Core's frame event; in Web Shooters' test it came twice for each picture of the game.)
 

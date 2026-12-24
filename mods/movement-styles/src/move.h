@@ -25,7 +25,8 @@ typedef struct {
     int style;                  // a qm_preset_id_t
     float size, top;            // 1 = portable-mods' metres are the game's; top speed along the ground, in the game's m/s
     float glide_help;           // superglide: seconds the crouch may come after the jump
-    int auto_hop;               // -1 = as the style has it, else 0 / 1
+    int auto_hop;               // holding jump hops on: 1 yes, 0 no, -1 as the style has it
+    float jump;                 // height of the jumps, 1 = the style's own
     bool strafe_help;           // turns a virtual view for the stick in the air
     bool stick_taps;            // a flick of the stick counts as a fresh key press (tap strafing)
     bool climb, grapple, fall_damage, details;

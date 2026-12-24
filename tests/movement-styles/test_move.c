@@ -83,7 +83,7 @@ static MvOut out;
 static float yaw, now;      // yaw in portable-mods' sense: 0 = along -z here, + = to the left
 static void clear(void) { n_solids = 0, rays = 0, logged[0] = 0, cart_there = false, box(-900, -5, -900, 900, 0, 900); }
 static void begin(int style, V3 at) {
-    mv_tune = (MvTune){ .style = style, .size = 1, .top = 60, .glide_help = 0.08f, .auto_hop = -1, .strafe_help = false, .stick_taps = false,
+    mv_tune = (MvTune){ .style = style, .size = 1, .top = 60, .glide_help = 0.08f, .auto_hop = -1, .jump = 1, .strafe_help = false, .stick_taps = false,
                         .climb = true, .grapple = true, .fall_damage = true, .details = true };
     memset(&in, 0, sizeof in), memset(&out, 0, sizeof out);
     in.pos = at, in.body_h = 1.8f, in.on = true, yaw = now = 0, logged[0] = 0;
@@ -122,7 +122,9 @@ static Keys script(int style, float t) {
 static qm_state_t reference(int style, float seconds, float speeds[], int every) {
     qm_params_t p;
     qm_state_t s;
-    qm_preset_defaults((qm_preset_id_t)style, &p), qm_state_init(&s, &p);
+    qm_preset_defaults((qm_preset_id_t)style, &p);
+    p.jump_buffer_sec = fmaxf(p.jump_buffer_sec, 0.25f), p.coyote_time_sec = fmaxf(p.coyote_time_sec, 0.15f);   // the mod's only change to its numbers
+    qm_state_init(&s, &p);
     Keys was = { 0 };
     bool ground = true;
     int n = (int)(seconds * 120 + 0.5f);
@@ -543,6 +545,133 @@ static void manners(void) {
     printf("manners: off, standing, walls, targeting, the action button, warps, a hitch, sizes, falls, another style\n");
 }
 
+// "cant jump at all easily, link is magnetized to the floor" (KaboWabo, playing 0.1.3): every way a press can come to nothing.
+static float ground_at(V3 p) { MvHit h; return mv_ray((V3){ p.x, p.y + 3, p.z }, (V3){ p.x, p.y - 60, p.z }, MV_RAY_SOLID, &h) ? h.pos.y : -999; }
+static float rises(float seconds, float *least) {               // the most he is above the ground below him, and the least
+    float most = 0, low = 0;
+    for (int i = 0; i < (int)(seconds * 60); i++) {
+        if (i == 3) in.jump = false;
+        frame(1 / 60.0f);
+        float up = in.pos.y - ground_at(in.pos);
+        most = fmaxf(most, up), low = fminf(low, up);
+    }
+    if (least) *least = low;
+    return most;
+}
+static void press(void) { in.jump = true, in.pressed |= MV_TOUCH_JUMP; }
+static void run_for(float seconds) { for (int i = 0; i < (int)(seconds * 60 + 0.5f); i++) frame(1 / 60.0f); }
+static const char *name(int style) { return qm_preset_name((qm_preset_id_t)style); }
+static int all_jumps(void) { return said("jump, 1 in") + said("hop, "); }
+
+static void jumps(void) {
+    static const float BODY[] = { 1.25f, 1.8f };
+    float flat[QM_PRESET_COUNT];
+    printf("jumps: height over the ground (m) from standing, then running up 10, 20, 30, 40 degrees and down 20\n");
+    for (int style = 0; style < QM_PRESET_COUNT; style++) {
+        for (int b = 0; b < 2; b++) {                           // standing still, a tap
+            clear(), begin(style, (V3){ 0, 0, 0 }), in.body_h = BODY[b];
+            run_for(0.3f);
+            CHECK(!out.holds, "he stands");
+            press(), flat[style] = rises(1.5f, 0);
+            CHECK(flat[style] > 0.9f, "%s: a jump from standing is %.2f m high", name(style), (double)flat[style]);
+        }
+        printf("  %-16s %.2f |", name(style), (double)flat[style]);
+        for (int d = 0; d < 5; d++) {
+            float deg = d < 4 ? 10.0f * (float)(d + 1) : -20, low, side = d < 4 ? 0 : 73;
+            clear();
+            n_solids = 0;
+            ramp(-9, 9, 0, -200, side, side + 200 * tanf(deg / 57.29578f)), box(-9, side - 20, 0, 9, side, 50);
+            begin(style, (V3){ 0, side, 12 }), in.body_h = 1.25f, in.stick_y = 1, run_for(2.5f);
+            float speed = out.speed;
+            CHECK(in.pos.z < -2 && out.mode == MV_GROUND, "%s at %.0f degrees: runs up it (z %.1f, %.1f m/s)", name(style), (double)deg, (double)in.pos.z, (double)speed);
+            press();
+            float high = rises(1.2f, &low);
+            printf(" %.2f", (double)high);
+            CHECK(high > 0.8f * flat[style], "%s running up %.0f degrees at %.1f m/s: the jump is %.2f m high, %.2f on flat ground", name(style), (double)deg,
+                  (double)speed, (double)high, (double)flat[style]);
+            CHECK(low > -0.06f, "%s at %.0f degrees: %.2f m under the ground", name(style), (double)deg, (double)low);
+        }
+        printf("\n");
+
+        clear();                                                // up and down stairs: every tap is a jump
+        for (int i = 0; i < 24; i++) box(-3, 0, -4 - 0.4f * (float)(i + 1), 3, 0.17f * (float)(i + 1), -4 - 0.4f * (float)i);
+        for (int down = 0; down < 2; down++) {
+            begin(style, (V3){ 0, down ? ground_at((V3){ 0, 3, -13.5f }) : 0, down ? -13.5f : 0 }), in.body_h = 1.25f, in.stick_y = down ? -0.6f : 0.6f;
+            in.pos.y = ground_at((V3){ 0, 5, in.pos.z });
+            int taps = 0;
+            for (int i = 0; i < 180 && in.pos.z > -13.6f && in.pos.z < 0.1f; i++) {
+                if (i % 60 == 40) press(), taps++;
+                if (i % 60 == 43) in.jump = false;
+                frame(1 / 60.0f);
+            }
+            run_for(0.3f);
+            CHECK(taps && all_jumps() + said("climbs") >= taps, "%s on stairs: %d taps, %d jumps", name(style), taps, all_jumps());
+        }
+
+        clear(), begin(style, (V3){ 0, 0, 0 }), in.stick_y = 1;  // held: he hops on
+        mv_tune.auto_hop = 1, run_for(0.5f), in.jump = true, in.pressed = MV_TOUCH_JUMP, run_for(4);
+        CHECK(all_jumps() >= 5, "%s, jump held for 4 s: %d jumps", name(style), all_jumps());
+
+        clear(), begin(style, (V3){ 0, 0, 0 }), in.stick_y = 1;  // a tap a little too early is a jump at the landing
+        run_for(0.5f), press(), run_for(0.05f), in.jump = false;
+        while (in.pos.y > 0.62f || in.pos.y <= 0 || now < 1) frame(1 / 60.0f);
+        press(), run_for(0.05f), in.jump = false, run_for(0.4f);
+        CHECK(all_jumps() == 2, "%s: a tap just before the landing: %d jumps", name(style), all_jumps());
+    }
+
+    // given back, and a press right then
+    for (int c = 0; c < 7; c++) {
+        static const char *const WHAT[] = { "0.1 s after the action button", "with the action button still down", "tapped 0.15 s before he is free", "held since 1 s before he is free",
+                                            "taken a little over the ground", "at a wall", "while he comes to a stand" };
+        clear(), begin(QM_PRESET_APEX_LEGENDS, (V3){ 0, 0, 0 }), in.body_h = 1.25f, in.stick_y = 1, mv_tune.auto_hop = 1;
+        if (c == 5) box(-9, 0, -4, 9, 9, -3);
+        run_for(c == 5 ? 2 : 0.5f);
+        CHECK(c == 5 || out.holds, "runs");
+        if (c < 2) {
+            in.act = true, run_for(0.1f), in.act = c == 1, run_for(0.1f);
+            CHECK(!out.holds, "the action button gives him back");
+        } else if (c < 4) {
+            in.busy = "a test", run_for(0.3f), press(), run_for(0.05f), in.jump = c == 3, run_for(c == 3 ? 1 : 0.1f), in.busy = 0;
+        } else if (c == 4) {
+            in.busy = "a test", run_for(0.1f), in.busy = 0, in.pos.y = 0.28f, in.vel = (V3){ 0, -0.5f, 0 };
+        } else if (c == 6) {
+            in.stick_y = 0;
+            while (out.holds) frame(1 / 60.0f);
+        }
+        if (c != 2 && c != 3) press();
+        float high = rises(0.7f, 0);
+        CHECK(all_jumps() && high > 0.8f, "jump %s: %d jumps, %.2f m high", WHAT[c], all_jumps(), (double)high);
+        if (c == 1) {                                           // and the button still works for the next press
+            in.act = false, run_for(0.6f), in.act = true, frame(1 / 60.0f);
+            CHECK(!out.holds, "the action button after a jump");
+        }
+    }
+
+    // Apex: a low edge is jumped, a high one climbed
+    for (int c = 0; c < 2; c++) {
+        clear(), begin(QM_PRESET_APEX_LEGENDS, (V3){ 0, 0, 0 }), in.body_h = 1.25f, in.stick_y = 1;
+        box(-9, 0, -30, 9, c ? 1.7f : 0.5f, -4), run_for(0.05f);
+        while (in.pos.z > -3.3f) frame(1 / 60.0f);
+        press();
+        float most = 0;
+        for (int i = 0; i < 60; i++) frame(1 / 60.0f), most = fmaxf(most, in.pos.y), in.jump = i < 3;
+        CHECK(c ? said("climbs") == 1 : !said("climbs") && all_jumps() == 1 && most > 1, "an edge %s: %.2f m high, %s", c ? "of 1.7 m" : "of 0.5 m", (double)most, logged);
+        CHECK(in.pos.z < -4 && in.pos.y > 0.49f, "he gets up there");
+    }
+
+    // a press that comes to nothing leaves a line saying why, one for each press
+    for (int c = 0; c < 4; c++) {
+        static const char *const WHY[] = { "jump ignored: targeting", "jump ignored: a ladder", "jump ignored: in the air", "jump ignored: off" };
+        clear(), begin(QM_PRESET_APEX_LEGENDS, (V3){ 0, c == 2 ? 40 : 0, 0 }), in.stick_y = 1, run_for(0.3f);
+        in.target = !c, in.busy = c == 1 ? "a ladder" : 0, in.on = c != 3, run_for(0.1f);
+        for (int i = 0; i < 2; i++) press(), run_for(0.05f), in.jump = false, run_for(0.45f);
+        CHECK(said("jump ignored") == (c < 3 ? 2 : 0) && (c == 3 || said(WHY[c]) == 2), "no reason for a lost press, case %d: %s", c, logged);
+    }
+    clear(), begin(QM_PRESET_APEX_LEGENDS, (V3){ 0, 0, 0 }), in.stick_y = 1, run_for(0.3f), press(), rises(1.5f, 0);
+    CHECK(!said("jump ignored"), "a press that worked: %s", logged);
+    printf("jumps: standing, slopes, stairs, held, early, after the action button, at a wall, over low edges, and why a press came to nothing\n");
+}
+
 // the module's own maths (mods/movement-styles/math.h) against this PC's
 float shim_worst(float *where);
 
@@ -576,6 +705,7 @@ int main(int n, char **arg) {
     if (!strcmp(what, "moves")) moves();
     if (!strcmp(what, "places")) places();
     if (!strcmp(what, "manners")) manners();
+    if (!strcmp(what, "jumps")) jumps();
     if (!strcmp(what, "maths")) {
         float at, w = shim_worst(&at);
         printf("maths: the module's own is within %.1e of the PC's\n", (double)w);

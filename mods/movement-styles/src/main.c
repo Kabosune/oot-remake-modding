@@ -10,10 +10,12 @@
 // While it is off almost none of this runs: the buttons are looked at, and player_move returns at once.
 #include "game.h"
 
-#define VERSION "0.1.3"
+#define VERSION "0.2.0"
 int snprintf(char *out, size_t size, const char *format, ...);
 
 enum { QUIET_FRAMES = 3 };         // frames without Link's movement update: the game is paused or loading
+static const float NOTICE_S = 5;   // how long the screen says that the jump button is another one
+enum { SHOT_READS = 4 };           // reads after a press the other mod took: it may have taken Link with it, and the sticks don't show it yet
 enum { REPORT_S = 10 };            // seconds between two lines about the frame rate and our share of it
 enum { TOUCHES = KEY_JUMP | KEY_CROUCH | KEY_SPECIAL };
 _Static_assert(KEY_JUMP == MV_TOUCH_JUMP && KEY_CROUCH == MV_TOUCH_CROUCH && KEY_SPECIAL == MV_TOUCH_SPECIAL, "touches");
@@ -28,15 +30,20 @@ static struct {
     int taps;
     float stick_x, stick_y;
     bool foreign;                       // another mod keeps the controls from the game, so Link is its
+    bool only_shot;                     // no more than its button so far: maybe it shot at nothing
+    float shot_ago;                     // seconds since he was let go for that
     // the camera, after every other mod's changes
     bool have_view;
     V3 eye, r, u, f;
     float fovy;
+    V3 put_last;                        // where the mod itself last put him
     V3 put, last_vel;                   // where he was put a frame ago: there the game draws him now
     const char *busy;
     float lost;                         // seconds with nothing under him
     int look_down;
     int bad;
+    bool jump_moved;                    // the second jump button is the one, as far as the player was told
+    float notice;                       // seconds the screen still says so
 } m = { .since_move = 1000, .since_view = 1000 };
 
 static struct {                         // for the line every REPORT_S seconds
@@ -51,6 +58,7 @@ static uint32_t spent;
 typedef struct {
     MvOut out;
     bool shows;
+    const char *jump;                   // the notice: this button jumps now
     V3 hand, eye, r, u, f;
     float fovy;
 } Scene;
@@ -72,6 +80,7 @@ static void publish(const MvOut *out, bool shows) {
     *s = (Scene){ .shows = shows, .eye = m.eye, .r = m.r, .u = m.u, .f = m.f, .fovy = m.fovy };
     if (out)
         s->out = *out;
+    s->jump = m.notice > 0 ? settings_jump_name() : 0;
     s->hand = (V3){ m.put.x + m.r.x * 0.25f, m.put.y + 0.65f * game_body_height(), m.put.z + m.r.z * 0.25f };
     __atomic_store_n(&newest, next, __ATOMIC_RELEASE);
 }
@@ -119,7 +128,8 @@ static float stick(int32_t raw) {
 }
 
 // A mod that flies Link or a camera with these controls (Web Shooters, FPV Drone) hides them from the game before this mod looks. Then he is
-// that mod's, until something the player does reaches the game again.
+// that mod's, until something the player does reaches the game again. A mod that only keeps the jump button (Web Shooters while no web holds) has
+// that button, not Link.
 static void look_for_others(const KaeInput *seen, const KaeInput *real) {
     int big = 32767 * 3 / 10, small = 32767 / 50;
 #define FAR(v, limit) ((v) > (limit) || (v) < -(limit))
@@ -128,12 +138,16 @@ static void look_for_others(const KaeInput *seen, const KaeInput *real) {
     uint64_t buttons = real->buttons & 0xFFFF & ~(KAE_PLUS | KAE_MINUS), dpad = KAE_LEFT | KAE_UP | KAE_RIGHT | KAE_DOWN;
     if (buttons & dpad)                         // a combination that switches something
         buttons &= ~(dpad | KAE_L);
-    uint64_t hidden = buttons & ~seen->buttons;
+    uint64_t hidden = buttons & ~seen->buttons, reaches = buttons & seen->buttons & ~(uint64_t)(KAE_L3 | KAE_R3);   // R3 is the camera's, web or not
     bool was = m.foreign;
-    if ((pushed && gone) || hidden)
-        m.foreign = true;
-    else if (pushed || buttons)
+    static int shot;
+    shot = hidden & settings_jump_buttons() ? shot + 1 : 0;
+    if ((pushed && gone) || hidden & ~settings_jump_buttons() || (shot && shot <= SHOT_READS))
+        m.only_shot = (m.only_shot || !was) && !(pushed && gone) && !(hidden & ~settings_jump_buttons()), m.foreign = true;
+    else if (pushed || reaches)
         m.foreign = false;
+    else if (hidden)
+        m.foreign = true;
     if (m.on && m.foreign && !was)
         mv_log("movement: another mod has the controls");
 }
@@ -224,6 +238,7 @@ static void step(const KaePlayer *link, uint64_t now) {
     m.pressed = 0, m.taps = 0;
     if (hit & KEY_TOGGLE) {
         m.on = !m.on;
+        m.notice = m.on && m.jump_moved && settings_jump_taken() ? NOTICE_S : 0;    // tell it again at every switching on
         mv_log("movement: %s, %s", m.on ? "on" : "off", settings_style_name());
     } else if (m.on && hit & KEY_STYLE) {
         mv_log("movement: style %s", settings_next_style());
@@ -241,6 +256,11 @@ static void step(const KaePlayer *link, uint64_t now) {
         return;
     }
     m.tick = now;
+    m.notice -= m.notice > 0 ? dt : 0;
+    if (m.on && m.jump_moved != settings_jump_taken()) {
+        m.jump_moved = !m.jump_moved, m.notice = NOTICE_S;
+        mv_log("movement: %s jumps now%s", settings_jump_name(), m.jump_moved ? ": another mod has the jump button" : " again");
+    }
     dt = dt > 0.5f ? 0.5f : dt;
     game_link(link);
     game_rays_begin();
@@ -263,9 +283,14 @@ static void step(const KaePlayer *link, uint64_t now) {
         mv_log("movement: %s%s", busy ? "not now: " : "Link is free again", busy ? busy : "");
     m.busy = busy;
 
+    // it shot at nothing: he goes on with the speed he had, not with what the game made of him in these few frames
+    m.shot_ago = m.holding ? 0 : m.shot_ago + dt;
+    bool go_on = !m.holding && !busy && m.only_shot && m.shot_ago < 0.25f && length(minus(pos, m.put_last)) < 1.5f;
+    if (go_on || m.shot_ago >= 0.25f)
+        m.only_shot = m.only_shot && m.foreign;
     bool keys = m.held & KEY_WALK && (m.stick_x != 0 || m.stick_y != 0);
     MvIn in = {
-        .dt = dt, .pos = pos, .vel = m.holding ? m.last_vel : (V3){ v[0], v[1], v[2] }, .body_h = game_body_height(), .cam_pos = m.eye, .cam_f = m.f,
+        .dt = dt, .pos = pos, .vel = m.holding || go_on ? m.last_vel : (V3){ v[0], v[1], v[2] }, .body_h = game_body_height(), .cam_pos = m.eye, .cam_f = m.f,
         .stick_x = m.stick_x, .stick_y = m.stick_y, .keys = keys, .jump = m.held & KEY_JUMP && m.held != ~0u, .crouch = m.held & KEY_CROUCH && m.held != ~0u,
         .special = m.held & KEY_SPECIAL && m.held != ~0u, .pressed = hit & TOUCHES, .taps = taps, .act = m.held & KEY_ACT, .target = m.held & KEY_TARGET,
         .on = m.on, .busy = busy,
@@ -281,9 +306,9 @@ static void step(const KaePlayer *link, uint64_t now) {
     m.holding = out.holds;
     if (out.holds) {
         hold(link, &out, pos, dt);
-        m.last_vel = out.vel;
+        m.last_vel = out.vel, m.put_last = out.pos;
         stat.held++;
-    } else if (out.let_go && !busy) {           // a game that has started something with him sets his speed itself
+    } else if (out.let_go && (!busy || m.foreign)) {    // a game that has started something with him sets his speed itself; a web flies on with it
         float speed[3] = { out.vel.x, out.vel.y, out.vel.z };
         kae_player_set_velocity(link, speed);
     }
@@ -350,6 +375,13 @@ static void on_draw(const KaeFrame *frame, void *user) {
         int size = 3 * scale;
         kae_draw_rect(w / 2 - size / 2 - scale, h / 2 - size / 2 - scale, size + 2 * scale, size + 2 * scale, 0x101418);
         kae_draw_rect(w / 2 - size / 2, h / 2 - size / 2, size, size, o->aim == 2 ? 0x60E080 : 0x808890);
+    }
+    if (s->jump) {
+        char text[80];
+        snprintf(text, sizeof text, "Movement Styles: %s jumps now", s->jump);
+        int wide = kae_text_width(scale, text), x = w / 2 - wide / 2, y = h / 6;
+        kae_draw_rect(x - 6 * scale, y - 3 * scale, wide + 12 * scale, kae_text_height(scale, text) + 6 * scale, 0x101418);
+        kae_draw_text(x, y, scale, 0xFFE08A, text);
     }
     if (what && o->holds) {
         char text[200];

@@ -26,7 +26,7 @@ BLOBS = {   # git ls-tree -r <COMMIT>
     "grapple/core/grapple_physics.c": "3bdfd6bc9dba73bb1ca58ab594d149c9cfeae92c",
     "grapple/core/grapple_physics.h": "6d9f72e30ffeac1dea190151427a0b476dca2f89",
 }
-GROUPS = ("maths", "compare", "sandbox", "stick", "moves", "places", "manners")
+GROUPS = ("maths", "compare", "sandbox", "stick", "moves", "places", "manners", "jumps")
 
 
 def run(*cmd):

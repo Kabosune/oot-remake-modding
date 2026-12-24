@@ -15,7 +15,7 @@
 #define DEG 57.2957795f
 #define TICK MV_TICK
 
-MvTune mv_tune = { .style = QM_PRESET_HALF_LIFE, .size = 1, .top = 30, .glide_help = 0.08f, .auto_hop = -1, .strafe_help = true, .stick_taps = true,
+MvTune mv_tune = { .style = QM_PRESET_HALF_LIFE, .size = 1, .top = 30, .glide_help = 0.08f, .auto_hop = 1, .jump = 1, .strafe_help = true, .stick_taps = true,
                    .climb = true, .grapple = true, .fall_damage = true, .details = true };
 
 // The sandbox's body: 1.8 m high, 0.35 m wide, steps of 0.35 m, slopes up to 48 degrees. Lengths shrink with Link (S.k).
@@ -24,6 +24,8 @@ static const struct { float height, radius, step, eye, floor, wall, crouched; } 
 // Ours: when he is the game's again.
 static const struct { float still_speed, still_time, act_time, push_time, push_speed, off_far, off_near, pushed_time, hard, hard_time; } G = {
     .still_speed = 0.4f, .still_time = 0.12f, .act_time = 0.7f, .push_time = 0.25f, .push_speed = 0.6f, .off_far = 3, .off_near = 0.5f, .pushed_time = 2, .hard = 6, .hard_time = 0.3f };
+// Ours: jumping has to be easy. A press is kept this long (portable-mods: 0.10 to 0.12 s), whoever has Link; off an edge he can still jump that long.
+static const struct { float keep, coyote; } J = { .keep = 0.25f, .coyote = 0.15f };
 static const struct { float grace, reach, forward, up; } MANTLE_JUMP = { 0.28f, 2.6f, 11.5f, 9.2f };   // ApexTraversalConfig
 
 static struct {
@@ -31,6 +33,7 @@ static struct {
     int style;
     float size, k;              // game metres per unit in here; his body against the sandbox's
     qm_params_t p;
+    float jump_speed;           // the style's own
     qm_state_t q;
     gr_params_t gp;
     gr_state_t g;
@@ -47,7 +50,7 @@ static struct {
     V3 n;                       // the ground's normal
     uint64_t mover; V3 mover_at;    // the actor he stands on, and where on it
     bool wall;                  // a wall stopped him in this step
-    float still, push, act, away, landed, off;  // seconds; off is frames
+    float still, push, landed, off;  // seconds; off is frames
     bool pushing; float push_x, push_y;         // he leans on a wall, so he is the game's until the stick does something else
     V3 push_at; bool push_wall;                 // where he was when it began to look like leaning, and whether a wall was in it
     bool stick_low;
@@ -59,8 +62,14 @@ static struct {
     int hops;
     float top;
     V3 put[4]; int puts;
-    const char *why;
 } S;
+// What outlives taking him and giving him back
+static struct {
+    float jump;                 // seconds a jump press still counts; 0: none is waiting
+    const char *why;            // what kept it from being one
+    float act, wait;            // seconds he stays the game's: after its action button; after a hard landing, a warp and the like
+    bool act_over;              // he jumped with the action button still down: that press of it is over
+} P;
 
 static V3 v3(float x, float y, float z) { return (V3){ x, y, z }; }
 static V3 add(V3 a, V3 b) { return v3(a.x + b.x, a.y + b.y, a.z + b.z); }
@@ -154,6 +163,13 @@ static void body(float dt, bool jumping, bool loose) {
     if (dz > 0 && ray(above(p, 0.6f * B.height * S.k), above(p, B.height * S.k + dz), MV_RAY_SOLID, &h) && h.n.z < -0.3f) {
         dz = clamp(h.p.z - B.height * S.k - p.z, 0, dz);
         v.z = 0;
+    }
+    // rising, but the hill rises faster: he is on it, not in it
+    if (v.z > 0.25f && !S.wall && hypotf(move.x, move.y) > 1e-4f && ray(above(p, 0.6f * B.height * S.k), p, MV_RAY_SOLID, &h) && h.n.z > B.floor && h.p.z > p.z + dz) {
+        float climb = -(h.n.x * v.x + h.n.y * v.y) / h.n.z;
+        p.z = h.p.z, dz = 0;
+        if (climb > v.z)
+            v.z = 0;
     }
     bool was = S.ground;
     uint64_t mover = 0;
@@ -337,7 +353,7 @@ static int climb_step(const Tick *in, float dt) {
         if (S.mantle_jump > 0) {
             if (in->jump_hit && len(sub(S.at, S.last_lip)) <= MANTLE_JUMP.reach) {
                 V3 d = wl > 0.15f ? mad(v3(0, 0, 0), wish, 1 / wl) : S.last_wall_n;
-                S.mantle_jump = 0;
+                S.mantle_jump = 0, P.jump = 0;
                 after_climb(dt, v3(d.x * MANTLE_JUMP.forward, d.y * MANTLE_JUMP.forward, MANTLE_JUMP.up), true);
                 SAY("mantle jump, %.1f m/s", (double)shown(speed()));
                 return CLIMB_LAUNCH;
@@ -354,6 +370,12 @@ static int climb_step(const Tick *in, float dt) {
         qt_path_t path;
         if (!find_ledge(dir, &path, &S.wall_n) || !qt_begin(&S.t, &S.tp, path))
             return CLIMB_NO;
+        // ours: an edge this jump clears anyway is jumped over, not climbed
+        float up = S.ground && in->jump_hit ? S.p.jump_speed : S.q.vel[2], rise = path.lip[2] - path.start[2];
+        if (!hint && up > 0 && up * up / (2 * S.p.gravity) > rise + 0.1f) {
+            S.t.active = 0;
+            return CLIMB_NO;
+        }
         S.last_wall_n = S.wall_n, S.mantle_jump = 0, S.armed_at = -1, fresh = true;
         SAY("climbs %.1f m", (double)shown(path.lip[2] - path.start[2]));
     }
@@ -504,12 +526,17 @@ static void tick(const Tick *in, float dt) {
     else if (!S.ground && mv_tune.strafe_help && !(S.pushing))
         strafe(in, &q, dt);
     float before = speed(), way = atan2f(S.q.vel[1], S.q.vel[0]);
+    float uphill = S.ground ? -(S.n.x * S.q.vel[0] + S.n.y * S.q.vel[1]) / fmaxf(S.n.z, B.floor) : 0;
     qm_step(&S.p, &q, &S.q, &S.q);
     float now = speed(), top = mv_tune.top / S.size;
     if (now > top && now > before)                              // ours: a limit the player sets
         S.q.vel[0] *= fmaxf(top, before) / now, S.q.vel[1] *= fmaxf(top, before) / now;
-    if (S.q.jumped)
+    if (S.q.jumped) {
+        // ours: running uphill he is on his way up already. The solver's speed along the ground is flat, so without this the hill
+        // eats the jump: at 20 degrees two thirds of it, at 30 he ends up in the ground.
+        S.q.vel[2] += fmaxf(uphill, 0);
         say_jump();
+    }
     if (S.q.slide_started)
         SAY("slide, %.1f to %.1f m/s", (double)shown(before), (double)shown(speed()));
     if (S.q.dashed)
@@ -530,6 +557,7 @@ const qm_params_t *mv_params(void) { return &S.p; }
 static void set_style(void) {
     S.style = mv_tune.style >= 0 && mv_tune.style < QM_PRESET_COUNT ? mv_tune.style : QM_PRESET_HALF_LIFE;
     qm_preset_defaults((qm_preset_id_t)S.style, &S.p);
+    S.jump_speed = S.p.jump_speed;
     gr_params_defaults(GR_PRESET_APEX_PLAYGROUND, &S.gp);       // the sandbox's own choice
     S.tp = qt_defaults();
 }
@@ -539,11 +567,13 @@ static void set_body(float body_h) {
     S.k = clamp(body_h, 0.7f, 3) / S.size / B.height;
     if (mv_tune.auto_hop >= 0)
         S.p.auto_bhop = mv_tune.auto_hop;
+    S.p.jump_speed = S.jump_speed * sqrtf(clamp(mv_tune.jump, 0.25f, 4));
+    S.p.jump_buffer_sec = fmaxf(S.p.jump_buffer_sec, J.keep), S.p.coyote_time_sec = fmaxf(S.p.coyote_time_sec, J.coyote);
     S.tp.max_rise = qt_defaults().max_rise * S.k;               // three metres for a man of 1.8 m, less for a child
     S.gp.chest_height_m = 1.0f * S.k, S.gp.eye_height_m = 1.6f * S.k;
 }
 
-void mv_reset(void) {
+static void afresh(void) {
     memset(&S, 0, sizeof S);
     S.armed_at = -1, S.size = 1, S.k = 1;
     set_style();
@@ -551,11 +581,15 @@ void mv_reset(void) {
     gr_state_init(&S.g, &S.gp);
 }
 
+void mv_reset(void) {
+    memset(&P, 0, sizeof P);
+    afresh();
+}
+
 static void take(const MvIn *in) {
-    float act = S.act;
-    mv_reset();
+    afresh();
     set_body(in->body_h);
-    S.act = act, S.holds = true, S.stick_low = true;
+    S.holds = true, S.stick_low = true;
     S.at = S.was = from_game(in->pos);
     V3 v = good(in->vel) ? from_game(in->vel) : v3(0, 0, 0);
     float s = hypotf(v.x, v.y);
@@ -565,6 +599,8 @@ static void take(const MvIn *in) {
     S.n = v3(0, 0, 1);
     if (v.z < 1 && floor_at(S.at, 0.4f * S.k, 0.2f * S.k, true, &h) && h.n.z > B.floor)
         S.ground = true, S.n = h.n, S.at.z = S.was.z = h.p.z, S.mover = h.actor, v.z = 0;
+    else if (v.z < 1 && v.z > -3 && floor_at(S.at, 0.4f * S.k, 0.5f * S.k, true, &h) && h.n.z > B.floor)
+        S.q.coyote_timer = S.p.coyote_time_sec;                 // the game holds him a little over a step or a slope: he can jump from there
     S.landed = 1, S.high = S.at.z;
     set_vel(v);
     S.q.pos[0] = S.at.x, S.q.pos[1] = S.at.y, S.q.pos[2] = S.at.z;
@@ -576,7 +612,7 @@ static void give_back(const char *why, MvOut *out) {
         return;
     out->let_go = true, out->vel = to_game(vel()), out->face = v3(0, 0, 0);
     SAY("Link is the game's: %s, %.1f m/s, top %.1f", why, (double)shown(speed()), (double)shown(S.top));
-    S.holds = false, S.why = why;
+    S.holds = false;
     memset(&S.t, 0, sizeof S.t);
     gr_state_init(&S.g, &S.gp);
 }
@@ -613,7 +649,7 @@ static bool moved_by_game(const MvIn *in, MvOut *out) {
         off = fminf(off, len(sub(in->pos, S.put[i])));
     if (off > G.off_far) {
         set_vel(v3(0, 0, 0));
-        S.act = 0.3f;
+        P.wait = 0.3f;
         give_back("the game moved him", out);
         out->let_go = false;                                    // and his speed is the game's too
         return true;
@@ -623,7 +659,7 @@ static bool moved_by_game(const MvIn *in, MvOut *out) {
         S.off = 0, S.puts = 0;
         S.at = S.was = from_game(in->pos);
         if (S.pushed > 0) {                                     // and again: another mod moves him, or the game insists
-            S.act = 1;
+            P.wait = 1;
             give_back("something else moves him", out);
             return true;
         }
@@ -633,30 +669,52 @@ static bool moved_by_game(const MvIn *in, MvOut *out) {
     return false;
 }
 
+// One line for each jump press that came to nothing, and why: what the player felt and nobody could see in the log
+static void ignored(void) {
+    if (P.jump > 0)
+        SAY("jump ignored: %s", P.why ? P.why : "?");
+    P.jump = 0;
+}
+
+static void jump_done(void) {
+    if (S.q.jumped || S.q.wall_bounced || S.t.active || S.g.grapple_jumped)
+        P.jump = 0;
+}
+
 void mv_step(const MvIn *in, MvOut *out) {
     memset(out, 0, sizeof *out);
     out->stamina = -1;
     out->mode = in->on ? MV_READY : MV_OFF;
     float dt = clamp(in->dt, 0, 0.5f), stick = hypotf(in->stick_x, in->stick_y);
-    bool asked = in->pressed & MV_TOUCH_JUMP || (in->pressed & MV_TOUCH_SPECIAL && (S.p.dash_enabled || (S.style == QM_PRESET_APEX_LEGENDS && mv_tune.grapple)));
+    bool hit = in->pressed & MV_TOUCH_JUMP;
+    if (P.jump > 0 && (hit || (P.jump -= dt) <= 0))             // its time is over, or the next press is here
+        P.jump = 1, ignored();
+    if (!in->on)
+        P.jump = 0;
+    else if (hit)
+        P.jump = J.keep, P.why = 0;
+    bool asked = P.jump > 0 || (in->jump && mv_tune.auto_hop == 1) || (in->pressed & MV_TOUCH_SPECIAL && (S.p.dash_enabled || (S.style == QM_PRESET_APEX_LEGENDS && mv_tune.grapple)));
     if (S.style != mv_tune.style || !S.size) {
         give_back("another style", out);
         bool let = out->let_go;
-        float act = S.act;
-        mv_reset();
-        S.act = act;
+        afresh();
         if (let)
             return;
     }
-    S.act = in->act ? G.act_time : fmaxf(0, S.act - dt);
+    if (hit)                                                    // a jump ends the wait after the action button
+        P.act = 0, P.act_over = in->act;
+    P.act_over &= in->act;
+    P.act = in->act && !P.act_over ? G.act_time : fmaxf(0, P.act - dt);
+    P.wait = fmaxf(0, P.wait - dt);
     if (S.pushing && (stick < 0.3f || in->stick_x * S.push_x + in->stick_y * S.push_y < 0.7f * stick || in->pressed & MV_TOUCH_JUMP))
         S.pushing = false;                                      // he looks for another way than into the wall
     const char *why = !in->on ? "off" : in->busy ? in->busy : 0;
     bool ground = !S.holds || (S.ground && !S.q.jumped);
     if (!why && ground)                                         // what he does standing is the game's: talking, doors, lifting, rolling, targeting
-        why = in->target ? "targeting" : S.act > 0 ? "the action button" : S.pushing ? "at a wall" : 0;
+        why = in->target ? "targeting" : P.act > 0 ? "the action button" : P.wait > 0 ? "a moment after the game moved him" : S.pushing ? "at a wall" : 0;
     if (why) {
         give_back(why, out);
+        P.why = why;
         return;
     }
     if (!S.holds) {
@@ -664,6 +722,8 @@ void mv_step(const MvIn *in, MvOut *out) {
             return;
         take(in);
         look(in, true);
+        if (P.jump > 0)                                         // pressed while he was the game's
+            S.pressed |= MV_TOUCH_JUMP;
     } else {
         if (moved_by_game(in, out))
             return;
@@ -709,9 +769,10 @@ void mv_step(const MvIn *in, MvOut *out) {
         S.was = S.at;
         V3 falling = vel();
         tick(&t, TICK);
+        jump_done();
         fall();
         if (S.hard) {
-            S.act = G.hard_time;
+            P.wait = G.hard_time;
             set_vel(falling);                                   // he still falls: the game puts him down
             give_back("a hard landing", out);
             return;
@@ -732,6 +793,8 @@ void mv_step(const MvIn *in, MvOut *out) {
             S.push_at = S.at, S.push_wall = false, S.push = 0;
         S.push += TICK, S.push_wall |= S.wall;
     }
+    if (P.jump > 0)
+        P.why = gr_is_attached(&S.g) ? "on the grapple" : S.ground ? "on the ground (this should not be)" : "in the air";
     if (n)
         S.yaw_was = S.yaw;
     if (S.left < 0)
