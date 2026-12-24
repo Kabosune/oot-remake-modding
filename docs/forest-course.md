@@ -3,8 +3,11 @@
 `maps/forest.toml` is a hard obstacle course in the trees, made for trying out [Web Shooters](../mods/web-shooters/README.md) the same way every time. Seven sections
 wind in from the edge of a walled wood to one giant tree in the middle. Every model and texture is our own.
 
+**To play it:** download and steps are on [the mod's page](../mods/forest-course/README.md).
+
 **Status (23 Dec 2026): run in the game.** It loads, every leg has been landed at least once with webs, and the climb to the finish works. Child Link, game 1.1.1, on an emulator, with a
-script at the controls and each leg started from its platform. KaboWabo has played it since; whether the whole course in one go isn't recorded. [What was seen](#seen-in-the-game).
+script at the controls and each leg started from its platform. KaboWabo has played it since, in their own Fritchii with a test build of Web Shooters 0.1.2 (0.1.2-alltest1), and is happy
+with it. Whether the whole course in one go isn't recorded. [What was seen](#seen-in-the-game).
 
 ![The course from above, drawn outside the game](images/forest-course.jpg)
 
