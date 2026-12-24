@@ -4,7 +4,7 @@
 wind in from the edge of a walled wood to one giant tree in the middle. Every model and texture is our own.
 
 **Status (23 Dec 2026): run in the game.** It loads, every leg has been landed at least once with webs, and the climb to the finish works. Child Link, game 1.1.1, on an emulator, with a
-script at the controls and each leg started from its platform; nobody has played the whole course in one go. [What was seen](#seen-in-the-game).
+script at the controls and each leg started from its platform. KaboWabo has played it since; whether the whole course in one go isn't recorded. [What was seen](#seen-in-the-game).
 
 ![The course from above, drawn outside the game](images/forest-course.jpg)
 
@@ -21,26 +21,25 @@ both change `Pack/EnvPalette.pack` ([why](map-builder.md#dark-nights)). **The wa
 ## The route
 
 Shoot at the **orange knots**. All distances are in metres; the gap is from edge to edge. "Time to let go" is how long the button may come up with the leg still
-working, web by web: the shortest of child and adult Link under the mod's rule for this map, from `tests/test_course.py`.
+working, web by web: the shortest of child and adult Link with this map as fixed ground, from `tests/test_course.py`. That needs Web Shooters 0.1.2: 0.1.1 [drags him on low or flat webs](#what-webs-hold-on-to-here), and its times differ.
 
 | Section | Looks | Gap | Lands on | Time to let go | What it tests |
 |---|---|---|---|---|---|
-| 1a, 1b Sprout Grove | Green oaks | 20, 21 | 8.0 and 7.2 wide | 0.85 s, 0.70 s | Warm-up: one web, one landing |
-| 2 Redwood Run | Red giants, brown ground | 92 straight, 3 webs | 6.4 wide | 1.00, 1.70, 1.30 s | Speed and chained webs |
-| 3 The Elbow | Violet corkscrew trees | 58 round a fat trunk, 2 webs | 6.4 wide | 1.00, **0.20 to 0.35 s** | Turning in mid swing |
-| 4a Goldcrown | Pale birches, gold ground | 17 | 3.6 wide | 1.40 s | A small landing |
+| 1a, 1b Sprout Grove | Green oaks | 20, 21 | 8.0 and 7.2 wide | 1.35 s, 0.90 s | Warm-up: one web, one landing |
+| 2 Redwood Run | Red giants, brown ground | 92 straight, 3 webs | 6.4 wide | 2.80, 2.80, 0.85 s | Speed and chained webs |
+| 3 The Elbow | Violet corkscrew trees | 58 round a fat trunk, 2 webs | 6.4 wide | 1.15, 0.80 s | Turning in mid swing |
+| 4a Goldcrown | Pale birches, gold ground | 17 | 3.6 wide | **0.35 s** | A small landing |
 | (on foot) | Blue mushrooms, a beam | Half-metre hops, at a run | A beam 0.7 wide, rising from 8 to 9.6 m | - | Hops and balance |
-| 4b Goldcrown | | 30 | **3.2 wide** | **0.20 s** | A far, small landing |
-| 4c Needle's Eye | A trunk grown into a ring | 33 | 4.4 wide | **0.25 s** | Through a hole 10.4 m across |
-| 5 Rootgate | Dark roots, two gates | 41 | 4.8 wide | **0.30 s** | Swinging under something, twice |
-| 6 Slate Wall | A plain blue-grey cliff | 49, 10 up | **A ledge 3.0 wide** | **0.25 s** | Running into a wall, a landing against it |
-| 7a King's Clearing | One white giant, red leaves | 83, 2 webs | 3.4 wide | 2.80, 0.60 s | Few anchors, open air |
+| 4b Goldcrown | | 30 | **3.2 wide** | **0.15 s** | A far, small landing |
+| 4c Needle's Eye | A trunk grown into a ring | 33 | 4.4 wide | **0.40 s** | Through a hole 10.4 m across |
+| 5 Rootgate | Dark roots, two gates | 41 | 4.8 wide | 0.60 s | Swinging under something, twice |
+| 6 Slate Wall | A plain blue-grey cliff | 49, 10 up | **A ledge 3.0 wide** | 0.50 s | Running into a wall, a landing against it |
+| 7a King's Clearing | One white giant, red leaves | 83, 2 webs | 3.4 wide | 2.80, 0.65 s | Few anchors, open air |
 | (on foot) | A ramp round the trunk | - | The finish, 31 m up, with a golden ball | - | A climb |
-| 7b The Long Drop | A blue circle on the grass | 38 out, 31 down | 12 wide | 1.55 s | A long fall and a landing |
+| 7b The Long Drop | A blue circle on the grass | 38 out, 31 down | 12 wide | 1.50 s | A long fall and a landing |
 
-With the default settings every leg can be done, also on the collision read back out of a built mod. There the Elbow's time was 0.20 instead of 0.35 s and the
-others were the same, so take these numbers as good to about 0.15 s. The tightest are 4b, the Elbow, 4c and 6. If the mod ever treats this map's collision as fixed ground ([below](#what-webs-hold-on-to-here)),
-4b gets 0.15 s for child Link and all the others 0.35 s or more.
+With the default settings every leg can be done, also on the collision read back out of a built mod. There one time came out 0.15 s shorter, so take these numbers as good to about that.
+The tightest are 4b (0.15 s for child Link, 0.30 s for adult), 4a and 4c. All the others have half a second or more.
 
 **Falling** costs height, not the run: there is ground everywhere under the course. Ramps wind up to A, B, C, D, E, F2, H, I and J, so 4b, 5, 6 and 7a each start from a platform with a way
 up. F and G have none (go back to E or F2), and K, the ledge on the giant tree, can only be reached through the air.
@@ -50,7 +49,7 @@ area, for trying to leave in mid swing. A warp in mid swing has a known problem:
 
 ## Seen in the game
 
-One session on 23 December, Core 0.9.4 and Web Shooters 0.1.1, everything at its default settings. A helper mod steered and let go at set times, so these are a script's tries, not a player's.
+One session on 23 December, when webs still took this map for a movable actor: Core 0.9.4 and Web Shooters 0.1.1, everything at its default settings. A helper mod steered and let go at set times, so these are a script's tries, not a player's.
 
 | | Seen |
 |---|---|
@@ -73,7 +72,7 @@ One session on 23 December, Core 0.9.4 and Web Shooters 0.1.1, everything at its
 | 4b | Twice | 1: 0.1 s too early |
 | 7a | Twice | 14: 11 slow camera, 3 timing. 1 more afterwards |
 
-So the Elbow and 7a are the hard ones. 7a felt tighter than its 0.60 s in the table above: letting go 0.1 s later on both webs missed.
+So the Elbow and 7a are the hard ones. 7a felt tighter than the 0.60 s the test gave for the mod as it was then: letting go 0.1 s later on both webs missed.
 
 **Changed after the first try in the game:** the finish ramp had a gap of about 1 m at K and ran into the side of the finish 1.4 m below its top, so the finish couldn't be reached on foot; now it can. The hops
 were about 0.9 m, and he mostly dropped instead of jumping; now they're half a metre, each a little lower than the last. `tests/test_course.py` now also checks the way from K to the finish.
@@ -82,27 +81,13 @@ were about 0.9 m, and he mostly dropped instead of jumping; now they're half a m
 
 - **Webs attach** (seen in the game). The map builder's collision sits on the layer `GroundObject`, one of those the mod's rays look for (`RAY_LAYERS` in `game.c`). Every solid trunk, branch, rock and the
   ground takes a web, whatever its `surface`. Leaves and thin branches have no collision: webs, Link and the camera go through.
-- **But the mod takes the whole map for a movable actor.** Seen: its log says "actor" for every web here. The reason, from the code: our collision hosts have `Kinematic` bodies, because `Static` ones [get no collision](custom-maps.md#collision-what-the-round-1-tests-showed-12-nov-2026)
-  in a new scene. `mover_of` in `game.c` only counts bodies that can never move as fixed ground. So on **every** custom map (the dragging was seen, the rest is from the code):
-
-  | | The game's own ground | Our maps |
-  |---|---|---|
-  | A web less than 5 m up, or flatter than about 20 degrees | Swings | **Drags Link along the ground towards it** |
-  | A web on level ground | Not possible | Possible, and it drags him |
-  | Letting go in front of a wall | Throws him over its edge | Doesn't |
-  | The point he swings around | 2 m out from the wall, and moved towards his line of flight | Exactly where the web sticks |
-
-  That's why all knots are at least 14 m above their platform and steeper than 25 degrees, and all but Rootgate's hang free of their tree. A swing here is therefore not exactly a swing in Hyrule.
-
-  | Web, in the game | What happened |
-  |---|---|
-  | At the orange knots | A proper swing, about 20 m/s |
-  | 3 m up a trunk, 8.6 m away | Pulled 1.2 m along the ground, then stopped |
-  | 11 m up, 39 m away (about 16 degrees) | Dragged about 26 m along the ground, up to 21 m/s |
-  | On level ground | It sticks and drags him about 3 m |
-
-  **A fix would belong in the mod and isn't made:** `mover_of` could treat the map builder's hosts as fixed ground, by their actor name. This map's are `KaeGae_Forest_Mesh_00` to `_11`; a map made of boxes has
-  `<name>_Host_00` and so on, so both count. About 5 to 10 lines and a test; where the name is stored needs checking first. The course still works then, by its test: 4b gets a little tighter.
+- **They swing him as in Hyrule**, low and flat ones too. The map builder's collision has `Kinematic` bodies, which could move by type, because `Static` ones
+  [get no collision](custom-maps.md#collision-what-the-round-1-tests-showed-12-nov-2026) in a new scene. The mod knows it by its actors' names (`KaeGae_Forest_Mesh_00` to `_11` here, `<map>_Host_00` and so on
+  for a map made of boxes) and takes it for fixed ground: `map_ground` in `game.c`. Level ground takes no web, as in Hyrule.
+- **Seen in the game** (23 December): KaboWabo played the course with a test build that has this, and says low and flat webs swing him now. The log has 175 webs, 173 of them on the layer of the map's collision, and
+  every one says `actor 0`, fixed ground. 55 went less than 5 m up and 111 were flatter than 20 degrees. None pulled or dragged him.
+- **It's new in Web Shooters 0.1.2.** 0.1.1 took every custom map for something that can move, so a web less than 5 m up or flatter than about 20 degrees dragged him along the ground, about 26 m at worst. The knots
+  are all at least 14 m above their platform and steeper than 25 degrees because of that, so the course works with it too.
 
 ## How it was sized
 

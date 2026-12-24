@@ -311,6 +311,39 @@ class World:
         assert self.held(), "a web holds, but Link isn't"
 
 
+def check_map_ground(fakes, files, rays):
+    """A custom map's ground is on actors whose bodies could move: a web holds on to them as to a wall. Every other actor is a mover."""
+    builder = (tm.REPO / "tools" / "kaemap.py").read_text(encoding="utf-8")
+    assert all(f'name = f"{{tag}}_{kind}_{{i:02d}}"' in builder for kind in ("Host", "Mesh")), "the map builder names its ground differently now"
+    page = 0x40038000                                                        # nothing is mapped from 0x40040000 on
+    names = (("KaeGae_Forest_Mesh_07", page + 1, True), ("KaeGae_Arena_Host_00", page + 0xFF7, True), ("My_map_Mesh_123", 0x40040000 - 16, True),
+             ("Obj_Lift_A_01", page + 1, False), ("Obj_Flag_A_01", page, False), ("Enemy_Host_A", page, False), ("KaeGae_Forest_M_cap", page, False),
+             ("KaeGae_Forest_Mesh_07_Lift", page, False), ("Forest_Mesh_7", page, False), ("_Mesh_00", page, False), ("Mesh_00", page, False), ("", page, False),
+             ("x" * 80 + "_Mesh_00", page, False), ("x" * 16, 0x40040000 - 16, False), (None, 0, False), (None, 0x50000001, False))
+    w = World(fakes, files, rays)
+    g, p = w.g, w.g.p
+    w.box(1, (-50, 0, -31), (50, 6, -30), body=w.CART_BODY)                    # low: a web on a mover here drags him
+    p.write(w.CART + 0x328, struct.pack("<9f", 1, 0, 0, 0, 1, 0, 0, 0, 1))
+    for name, at, ground in names:
+        if name is not None:
+            p.write(at, (name.encode() + b"\0")[:0x40040000 - at])
+        w.q((w.CART + 0x20, at))
+        w.pos = [0.0, 0.0, 0.0]
+        seen, pulled = len(g.logged("web from")), w.said("pulled by an actor")
+        w.swing()
+        w.frames(10, ZR)
+        lines = g.logged("web from")[seen:]
+        assert lines and all(("actor 0" in x) == ground for x in lines), (name, hex(at), lines)
+        assert (w.said("pulled by an actor") == pulled) == ground, (name, g.p.log[-5:])
+        for _ in range(600):
+            w.frame()
+            if not w.held():
+                break
+        w.frames(30)
+    assert not p.unresolved, p.unresolved
+    print(f"Web Shooters: ok (a custom map's ground is a wall to a web, every other actor a mover: {len(names)} names)")
+
+
 def check_journey(fakes, files, rays, child, late):
     """Put on, shoot, swing, let go, land, skid, a new area in mid swing, take off, with his bones looked at all the way."""
     w = World(fakes, files, rays, "Cuffs on his wrists = 1\n", child)
@@ -804,6 +837,8 @@ def check_web_shooters(fakes, tmp, parts=("child", "adult", "cost", "rest", "hoo
     g.p.write(w.CART + 0x458, struct.pack("<I", 78))                         # the same memory, another actor
     w.frames(3, ZR)
     assert g.logged("swing -> "), "the web still holds on to an actor that is gone"
+
+    check_map_ground(fakes, files, rays)
 
     # an invisible wall in front of the real one: a web goes through it
     w = World(fakes, files, rays)

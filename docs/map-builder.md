@@ -133,7 +133,7 @@ textures. Boxes and meshes can be mixed.
 - Up to 65,535 vertices per material and map. Keep the models within about 64 m of their middle, or edges get rounded.
 - No see-through or glowing materials yet: every material uses the stone block's shader.
 - Collision wider than 80 m is split over several hosts, into halves or an even grid, whichever takes fewer.
-- Web Shooters takes this collision, boxes too, for something that can move, which changes how webs behave: [what webs hold on to](forest-course.md#what-webs-hold-on-to-here).
+- Web Shooters takes this collision, boxes too, for fixed ground, so webs swing Link as in Hyrule. That needs 0.1.2: 0.1.1 took it for something that can move, and low or flat webs dragged him: [what webs hold on to](forest-course.md#what-webs-hold-on-to-here).
 
 **Status (22 Dec 2026): `maps/island.toml` works** in Fritchii v6.5 on 1.1.1. Claude ran the tests; KaboWabo hasn't recorded seeing them.
 

@@ -26,6 +26,7 @@ log and stays off.
 - One test session with Animations on Full, child and adult Link: throwing upwards, one and two hands, hanging, letting go, falling, walls, landings, some skids, area changes,
   and the look at the camera. After it his eyes were corrected (they looked at the ground), Minimal was added, and a web that runs down from him got a hold of its own.
 - One test session with the hookshot look, as child Link: grip, chain, hook and letting go look right. Close to a wall the chain can go through ledges.
+- On a custom map (the forest course) low and flat webs swing him: 175 webs in the log, none dragged him. Maps made of boxes, and webs on something that really moves, weren't seen.
 - Not reported one by one: Minimal, webs thrown downwards, sideways and backward skids, a web that runs down from him, the hookshot as adult Link and how it sounds.
 
 **0.1.0 and 0.1.1:** from the emulator's logs of three sessions on 22 December 2026 (Fritchii v6.5, 1.1.1, Core 0.9.4, with other mods on): two with 0.1.0, then one with 0.1.1,
@@ -41,7 +42,7 @@ with every setting at its default. KaboWabo played them, and says everything wor
 | Swimming, climbing | the mod noticed both and stayed out of the way; he went into them on foot, not from a web |
 | Adult Link | not in these three sessions; with 0.1.2, see above |
 | Talking to someone in mid swing | **no**: the only events while they were on were the area changes |
-| Being dragged by something that moves | **no**: one web in 0.1.0 stuck to an actor and was let go at once |
+| Being dragged by something that moves | **no**: one web in 0.1.0 stuck to an actor and was let go at once. 0.1.1 dragged him on custom maps, whose ground it took for a mover; a real moving thing has only been in the module tests |
 | Taking them off, jumping off a skid | **no** |
 | Game version 1.0.0, a real console, Longshot | not tried |
 
@@ -56,7 +57,7 @@ What isn't in the logs has passed the module tests, which use stand-ins for the 
 - **Animations: Full, Minimal or Off.** Full is the default. Minimal is one calm pose with one hand on the web. See [Settings](#settings).
 - **He looks at the camera** now and then: high in a one-handed swing, or while he hangs still. Only in Full.
 - **Swing with: Webs or Hookshot.** With Hookshot the game's own hookshot and chain are shot instead of a web. Webs is the default.
-- **Webs swing him on custom maps too.** Before, a low or flat web dragged him over the ground there.
+- **Webs swing him on custom maps too.** In 0.1.1 a low or flat web dragged him over the ground there.
 - Everywhere else he swings as in 0.1.1. The speeds, the controls and the webs' own look and sounds haven't changed.
 
 ## What 0.1.1 changed
@@ -124,6 +125,10 @@ In every one of Link's movement updates the core gets where he is and last frame
 `kae_player_move` and sets his speed to zero, so that the game's gravity doesn't add up; when he is let go he gets the core's speed. All rays are
 cast on the game's thread. What was found in the game for this is in
 [docs/physics-rays.md](../../docs/physics-rays.md).
+
+On a map made with the [map builder](../../docs/map-builder.md) the ground is on actors whose bodies could move by type. The mod knows them by name
+(`<map>_Host_00`, `<map>_Mesh_00`) and takes them for fixed ground, so webs swing him there instead of dragging him. New in 0.1.2.
+Seen in the game on the [forest course](../../docs/forest-course.md#what-webs-hold-on-to-here): 175 webs in the log, none of them on an actor.
 
 He is let go at once in events and talks, menus, water, on ladders and ledges, while riding, carrying, hurt or dead, when an area loads, and after 3 seconds
 with nothing under him. The web shooters stay on.
