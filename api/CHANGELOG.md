@@ -22,9 +22,9 @@ Core and Web Shooters don't change. Details in the [mod's README](../mods/moveme
 [Movement Styles](../mods/movement-styles/README.md) (`kabosune.movement-styles`): the movement of Quake, bunny hopping, Apex Legends and Deadlock for Link, with portable-mods' own solver.
 GPL-3.0. Made for the released Core 0.9.4, on 1.1.1 only.
 
-## Emotes 0.3.0: a wheel and music (23 December 2026; works in Fritchii on 1.1.1; no download)
+## Emotes 0.3.0: a new mod, a wheel of dances with music (23 December 2026; works in Fritchii on 1.1.1; `releases/emotes.zip`)
 
-[Emotes](../mods/emotes/README.md) now has a wheel of eight dances a page, read from `kaegae/emotes/` on the SD card, and plays a song with each. No dance or song comes with it. Core doesn't change.
+[Emotes](../mods/emotes/README.md) now has a wheel of eight dances a page, read from `kaegae/emotes/` on the SD card, and plays a song with each. No dance or song comes with it: players make [their own pack](../mods/emotes/README.md#making-it-work-step-by-step-windows-fritchii). Core doesn't change.
 
 - Hold D-pad down (it was L + X, but L alone opens the game's item bar), pick with a stick, let go. B cancels, R turns the page.
 - The song is streamed from the card and leads the dance. The game's own music is turned down meanwhile. Settings for both, and for the volume.

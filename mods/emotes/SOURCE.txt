@@ -4,8 +4,8 @@ repository, which is a port of GTA-6-Webshooters by dreddsy (https://github.com/
 59bf974eae3ba79d773db172b80ae48ead9f6e52). The idea of an emote wheel, and the clips tools/emoteclip.py reads, come from
 VI-Emotes by skicarver522 (https://github.com/skicarver522/VI-Emotes, MIT); none of its code is in here.
 
-The source of this build:
-  https://github.com/Kabosune/oot-remake-modding/tree/main/mods/emotes
+The source of this build, version 0.3.0:
+  https://github.com/Kabosune/oot-remake-modding/tree/d7d2dd4bcb1d4b1369ba281509ef7c7a609eb899/mods/emotes
 
 Build it with: python3 tools/kaemod.py mods/emotes --no-core
 No dance and no song is part of it.
