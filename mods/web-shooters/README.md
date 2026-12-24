@@ -96,14 +96,14 @@ In every one of Link's movement updates the core gets where he is and last frame
 cast on the game's thread. What was found in the game for this is in
 [docs/physics-rays.md](../../docs/physics-rays.md).
 
+On a map made with the [map builder](../../docs/map-builder.md) the ground is on actors whose bodies could move by type. The mod knows them by name
+(`<map>_Host_00`, `<map>_Mesh_00`) and takes them for fixed ground, so webs swing him there instead of dragging him. In the module tests only so far, not seen in the game.
+
 He is let go at once in events and talks, menus, water, on ladders and ledges, while riding, carrying, hurt or dead, when an area loads, and after 3 seconds
 with nothing under him. The web shooters stay on.
 
 Link himself stays upright: the leaning is in his pose. For the animations the body in Link's model gets a copy of its function table with one function
 changed, from when the web shooters are put on until about a second after they are taken off. The rules that keep this safe are at the top of `src/anim.c`.
-
-On a map made with the [map builder](../../docs/map-builder.md) the ground is on actors whose bodies could move by type. The mod knows them by name
-(`<map>_Host_00`, `<map>_Mesh_00`) and takes them for fixed ground, so webs swing him there instead of dragging him. In the module tests only so far, not seen in the game.
 
 The mod claims no code cave and no memory of the game.
 
