@@ -76,6 +76,8 @@ def main():
     ap.add_argument("--eye", type=float, nargs=3)
     ap.add_argument("--at", type=float, nargs=3)
     a = ap.parse_args()
+    if (a.eye is None) != (a.at is None):
+        ap.error("--eye and --at go together")
     solid, looks = load("solid.obj"), load("looks.obj")
     parts = {m: np.concatenate([x[m] for x in (solid, looks) if m in x]) for m in {**solid, **looks}}
     if a.eye:

@@ -207,7 +207,7 @@ static void fly_leg(float body_h, bool show) {
 #define CELL 0.4f
 enum { SPOTS = 1 << 21, SIDE = 1024 };
 typedef struct { short x, z; float y; int next; } Spot; // next: another height in the same column
-static Spot *spots; static int n_spots, *column;
+static Spot *spots; static int n_spots, *column, holes;
 static int spot(int x, int z, float y, bool make) {
     if (x < 0 || z < 0 || x >= SIDE || z >= SIDE) return -1;
     int *c = &column[z * SIDE + x]; for (int i = *c; i >= 0; i = spots[i].next) if (wm_abs(spots[i].y - y) < 0.12f) return i;
@@ -228,7 +228,12 @@ static int go(int i, int dx, int dz) { // one cell on, or -1
     }
     float from = a.y + 1.2f;
     for (int k = 0;; k++) { // over an edge onto steep rock: he slides on, outwards
-        if (k == 40 || !trace(v3(b.x, from, b.z), v3(b.x, a.y - 90, b.z), &h) || h.pos.y > a.y + up || (k && h.pos.y > from - 1.7f)) return -1;
+        if (k == 40) return -1;
+        if (!trace(v3(b.x, from, b.z), v3(b.x, a.y - 90, b.z), &h)) { // nothing stops him and nothing is below: he falls out of the map
+            if (holes++ < 12) printf("HOLE|%.1f %.1f %.1f\n", b.x, a.y, b.z);
+            return -1;
+        }
+        if (h.pos.y > a.y + up || (k && h.pos.y > from - 1.7f)) return -1;
         if (h.normal.y >= 0.7f) break;
         if (h.pos.y > a.y - 0.5f) return -1;
         from = h.pos.y + 2; t.x = (short)(t.x + dx); t.z = (short)(t.z + dz); b = place(&t);
@@ -268,8 +273,7 @@ static int walk(const char *path) { // lines: name x y z; the first is the start
         printf("LAST|%d\n", up[k1]);
     }
     int stuck = 0; for (int i = 0; i < n_spots; i++) if (!home[i] && stuck++ < 12) { V3 p = place(&spots[i]); printf("STUCK|%.1f %.1f %.1f\n", p.x, p.y, p.z); }
-    float lo = 1e9f; for (int i = 0; i < n_spots; i++) lo = wm_min(lo, spots[i].y);
-    printf("SPOTS|%d|%d|%.1f\n", n_spots, stuck, lo); return 0;
+    printf("SPOTS|%d|%d|%d\n", n_spots, stuck, holes); return 0;
 }
 
 int main(int argc, char **argv) { // course <triangles.f32> <legs.txt> [leg number ...]  or  course <triangles.f32> walk <places.txt>

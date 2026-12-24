@@ -101,8 +101,8 @@ were about 0.9 m, and he mostly dropped instead of jumping; now they're half a m
   | 11 m up, 39 m away (about 16 degrees) | Dragged about 26 m along the ground, up to 21 m/s |
   | On level ground | It sticks and drags him about 3 m |
 
-  **A fix would belong in the mod and isn't made:** `mover_of` could treat the map builder's hosts as fixed ground, by their actor name (`KaeGae_Forest_Host_00` and so on). About 5 to 10 lines and a test; where the
-  name is stored needs checking first. The course still works then, by its test: 4b gets a little tighter.
+  **A fix would belong in the mod and isn't made:** `mover_of` could treat the map builder's hosts as fixed ground, by their actor name. This map's are `KaeGae_Forest_Mesh_00` to `_11`; a map made of boxes has
+  `<name>_Host_00` and so on, so both count. About 5 to 10 lines and a test; where the name is stored needs checking first. The course still works then, by its test: 4b gets a little tighter.
 
 ## How it was sized
 
@@ -115,7 +115,8 @@ One web at the default settings, from the mod's own code: a web finds its hold u
 `tests/test_course.py` flies each leg with `swing.c` against the map's collision triangles, for both sizes of Link, and tries every moment to let go. **It is a skilled pilot:** it steers with the stick while
 it comes down. With the stick only pushed forward, most of the hard landings don't work. It uses a stand-in for the game's own walking and camera, so the times are a guide, not a promise.
 
-The same test walks over the whole map in 0.4 m steps: from every place he can walk or drop to, the rim of the cliffs too, there is a way back to the arrival, and he can't leave the map on foot.
+The same test walks over the whole map in 0.4 m steps: from every place he can walk or drop to, the rim of the cliffs too, there is a way back to the arrival, and nowhere does he step off into nothing. It would miss
+a crack narrower than its steps. The hops and the beam to F2 are measured on their own: rim to rim at most 0.6 m, never up, nothing in the way. That's a measurement; whether he makes them was only seen in the game.
 An unseen fence stands on the rim. Someone who webs up and over it falls out of the world, and the game should put him back at the entrance, as on the island.
 
 ## Size
@@ -127,9 +128,9 @@ An unseen fence stands on the rim. Someone who webs up and over it falls out of 
 | Collision hosts | 12, up to 6,059 triangles each | 16; one with 28,228 triangles (the island) |
 | Own pictures | 72 | 21 (the island) |
 
-The map is 218 x 214 m.
+The map is 218 x 214 m. Because of that the map builder warns that the models span over 128 m, so vertices far from the middle are rounded to 6 cm or more. Its effect on the look wasn't checked closely.
 
 ## Not checked
 
 Adult Link in the game (the test outside it passes for both), the whole route in one run and walking off a ramp straight into the next leg, leaving with the web still attached, the camera right at the cliffs, webbing
-over the rim, sound, enemies (there are none), Longshot, game 1.0.0 and a real Switch 2.
+over the rim, whether he can walk off when he lands the Elbow short (he once stood 4.5 m up on E's trunk or ramp), sound, enemies (there are none), Longshot, game 1.0.0 and a real Switch 2.

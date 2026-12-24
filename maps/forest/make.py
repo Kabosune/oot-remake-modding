@@ -52,6 +52,10 @@ KNOTS = {
     "j1": (160, 34.0, -62, "redwood", (158, -51)), "j2": (127, 37.0, -70, "king", None),
     "k1": (64, 45.0, -72, "king", None), "x1": (0, 17.0, 0, "oak", (-10, 0)),
 }
+# on foot from F to F2: two mushrooms (x, top, z, radius), then a narrow beam (from, to). The gaps are half a metre, each step a bit lower: the game
+# lets him drop there, he doesn't jump
+HOPS = [(89.5, 8.75, -162.5, 1.2), (92.3, 8.5, -162.0, 1.1)]
+BEAM = [(93.8, 8.3, -161.7), (100.6, 9.6, -161)]
 # legs: name, from, knots, to, how hard; `to` is a platform or (x, y, z, radius)
 LEGS = [
     ("1a Sprout Grove", "A", ["a1"], "B"), ("1b Sprout Grove", "B", ["b1"], "C"),
@@ -396,10 +400,9 @@ def props(solid, looks):
         solid.add(bark, *limb(np.stack([0 * s + x, g - 0.8 + (top - 0.4 - g) * s, 0 * s + z], -1), r * (0.5 + 0.35 * np.exp(-s * 6)), 12, 5, 0.12), crease=75)
         if end is not None:
             ramp(solid, bark, x, z, r, top, end)
-    f, g = PLATFORMS["F"], PLATFORMS["F2"]                                     # hops, then a narrow beam
-    mushroom(solid, f[0] + f[3] + 1.7, 8.75, f[2] + 0.5, 1.2)                  # gaps of half a metre, each a bit lower: the game lets him drop there, he doesn't jump
-    mushroom(solid, f[0] + f[3] + 4.5, 8.5, f[2] + 1.0, 1.1)
-    beam(solid, (f[0] + f[3] + 6.0, 8.3, f[2] + 1.3), (g[0] - g[3] + 0.4, 9.6, g[2]), 0.7)
+    for x, top, z, r in HOPS:
+        mushroom(solid, x, top, z, r)
+    beam(solid, *BEAM, 0.7)
     needle(solid)
     rootgate(solid, looks)
     elbow(solid, looks)
@@ -519,6 +522,7 @@ def course():
     spot = lambda b: list(PLATFORMS[b][:4]) if isinstance(b, str) else list(b)   # noqa: E731
     return {"knot": KNOT, "platforms": {k: list(v[:4]) for k, v in PLATFORMS.items()}, "knots": {k: list(v[:3]) for k, v in KNOTS.items()},
             "ramps": ["J"] + [k for k, v in PLATFORMS.items() if v[5] is not None],
+            "hops": [PLATFORMS["F"][:3]] + [h[:3] for h in HOPS] + BEAM + [PLATFORMS["F2"][:3]],
             "places": {"rim": [80.0, RIM + 1.5, HIGH[1] + 6], "hollow": [KING[0], 0.0, KING[1]], "hill": [HILL[0], HILL_TOP, HILL[1]], "ring": [40.0, 0.0, -66.0]},
             "legs": [{"name": n, "from": spot(a), "knots": [list(KNOTS[k][:3]) for k in ks], "to": spot(b)} for n, a, ks, b in LEGS]}
 
