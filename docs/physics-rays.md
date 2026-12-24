@@ -148,5 +148,5 @@ In both packs of the source, which is numbered Core 0.9.5 (not released: the new
 (`gsys::ModelUnit`, function table `0x84b41960`, `0x330` bytes; two more classes, `0x84c28cc8` and `0x84c772e0`, have the same five functions). A unit has its
 skeleton at `+0xF8` (`+0x18` local matrices, `0x60` bytes each; `+0x20` world matrices, `0x40` bytes each) and what `FindBone` looks in at `+0xD8`. If `+0x48` isn't
 0, `CalcWorld` ignores the root it is given. Found from the event query `ModelGetBoneLocalMatrix` (name `0x82a82640`, code `0x82a82420`).
-The [Emotes prototype](../mods/emotes/README.md#how-it-works) writes his 50 body and finger joints this way in the game, on child and adult Link: the finished bones are the ones asked for
+The [Emotes mod](../mods/emotes/README.md#how-it-works) writes his 50 body and finger joints this way in the game, on child and adult Link: the finished bones are the ones asked for
 (0.00 degrees off, 23 December 2026), and cap, cloth, sword and shield follow. Which bones hang on what is listed there.

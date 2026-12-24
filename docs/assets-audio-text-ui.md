@@ -121,7 +121,7 @@ bank (**checked**).
 
 The game does it by "ducking": named reasons, each with a list of sound groups and how far down they go. Every request adds one to the reason's count and every release takes one away, so
 mods and the game don't undo each other. In 1.1.1 (**checked** in the code of the commands `SeqOneShotRequestDucking` `0x832faf90` and `SeqOneShotReleaseDucking` `0x832fa2c0`, and in the game by the
-[Emotes prototype](../mods/emotes/README.md) on 23 December 2026):
+[Emotes mod](../mods/emotes/README.md) on 23 December 2026):
 
 - The manager is `[S+0x60]` with `S = [[0x84ca06d0]]` (a pointer to a pointer). Check every step for null.
 - Down: `0x80d41a00(manager, const char **name)`. Back: `0x81019230(manager, const char **name, bool at_once)`. `0x80f5a940` sets the count to 0 whoever asked: leave it alone.

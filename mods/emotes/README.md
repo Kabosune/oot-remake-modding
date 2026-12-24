@@ -1,28 +1,91 @@
-# Emotes (prototype)
+# Emotes
 
-Fortnite-style dances on Link in the Ocarina of Time remake, with a wheel to pick them and music to go with them. It runs on [KaeGae Core](../../api/README.md).
-Child and adult Link can both dance.
+A wheel of dances for Link in the Ocarina of Time remake, with music. Hold D-pad down, pick one, let go, and he dances. Child and adult Link both can. It runs on
+[KaeGae Core](../../api/README.md).
 
-**This is a prototype, not a release: there is no download, and it comes without any dance or song.** The mod is GPL-3.0 ([why](#credits-and-licence)). The dances belong to Epic Games and the
-songs to their labels, so none is in the repo and none may be added. You make a pack from what you have; [Emote clips](../../docs/emote-clips.md) says how.
+**The mod comes without any dance or song.** You make your own pack from files you have; the steps are below. The well-known Fortnite dances belong to Epic Games and the songs to their
+labels, so they aren't in the download or in this repo, and none may be added.
 
-**Status, 23 December 2026:** works in Fritchii v6.5 on game 1.1.1 with the released Core 0.9.4. On 1.0.0 and in Longshot it says so in the log and stays off
-(tested on a stand-in for the game, not tried in the real ones). In Longshot it can't read its files yet.
+**Download: [`emotes.zip`](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/emotes.zip)** (0.3.0). It needs [KaeGae Core](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/kaegae-core.zip) 0.9.4 and game version **1.1.1**.
 
-## Trying it
+**Status, 23 December 2026: works in Fritchii on 1.1.1 with Core 0.9.4.** KaboWabo played it that day and calls it perfect. The [limits](#known-limits) are below.
 
-1. Make a pack: `python3 tools/emotepack.py <your folder> <pack folder>`. Or try it with a made-up dance: `python3 mods/emotes/tools/make_test_clip.py test.json`,
-   `python3 mods/emotes/tools/bake.py test.json test.kemote`, and a file `list.txt` with the line `test | Test swing`.
-2. Put the pack's files in `kaegae/emotes/` on the (emulated) SD card.
-3. `python3 tools/kaemod.py mods/emotes --no-core --name "Emotes" --out emotes.zip`, then `python3 tools/kaegae.py install emotes.zip`.
-4. In the game, stand still and **hold D-pad down**. Pick a dance with either stick (your left thumb is on the D-pad, so the right one), let go, and he dances. **B** closes the wheel, **R** turns the page when there are more than eight.
+## Making it work, step by step (Windows, Fritchii)
+
+You need Python 3.11 or newer from [python.org](https://www.python.org/downloads/). Type each command into PowerShell (Start menu, type `powershell`) and press Enter after each.
+
+**1. Get the files.** Make a folder `C:\OoT-Emotes`. Download [this repo as a zip](https://github.com/Kabosune/oot-remake-modding/archive/refs/heads/main.zip), open it, and drag the folder
+`oot-remake-modding-main` out of it into `C:\OoT-Emotes`. The two mods and the pack tool are in there. Then go to that folder:
+
+```
+cd C:\OoT-Emotes\oot-remake-modding-main
+```
+
+**2. Install KaeGae Core and Emotes.** Close Fritchii first.
+
+```
+py tools\kaegae.py install releases\kaegae-core.zip releases\emotes.zip --target fritchii
+```
+
+**3. Make a folder for your dances,** and put a made-up test dance in it, so you can see that everything works:
+
+```
+mkdir C:\OoT-Emotes\my-dances
+```
+
+```
+py mods\emotes\tools\make_test_clip.py C:\OoT-Emotes\my-dances\test.json
+```
+
+**4. Put your own dances and songs in the same folder,** if you have any. A dance is a `.vian` file (version 4) or a `.json` file in [our format](#clips), its song a `.wav` file with the same name:
+`mydance.vian` and `mydance.wav`. Use only a-z, 0-9, `-` and `_` in the names. A dance without a song is fine.
+
+**5. Write the list.** This opens Notepad; say Yes when it asks to make a new file:
+
+```
+notepad C:\OoT-Emotes\my-dances\emotes.txt
+```
+
+One dance a line: the file's name, then `|`, then the name for the wheel. Leave the second line out if you only have the test dance. Save and close.
+
+```
+test | Test swing
+mydance | My Dance
+```
+
+**6. Make the pack:**
+
+```
+py tools\emotepack.py C:\OoT-Emotes\my-dances C:\OoT-Emotes\pack
+```
+
+At the end it says how many worked, such as `2 of 2 emotes in ...`. A dance it can't use is named, with the reason. If a dance and its song don't fit together, it asks for `fit=`:
+[Emote clips](../../docs/emote-clips.md#packs-dances-with-their-songs) explains that and the other options.
+
+**7. Copy the pack to the emulator's SD card:**
+
+```
+mkdir -Force $env:APPDATA\fritchii\sdmc\kaegae\emotes
+```
+
+```
+copy C:\OoT-Emotes\pack\* $env:APPDATA\fritchii\sdmc\kaegae\emotes
+```
+
+**8. Switch the mods on and dance.** Open Fritchii, right-click the game, Properties, Add-Ons, and tick KaeGae Core and Emotes. In the game, stand still and **hold D-pad down**, pick with the right stick,
+let go.
+
+For new dances later, repeat steps 4 to 7. The wheel reads the card each time it opens, so the game can stay on. Keep a pack made from someone else's dances to yourself.
+
+## Playing
+
+Pick with either stick (your left thumb is on the D-pad, so the right one). **B** closes the wheel, **R** turns the page when there are more than eight.
 
 **The mod takes D-pad down** while the wheel can open, so the game doesn't get that press. Whenever the wheel can't open (a talk, a menu, riding, something in his hands and so on), the
 game gets D-pad down as usual. Pick another button in the Mods menu if you need it.
 
 Moving, or pressing any button, ends the dance. The right stick and R3 still turn the camera. Hold D-pad down during a dance to pick another one.
-While the wheel is open the game sees no buttons and no sticks, so Link doesn't walk, attack or use an item. The wheel reads the card again each time it opens, so new files
-show up without a restart.
+While the wheel is open the game sees no buttons and no sticks, so Link doesn't walk, attack or use an item.
 
 | Setting (Mods menu) | |
 |---|---|
@@ -31,6 +94,21 @@ show up without a restart.
 | Music volume | 0 to 100, 45 at first |
 | Quieten the game's music | only while a dance has its own song |
 | Detailed log | bones, feet, music and time taken, four times a second |
+
+## Known limits
+
+- **Game version 1.1.1 only.** On 1.0.0 it says so in the log and stays off.
+- **It stays off in Longshot,** because it can't read its files there yet.
+- **Not tried on a real console.**
+- **Not while the web shooters are on.** With [Web Shooters](../web-shooters/README.md) on his wrists the wheel says his model isn't free. Take them off first.
+- **Module slots.** When all slots are taken it has to share one, for example with [Flashlight & Lantern](../flashlight-lantern/README.md): then only one of the two can be switched on. The installer
+  says when no slot is free.
+- **R and L while the wheel is open** also reach other mods: with D-pad down held, R loads a saved position in Slopped Up Sloperina and L switches Movement Styles on or off. (Read from the code.)
+  With eight dances or fewer you don't need R. Or give the wheel another button.
+- With sword and shield drawn, he dances with them in his hands. In some dances the shield then covers his face. Put them away first.
+- His feet don't follow the ground, so on a steep slope one should float or sink in (read from the code; the slope tried was too gentle to show it).
+- The wheel's edges are stepped, because Core can only draw rectangles.
+- With two buttons as the binding, both have to go down at about the same time if one of them does something by itself.
 
 ## When it stops
 
@@ -57,7 +135,9 @@ floss | Floss | music=floss.wav | loop=0.000000-25.200000 | volume=80
 
 ## What has been seen in the game
 
-Fritchii v6.5, game 1.1.1, Core 0.9.4, 23 December 2026, read from the log, from pictures and from recordings of the PC's sound. Played by scripted button presses, with a pack of eight dances and
+**Played by KaboWabo** in Fritchii on 23 December 2026, with this version and a pack of eight dances with songs: they call it perfect.
+
+**In tests before that:** Fritchii v6.5, game 1.1.1, Core 0.9.4, 23 December 2026, read from the log, from pictures and from recordings of the PC's sound. Played by scripted button presses, with a pack of eight dances and
 their songs that isn't in the repo. The table is from the first version of the wheel; what changed after a review was played again and is listed below it.
 
 | | |
@@ -81,18 +161,11 @@ their songs that isn't in the repo. The table is from the first version of the w
 - Adult: the Floss with music. On both, the dance stayed within 3 ms of the song and his bones went back exactly.
 - D-pad down in a talk with Ingo moved the choice and showed no message. On Epona the wheel stayed closed with "Not now: he is riding".
 - Missing and damaged dance files and a missing song: no crash.
-- **Not explained:** once, just after a talk, a dance was picked and nothing happened, with no message. It worked in all 16 tries after that.
+- Once, just after a talk, a dance was picked and nothing happened. It worked in all 16 tries after that. By the log's times the test script very likely let go of D-pad down too early, not the mod.
 
 **Only in the tests:** a song that is lost halfway, his skeleton changing inside the same model, staying off on 1.0.0 and in Longshot.
 
 **Not seen:** a story cutscene (a talk and an arrival use the same check), pots and rocks (the same check as the bomb and the chicken), swimming, climbing and ledges, a real console, Longshot, game version 1.0.0.
-
-**Known flaws**
-
-- With sword and shield drawn, he dances with them in his hands. In Take the L the shield then covers his face. Put them away first (A).
-- His feet don't follow the ground, so on a steep slope one should float or sink in (read from the code; the slope tried was too gentle to show it).
-- The wheel's edges are stepped, because Core can only draw rectangles.
-- With two buttons as the binding, both have to go down at about the same time if one of them does something by itself.
 
 ## How it works
 
@@ -158,7 +231,7 @@ that is lost, the song sample by sample, and staying off on 1.0.0 and in Longsho
   them from walking or talking, and giving every one back safely.
 - **Dances that travel, lie down or use props** need more: root movement, a check for walls.
 - **Feet on a slope,** and putting sword and shield away by itself.
-- **Dances we may give away:** nobody can be given Epic's. Either players convert their own, or the mod ships ones we made ourselves.
+- **Dances we may give away:** nobody can be given Epic's, so they would have to be ones we make ourselves.
 
 ## Credits and licence
 

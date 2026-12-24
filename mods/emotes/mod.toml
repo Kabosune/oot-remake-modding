@@ -1,4 +1,4 @@
-# Emotes' manifest: a core mod (no patches of its own; it runs on KaeGae Core). A prototype, not released.
+# Emotes' manifest: a core mod (no patches of its own; it runs on KaeGae Core).
 # Parts of it come from Web Shooters (../web-shooters), so it is GPL-3.0 (LICENSE here), unlike most of this repository.
 manifest = 1
 
