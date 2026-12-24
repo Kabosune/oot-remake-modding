@@ -1,7 +1,7 @@
 Movement Styles is free software under the GNU General Public License, version 3 (LICENSE, next to this file).
 
-The source of this build:
-  https://github.com/Kabosune/oot-remake-modding/tree/main/mods/movement-styles
+The source of this build, version 0.2.1:
+  https://github.com/Kabosune/oot-remake-modding/tree/742f59044503bfb2f260d51671bc918df99cd212/mods/movement-styles
 
 Build it with: python3 tools/kaemod.py mods/movement-styles --no-core
 
