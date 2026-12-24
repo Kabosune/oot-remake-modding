@@ -79,7 +79,11 @@ the last column), the thread's length at +0x13C and flags at +0x1AC.
 
 ## The hookshot look
 
-Read from the 1.1.1 files and `main`, and tried with stand-ins in `tests/test_web_shooters_game.py`. **Not seen in the game yet.**
+Read from the 1.1.1 files and `main`, and tried with stand-ins in `tests/test_web_shooters_game.py`.
+
+**In the game** (Fritchii, 23 December 2026, child Link in Kakariko): the grip in his fist, the chain from the muzzle to the hook in the wall, the hook back in the muzzle
+when he lets go, an area change, and taking them off in mid swing. Not seen: adult Link, the second chain (webs over 23 m), sword and shield in hand, a pause, death and cutscenes.
+The sounds weren't listened to.
 
 The game has two actors that are only a model, for its cutscenes. Neither needs a mod's files, an inventory item or a flag:
 
@@ -91,6 +95,10 @@ The game has two actors that are only a model, for its cutscenes. Neither needs 
 One body and two chains are asked for when the web shooters are put on, stay with Link, and are deleted when they are taken off. A web reaches 48 m: the second
 chain starts where the first one ends, and past 46 m the links are spaced wider. Bones that aren't needed yet wait in the muzzle.
 
+As made, only the first 0.2 m of the chain shows: its material `Mt_Chain_Transparent` has a mask along the chain. The game's own animation `ChainExtend`
+(`Item_Hookshot.anim`) slides it with the texture matrix `ns_tex_mtx0`, from 0 to 0.5 in x. The cutscene prop doesn't play it, so we put the matrix at 0.5. The numbers are the
+model's own copy. In the file a number is named by a hash (this one `0x5E0F8E359DEB7624`); in memory that is a pointer to its real name.
+
 | What | Offset | How it was found |
 |---|---|---|
 | Request's handle: done / failed / release | `0x3AAEF60` / `0xB2FB90` / `0xB2FBC0` | what `ExecuteGenericRequestCreateActor` does with its handle; they compare its state with 3 and 4 |
@@ -100,14 +108,18 @@ chain starts where the first one ends, and past 46 m the links are spaced wider.
 | delete | `0x945E80` | (that answer, 0); jumps to the actor's own delete at `0xA6490` |
 | `ActorSetTransform` | `0xC6FD60` | in Core's symbol pack |
 | ModelUnit: show a bone | `0x3595810` | slot 0x90 of the function table at `0x4B21960`; sets a bit per bone at unit + 0xE0 |
+| ModelUnit: set a whole number of a material | `0x3595B40` | slot 0x108 of the same table: (unit, material, number, value); stores it and marks it as changed |
 | ModelUnit: find, set local, get local, work out | see `src/anim.c` | |
+
+A unit has its count of materials at +0xF6 and the materials at +0x108 (0x80 bytes each), or a list of pointers to them at +0x110. A material: +0 what it was made
+from (name at +8), +0x28 count of numbers, +0x48 their values. A number's entry, 24 bytes: name at +8, place of the value at +0x10, kind at +0x12 (30: a texture matrix).
 
 A link is 24 bytes and starts as zeros with -1 at +0x10.
 
 ## Ways that don't work
 
 - The chain of the Hookshot itself (`Weapon_Range_Hookshot`): its effects and sounds belong to that actor, and an animation stretches its model. The cutscene
-  props do work on paper, see the next part.
+  props do work, see the part above.
 - The engine's debug lines: the functions are empty in this build.
 
 ## Tools and tests

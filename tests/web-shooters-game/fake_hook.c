@@ -17,6 +17,10 @@ typedef struct {
     float at[3];
     uint8_t shown[MAX_BONES];
     Skeleton sk;
+    // two materials of 0x80 bytes and what they were made from: a texture matrix hides the chain until its 5th number is .5
+    uint64_t materials[2][0x80 / 8], made[2][0x20 / 8], info[1], shading[0x28 / 8], params[2][3];
+    float values[2][12];
+    uint32_t told;                            // times the game was told of a change: a bit for each material and number
 } Actor;
 typedef struct { uint32_t state; Actor *actor; } Request;
 typedef struct { Actor *actor; uint8_t counted; } Ref;
@@ -65,6 +69,17 @@ static Actor *make(const char *name) {
         a->xlink[0x78 / 8] = 1;
         a->model[3] = (uint64_t)a->gsys, a->gsys[4] = 1, a->gsys[5] = (uint64_t)a->units, a->units[0] = a->entry, a->entry[0] = a->unit;
         a->unit[0] = (uint64_t)hook_unit_table, a->unit[0xD8 / 8] = a->unit[0xF8 / 8] = (uint64_t)s;
+        if (a->chain) {
+            static const struct { uint16_t length; char text[24]; } names[] = { { 7, "Mt_Body" }, { 20, "Mt_Chain_Transparent" }, { 11, "ns_tex_mtx1" }, { 11, "ns_tex_mtx0" } };
+            ((uint16_t *)a->unit)[0xF6 / 2] = 2, a->unit[0x108 / 8] = (uint64_t)a->materials;
+            a->info[0] = (uint64_t)a->shading, a->shading[0x20 / 8] = (uint64_t)a->params;
+            for (int k = 0; k < 2; k++) {
+                a->params[k][1] = (uint64_t)&names[2 + k], a->params[k][2] = (uint64_t)(24 * k) | 30u << 16;
+                a->made[k][1] = (uint64_t)&names[k], a->made[k][2] = (uint64_t)a->info;
+                a->materials[k][0] = (uint64_t)a->made[k], a->materials[k][5] = 2, a->materials[k][0x48 / 8] = (uint64_t)a->values[k];
+                for (int m = 0; m < 2; m++) a->values[k][6 * m + 1] = a->values[k][6 * m + 2] = 1;
+            }
+        }
         hook_made++;
         return a;
     }
@@ -123,6 +138,11 @@ void hook_show(void *unit, int bone, int on) {
     if (a->state != 4 || bone < 0 || bone >= a->sk.bones) hook_bad++;
     a->shown[bone] = (uint8_t)on, hook_shows++;
 }
+void hook_set_int(void *unit, int material, int param, int value) {
+    Actor *a = (Actor *)((char *)unit - __builtin_offsetof(Actor, unit));
+    if (a->state != 4 || !a->chain || material < 0 || material > 1 || param < 0 || param > 1) { hook_bad++; return; }
+    *(int *)&a->values[material][6 * param] = value, a->told |= 1u << (material * 2 + param);
+}
 typedef struct { int8_t pool, pad; int16_t index; uint32_t id; } Handle;
 void hook_emit(void *xlink, const char *const *name, Handle *handles, int kind) {
     (void)xlink;
@@ -130,4 +150,5 @@ void hook_emit(void *xlink, const char *const *name, Handle *handles, int kind) 
     handles[kind] = (Handle){ (int8_t)kind, 0, 1, 1 };
 }
 uint32_t hook_size = sizeof(Actor), hook_at_unit = __builtin_offsetof(Actor, unit), hook_at_state = __builtin_offsetof(Actor, state),
-         hook_at_shown = __builtin_offsetof(Actor, shown), hook_at_sk = __builtin_offsetof(Actor, sk);
+         hook_at_shown = __builtin_offsetof(Actor, shown), hook_at_sk = __builtin_offsetof(Actor, sk), hook_at_values = __builtin_offsetof(Actor, values),
+         hook_at_told = __builtin_offsetof(Actor, told);

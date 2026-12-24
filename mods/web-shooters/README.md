@@ -72,7 +72,7 @@ Mouse Grab uses the left mouse button too: switch one of them off.
 
 ## Settings
 
-**Swing with: Webs / Hookshot** (not in the 0.1.1 download, not tried in the game yet). Webs is the default. With Hookshot he holds the game's own hookshot in his right
+**Swing with: Webs / Hookshot** (not in the 0.1.1 download; seen in the game as child Link, not yet as an adult). Webs is the default. With Hookshot he holds the game's own hookshot in his right
 hand, and its chain and hook are shot instead of a web, with the chain's own sounds. The swinging is exactly the same, and it is only a look: he isn't given a hookshot, and it
 doesn't matter whether he has one, or whether he is a child. The hookshot comes out with the first shot, stays in his hand while he flies and is gone a quarter of a second
 after he is on his feet. There is one chain, so he swings with one hand, and nothing stays on the wall. It needs Animations and Webs on; if the game doesn't hand

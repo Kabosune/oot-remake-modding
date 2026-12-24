@@ -31,8 +31,8 @@ int web_opt_hookshot = 0;                // settings.c: 0 webs, 1 hookshot
 #define MUZZLE 0.335f                    // m from the grip to where the hook sits (bone Tip_HookShot)
 #define HOOK 0.16f                       // m from the hook's root to a little behind its point: the rest sticks in the wall
 #define LAP 1.5f                         // links the second chain begins inside the first
-enum { LINKS = 60, SLOT_FIND = 0x40, SLOT_SET_LOCAL = 0x58, SLOT_GET_LOCAL = 0x68, SLOT_SHOW = 0x90, SLOT_CALC = 0x298, TABLE_BYTES = 0x330,
-       UNIT_IGNORES_ROOT = 0x48, FAILS = 4 };
+enum { LINKS = 60, SLOT_FIND = 0x40, SLOT_SET_LOCAL = 0x58, SLOT_GET_LOCAL = 0x68, SLOT_SHOW = 0x90, SLOT_SET_INT = 0x108, SLOT_CALC = 0x298, TABLE_BYTES = 0x330,
+       UNIT_IGNORES_ROOT = 0x48, UNIT_MATERIAL_COUNT = 0xF6, UNIT_MATERIALS = 0x108, UNIT_MATERIAL_LIST = 0x110, MATERIAL_BYTES = 0x80, FAILS = 4 };
 #define ASK_LIMIT 10.0f                  // s a request may take
 #define REST 30.0f                       // s of webs after FAILS failures in a row, then it is tried again
 
@@ -61,6 +61,7 @@ static struct {
     void (*set_local)(void *unit, const Mtx *, int bone);
     void (*get_local)(void *unit, Mtx *, V3 *scale, int bone);
     void (*show)(void *unit, int bone, bool);
+    void (*set_int)(void *unit, int material, int param, int value);
     void (*calc)(void *unit, const Mtx *root, const V3 *scale);
     int64_t components;
 } fn;
@@ -213,6 +214,39 @@ static void *ptr_at(void *p, int offset) {
     return p && kae_readable(a, 8) ? *(void **)a : 0;
 }
 
+// A name in a model file: its length in two bytes, then the text.
+static bool named(const char *name, const char *is) {
+    int n = 0;
+    while (is[n]) n++;
+    if (!kae_readable(name, (size_t)n + 3)) return false;
+    for (int i = 0; i <= n; i++) if (name[2 + i] != is[i]) return false;
+    return true;
+}
+
+// The chain's material hides all but its first 0.2 m: a mask lies along the chain, and the game's own animation of it ("ChainExtend")
+// slides it from 0 to 0.5. We put it at the end. These numbers are this model's own copy, so the game's hookshot stays as it is.
+static bool uncover(void *unit) {
+    enum { MATRIX = 30 };                                             // the kind of number: a mode, scale x y, turn, slide x y
+    void *list = ptr_at(unit, UNIT_MATERIAL_LIST);
+    char *all = ptr_at(unit, UNIT_MATERIALS);
+    for (int i = 0, n = *(uint16_t *)((char *)unit + UNIT_MATERIAL_COUNT); i < n && (list || all); i++) {
+        void *material = list ? ptr_at(list, i * 8) : all + i * MATERIAL_BYTES, *made = ptr_at(material, 0);
+        if (!named(ptr_at(made, 8), "Mt_Chain_Transparent")) continue;
+        char *params = ptr_at(ptr_at(ptr_at(made, 0x10), 0), 0x20), *values = ptr_at(material, 0x48);
+        int count = *(uint16_t *)((char *)material + 0x28);
+        for (int k = 0; k < count; k++) {
+            char *param = params + k * 24;                            // +8 name, +0x10 where its value is, +0x12 kind
+            if (!named(ptr_at(param, 8), "ns_tex_mtx0")) continue;
+            char *value = values + *(uint16_t *)(param + 0x10);
+            if (param[0x12] != MATRIX || !values || !kae_readable(value, 24)) return false;
+            ((float *)value)[4] = .5f;
+            fn.set_int(unit, i, k, *(int *)value);                    // the mode stays as it is: this tells the game that they changed
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool take_unit(Prop *p, void *actor) {        // true: its model is ours, now or already
     void *model = ptr_at(ptr_at(ptr_at(actor, (int)fn.components), 0x08), 0x18);    // as in anim.c
     void *unit = ptr_at(ptr_at(ptr_at(model, 0x28), 0), 0);
@@ -222,8 +256,9 @@ static bool take_unit(Prop *p, void *actor) {        // true: its model is ours,
     const uintptr_t *t = ptr_at(unit, 0);
     if (!t || !kae_readable(t - 2, TABLE_BYTES + 16)) return false;
     const struct { int slot; uintptr_t is; } want[] = { { SLOT_FIND, (uintptr_t)fn.find }, { SLOT_SET_LOCAL, (uintptr_t)fn.set_local },
-        { SLOT_GET_LOCAL, (uintptr_t)fn.get_local }, { SLOT_SHOW, (uintptr_t)fn.show }, { SLOT_CALC, (uintptr_t)fn.calc } };
-    for (int i = 0; i < 5; i++) if (t[want[i].slot / 8] != want[i].is) return false;
+        { SLOT_GET_LOCAL, (uintptr_t)fn.get_local }, { SLOT_SHOW, (uintptr_t)fn.show }, { SLOT_SET_INT, (uintptr_t)fn.set_int },
+        { SLOT_CALC, (uintptr_t)fn.calc } };
+    for (int i = 0; i < 6; i++) if (t[want[i].slot / 8] != want[i].is) return false;
     if ((table.from && table.from != t) || ptr_at(unit, UNIT_IGNORES_ROOT)) return false;
 
     static const char *const ROOT = "Root", *const TIP = "Tip_HookShot", *const HEAD = "Head";
@@ -239,7 +274,7 @@ static bool take_unit(Prop *p, void *actor) {        // true: its model is ours,
             fn.get_local(unit, &p->made[i], &scale, p->link0[i]);
         }
         p->spacing = p->made[0].m[3];
-        if (!(p->spacing > .1f && p->spacing < 1)) return false;
+        if (!(p->spacing > .1f && p->spacing < 1) || !uncover(unit)) return false;
         if (p == &props[CHAIN_REST]) {   // this one has no hook: its bone gets no size at all
             int head = fn.find(unit, &HEAD);
             if (head < 0) return false;
@@ -410,6 +445,7 @@ bool web_hook_init(void) {
     GET(set_local, "ModelUnitSetLocal", 0x3596300);
     GET(get_local, "ModelUnitGetLocal", 0x903230);
     GET(show, "ModelUnitSetBoneVisible", 0x3595810);
+    GET(set_int, "ModelUnitSetMaterialInt", 0x3595B40);
     GET(calc, "ModelUnitCalc", 0x2AE300);
 #undef GET
     fn.components = kae_field("Actor.components");

@@ -34,7 +34,7 @@ UNIT_SLOTS = {0x40: ("model_find", 0x735430), 0x58: ("model_set_local", 0x359630
 # The hookshot look: what is put where in main. Read from main and written down in mods/web-shooters/tools/README.md
 HOOK = {"hook_create": 0x372A70, "hook_done": 0x3AAEF60, "hook_failed": 0xB2FB90, "hook_drop": 0xB2FBC0, "hook_cancel": 0xB2FA30, "hook_to_link": 0x26E6500,
         "hook_acquire": 0x13D130, "hook_release": 0xC660, "hook_unlink": 0x20B6F0, "hook_remove": 0x945E80, "hook_transform": 0xC6FD60,
-        "hook_show": 0x3595810, "hook_emit": 0x43FD50}
+        "hook_show": 0x3595810, "hook_set_int": 0x3595B40, "hook_emit": 0x43FD50}
 CREATE_MGR = 0x4E91888
 SKELETONS = json.loads((tm.REPO / "mods" / "web-shooters" / "tools" / "anim" / "link.json").read_text())
 
@@ -178,7 +178,7 @@ class World:
         for name, at in HOOK.items():
             to = self.sym[name]
             self.g.p.write(main + at, struct.pack("<3I", 0xD2800010 | (to & 0xFFFF) << 5, 0xF2A00010 | (to >> 16) << 5, 0xD61F0200))
-        self.q((main + UNIT_TABLE + 0x90, main + HOOK["hook_show"]), (main + CREATE_MGR, self.OUT))
+        self.q((main + UNIT_TABLE + 0x90, main + HOOK["hook_show"]), (main + UNIT_TABLE + 0x108, main + HOOK["hook_set_int"]), (main + CREATE_MGR, self.OUT))
         self.props_first = None
 
     def var(self, name, value=None):
@@ -200,7 +200,8 @@ class World:
             world = struct.unpack(f"<{12 * n}f", g.read(at + sk + 4 + 4 * 128 + 24 * 128 + 48 * 128, 48 * n))
             vis = g.read(at + shown, 128)
             out.append({"chain": bool(chain), "root": world[:12], "bones": [world[k * 12 + 3:k * 12 + 12:4] for k in range(n)],
-                        "head": world[24:36], "shown": bool(vis[0]), "tip": bool(vis[2]), "unit": at + unit, "at": at})
+                        "head": world[24:36], "shown": bool(vis[0]), "tip": bool(vis[2]), "unit": at + unit, "at": at,
+                        "slides": struct.unpack("<24f", g.read(at + self.var("hook_at_values"), 96)), "told": g.u32(at + self.var("hook_at_told"))})
         return out
 
     def game_props(self):
@@ -450,6 +451,8 @@ def check_hook(fakes, files, rays, child):
             return
         assert seen["last"] < 4 or not w.g.rects(), "a web or a marker is drawn as well"
         (body,), chains = [p for p in props if not p["chain"]], [p for p in props if p["chain"]]
+        for c in chains:                                                     # as made only the first 0.2 m of a chain can be seen
+            assert c["slides"] == (0, 1, 1, 0, 0, 0) * 3 + (0, 1, 1, 0, .5, 0) and c["told"] == 8, ("the chain's mask", c["slides"], c["told"])
         if not body["shown"]:
             assert not any(c["shown"] for c in chains) and body["root"][7] < w.drawn[1] - 20, "hidden, but not out of sight"
             return
