@@ -59,6 +59,9 @@ Dark Deku Tree is a romfs mod without Core.
 | [Drunk Mode](mods/drunk-mode/README.md) | [drunk-mode.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/drunk-mode.zip) | The movement stick wobbles; sticks and A / B can be mirrored, flipped or swapped. |
 | [Dark Deku Tree](mods/dark-deku-tree/README.md) | [dark-deku-tree.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/dark-deku-tree.zip) | Inside the Deku Tree with no baked light, ambient light or fog: pitch dark, for Flashlight & Lantern. **No Core needed**, but its files are built from your own dump with `python3 tools/kaegae.py build --romfs <dump>` (see its page). Works in Fritchii on 1.1.1 (22 Nov). |
 
+**A prototype, no download:** [Emotes](mods/emotes/README.md) gives Link a wheel of Fortnite-style dances with music (hold D-pad down). It works in Fritchii on 1.1.1, as child and adult.
+It comes without any dance or song: you make a pack from your own files. GPL-3.0.
+
 Mods install like any exefs mod: copy the zip's `0400486024DEC000` folder into the emulator's
 `load` folder (Fritchii v5.8 and later: `%APPDATA%\fritchii\load\`; Lichii, Eden and older
 Fritchii: `%APPDATA%\eden\load\`), then close and reopen the emulator (Fritchii v6.1 lists new mod folders switched off: switch them on in the game's Add-Ons). Do this for
@@ -104,11 +107,13 @@ say what's wrong with it.
 - [Scenes, scene changes and spawn points](docs/warps.md): how doors / exits name their destination, and all 465 spawn points with coordinates.
 - [Custom maps](docs/custom-maps.md): every file a scene is made of (Inside the Deku Tree as the example), format versions, and the ways in.
 - [Map builder](docs/map-builder.md): make a map of your own from a small text file, and what is checked before you start the game.
+- [The forest course](docs/forest-course.md): a hard swinging course for Web Shooters, built with the map builder. Every leg landed in the game.
 - [Field enemy spawning](docs/enemy-spawning.md): Stalchildren, Leevers and Guay come from ten loose data files (counts, intervals, strong versions).
 - [Event flows](docs/event-flow.md): the 914 cutscene and dialogue scripts (BFEVFL), what actions and flag checks they use, and a table of all 2,422 story flags.
 - [Audio, text, menus and cutscenes](docs/assets-audio-text-ui.md): where each is stored, what can be changed today and with which tools, and what's still unknown.
 - [Tuning data](docs/tuning.md): Link's movement, damage, healing, Epona, songs and the scene / item tables as data files; the script node catalogue; leftover debug modes; how enum hashes work.
 - [Models, skeletons, animations and cloth](docs/assets-models.md): how an actor finds its model and clips, what can be swapped or imported today, and with which tools.
+- [Emote clips](docs/emote-clips.md): how two GTA VI mods store Fortnite dances, and tools that turn dances and songs you have into a pack for the Emotes mod. None included.
 - [Animation graphs](docs/asb.md): the ASB format (version 0x41B), how a playback rate is attached, rules for editing by hand.
 - [Rays and Link's state](docs/physics-rays.md): asking the physics what is in a line and which actor it is, what Link is busy with, turning him, the system's clock (found for Web Shooters, which uses them in the game).
 - [Dynamic lights](docs/lights.md): the LocationalLight manager (point, spot and Navi's lights), a light's fields, making one at run time, how far lights reach, and Navi's glow.
@@ -146,6 +151,8 @@ tools/asbtool.py           read and check animation graphs (AS/*.root.asb)
 tools/rstb_set.py          raise entries in the resource size table for romfs mods whose files grew
 tools/kaemap.py            build a custom map from a text file (maps/), check it, draw a preview
 tools/kaeblocks.py         turn a Minecraft-style world (.glb) into a block map for kaemap.py
+tools/emoteclip.py         turn an emote clip you have (.vian) into a neutral JSON clip and check it
+tools/emotepack.py         turn a folder of your own dances and songs into a pack for the Emotes mod
 tools/gen_commands.py      regenerate the script-command table from a flat main
 tools/ghidra_label_commands.py  name those functions in Ghidra
 api/                       KaeGae, the proposed modding standard: the design, Core (api/core), its API (api/include)
@@ -183,8 +190,8 @@ themselves to it.
 
 Licences: MIT ([LICENSE](LICENSE)), except `mods/slopped-up-sloperina/`, which is sloperinaGZ's code
 and stays GPL-3.0 ([its LICENSE](mods/slopped-up-sloperina/LICENSE)), `mods/web-shooters/`, a port of a GPL-3.0
-mod ([its LICENSE](mods/web-shooters/LICENSE)), and `mods/movement-styles/`, which uses a part of it
-([its LICENSE](mods/movement-styles/LICENSE)).
+mod ([its LICENSE](mods/web-shooters/LICENSE)), and `mods/movement-styles/` and `mods/emotes/`, which use parts of that port and are GPL-3.0 too
+([LICENSE](mods/movement-styles/LICENSE), [LICENSE](mods/emotes/LICENSE)).
 
 An unofficial fan project, not affiliated with or endorsed by Nintendo. The Legend of Zelda and
 Ocarina of Time are trademarks of Nintendo.

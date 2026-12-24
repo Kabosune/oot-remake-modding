@@ -117,6 +117,20 @@ bank (**checked**).
 - **Author (ootrr):** battle music is `BgmName` in `BattlePresentationParam`, in the enemy's actor pack.
 - Song notes for the ocarina: [tuning.md](tuning.md).
 
+### Turning the game's music down from a mod
+
+The game does it by "ducking": named reasons, each with a list of sound groups and how far down they go. Every request adds one to the reason's count and every release takes one away, so
+mods and the game don't undo each other. In 1.1.1 (**checked** in the code of the commands `SeqOneShotRequestDucking` `0x832faf90` and `SeqOneShotReleaseDucking` `0x832fa2c0`, and in the game by the
+[Emotes prototype](../mods/emotes/README.md) on 23 December 2026):
+
+- The manager is `[S+0x60]` with `S = [[0x84ca06d0]]` (a pointer to a pointer). Check every step for null.
+- Down: `0x80d41a00(manager, const char **name)`. Back: `0x81019230(manager, const char **name, bool at_once)`. `0x80f5a940` sets the count to 0 whoever asked: leave it alone.
+- The reason's object has its count at `+0xF0` and flags at `+0xE8` (bit 1 = in use).
+- The names are the keys of `ManualDucking` in `Sound/Group/GroupSetting.Product.111.byml.zs` (a big-endian BYML), in UTF-8. `Dm:Bgmミュート(即フェード)` takes all music
+  to 0 in 0.2 s and brings it back in 2 s; `オカリナ演奏中` (the ocarina is played) does it in 1.5 and 0.8 s.
+
+A mod can also play sound of its own: the game's sdk lets it open one more `nn::audio` output stream, 48 kHz, 16 bit, stereo ([music.c](../mods/emotes/src/music.c)).
+
 ### Mods to learn from
 
 [Raise BGM Volume](https://gamebanana.com/mods/753490) by Resoami (one volume file),

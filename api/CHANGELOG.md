@@ -11,10 +11,33 @@ one (0.8.1, 0.8.2, ...). 1.0 comes when the basics won't need a redesign (the mo
 event and settings shapes, how mods are loaded, real hardware, the 1.0.0 symbol pack), not when
 every feature is in: after 1.0, new Cores never break older mods.
 
+## Movement Styles 0.2.0: jumping (23 December 2026; passes its tests, not tried in the game yet, no download)
+
+Played by hand, 0.1.3 felt as if Link was stuck to the floor. Now he jumps as high uphill as on flat ground, presses aren't lost while the game has him, holding jump hops on in every style,
+and with Web Shooters on X jumps. Core and Web Shooters don't change. Details in the [mod's README](../mods/movement-styles/README.md#changes).
+
 ## Movement Styles 0.1.0: a new mod (22 December 2026; passes its tests, not tried in the game, no download yet)
 
 [Movement Styles](../mods/movement-styles/README.md) (`kabosune.movement-styles`): the movement of Quake, bunny hopping, Apex Legends and Deadlock for Link, with portable-mods' own solver.
 GPL-3.0. Made for the released Core 0.9.4, on 1.1.1 only.
+
+## Emotes 0.3.0: a wheel and music (23 December 2026; works in Fritchii on 1.1.1; no download)
+
+[Emotes](../mods/emotes/README.md) now has a wheel of eight dances a page, read from `kaegae/emotes/` on the SD card, and plays a song with each. No dance or song comes with it. Core doesn't change.
+
+- Hold D-pad down (it was L + X, but L alone opens the game's item bar), pick with a stick, let go. B cancels, R turns the page.
+- The song is streamed from the card and leads the dance. The game's own music is turned down meanwhile. Settings for both, and for the volume.
+- D-pad down is only taken from the game when the wheel can open. In a talk, a menu, on Epona and so on the game gets it.
+- If a song stops halfway he dances on and the game's own music comes back.
+- It stays off in Longshot, where it can't read its files yet, and on 1.0.0. Both are only tested outside the game.
+- Now under GPL-3.0: parts of it come from Web Shooters.
+- He no longer dances with a bomb or anything else in his hands.
+- His rest pose is read from the running game, so `link_rest.h` and its numbers are gone.
+
+## Emotes 0.2.0: a prototype (23 December 2026; works in Fritchii on 1.1.1; no download)
+
+[Emotes](../mods/emotes/README.md) (`kabosune.emotes`) plays one emote on Link's own bones, on the released Core 0.9.4. No animation comes with it. Core doesn't change.
+In the game: child and adult Link, his feet stay put, and he goes back to normal when he moves, fights, is hurt or a menu opens. Known flaw: it also starts while he holds a bomb.
 
 ## Web Shooters 0.1.1: a new mod (22 December 2026; works in Fritchii on 1.1.1; `releases/web-shooters.zip`)
 

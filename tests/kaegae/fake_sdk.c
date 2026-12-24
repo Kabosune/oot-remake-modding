@@ -171,12 +171,15 @@ EXPORT void *sdk_other_hook(const char *name) {
     return nvnBootstrapLoader(name);
 }
 
-// ---- files: the SD card holds one file, the settings file, in memory ----
+// ---- files: the SD card holds the settings file, in memory, and more files that can only be read ----
 #ifndef OLD_SDK   // the old system has no file functions at all
 typedef struct { void *handle; } file_t;
 EXPORT char sdk_file[16384];
 EXPORT int sdk_file_len = -1;            // -1: no file yet
+EXPORT struct { char path[96]; const char *data; int64_t size; } sdk_extra[80];      // the other files; a test fills them in
+EXPORT int sdk_extra_count, sdk_extra_open, sdk_extra_broken;     // how many are open now; 1: every read of them fails
 EXPORT int sdk_mounts, sdk_writes, sdk_auto_abort = 1, sdk_mount_result;
+EXPORT int sdk_never_aborts, sdk_aborts;   // mod threads that switched it off for themselves; missing files that would have stopped the game
 static const char settings_path[] = "kaesd:/kaegae/settings.txt";
 EXPORT uint32_t _ZN2nn2fs19MountSdCardForDebugEPKc(const char *name) { (void)name; sdk_mounts++; return (uint32_t)sdk_mount_result; }
 EXPORT int sdk_cache_mounts, sdk_cache_index = -1;
@@ -189,17 +192,29 @@ EXPORT uint32_t _ZN2nn2fs10CreateFileEPKcl(const char *path, long size) {
     return 0;
 }
 EXPORT uint32_t _ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci(file_t *out, const char *path, int mode) {
-    if (!same(path, settings_path) || sdk_file_len < 0)
+    for (int i = 0; i < sdk_extra_count; i++)
+        if (same(path, sdk_extra[i].path)) {
+            out->handle = (void *)(uintptr_t)(i + 2);
+            sdk_extra_open++;
+            return 0;
+        }
+    if (!same(path, settings_path) || sdk_file_len < 0) {
+        sdk_aborts += sdk_auto_abort && !sdk_never_aborts;
         return 0x202;   // path not found
+    }
     (void)mode;
     out->handle = (void *)1;
     return 0;
 }
 EXPORT uint32_t _ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvm(unsigned long *got, file_t f, long at, void *to, unsigned long size) {
-    (void)f;
+    int extra = (int)(uintptr_t)f.handle - 2;
+    const char *from = extra >= 0 ? sdk_extra[extra].data : sdk_file;
+    long len = extra >= 0 ? sdk_extra[extra].size : sdk_file_len;
+    if (extra >= 0 && sdk_extra_broken)
+        return 0x202;
     unsigned long n = 0;
-    for (; n < size && at + (long)n < sdk_file_len; n++)
-        ((char *)to)[n] = sdk_file[at + n];
+    for (; n < size && at + (long)n < len; n++)
+        ((char *)to)[n] = from[at + n];
     *got = n;
     return 0;
 }
@@ -222,6 +237,59 @@ EXPORT uint32_t _ZN2nn2fs9WriteFileENS0_10FileHandleElPKvmRKNS0_11WriteOptionE(f
     sdk_writes++;
     return 0;
 }
-EXPORT void _ZN2nn2fs9CloseFileENS0_10FileHandleE(file_t f) { (void)f; }
+EXPORT void _ZN2nn2fs9CloseFileENS0_10FileHandleE(file_t f) { sdk_extra_open -= (uintptr_t)f.handle >= 2; }
+EXPORT uint32_t _ZN2nn2fs11GetFileSizeEPlNS0_10FileHandleE(long *out, file_t f) {
+    int extra = (int)(uintptr_t)f.handle - 2;
+    *out = extra >= 0 ? sdk_extra[extra].size : sdk_file_len;
+    return 0;
+}
 EXPORT void _ZN2nn2fs19SetEnabledAutoAbortEb(int on) { sdk_auto_abort = on; }
+EXPORT void _ZN2nn2fs23ScopedAutoAbortDisablerC1Ev(uint64_t *before) { *before = 1; sdk_never_aborts++; }
+#endif
+
+// ---- threads and an audio stream, for the mods that have them (tests/test_emotes.py runs the threads itself, a turn at a time) ----
+#ifdef WITH_STREAMS
+EXPORT struct { void (*fn)(void *); void *arg; char *stack; size_t size; int priority, started; void *thread; } sdk_threads[4];
+EXPORT int sdk_thread_count, sdk_thread_result, sdk_stream_result;
+EXPORT int _ZN2nn2os12CreateThreadEPNS0_10ThreadTypeEPFvPvES3_S3_mi(void *t, void (*fn)(void *), void *arg, void *stack, size_t size, int priority) {
+    if (sdk_thread_result || sdk_thread_count == 4 || (uintptr_t)stack & 0xFFF || size & 0xFFF)
+        return sdk_thread_result ? sdk_thread_result : 0x1;
+    sdk_threads[sdk_thread_count].fn = fn, sdk_threads[sdk_thread_count].arg = arg, sdk_threads[sdk_thread_count].stack = stack;
+    sdk_threads[sdk_thread_count].size = size, sdk_threads[sdk_thread_count].priority = priority, sdk_threads[sdk_thread_count++].thread = t;
+    return 0;
+}
+EXPORT void _ZN2nn2os11StartThreadEPNS0_10ThreadTypeE(void *t) {
+    for (int i = 0; i < sdk_thread_count; i++)
+        if (sdk_threads[i].thread == t)
+            sdk_threads[i].started = 1;
+}
+EXPORT void _ZN2nn2os20SetThreadNamePointerEPNS0_10ThreadTypeEPKc(void *t, const char *name) { (void)t; (void)name; }
+EXPORT void _ZN2nn2os11SleepThreadENS_8TimeSpanE(int64_t ns) { (void)ns; }
+
+EXPORT int16_t sdk_sound[1 << 14][2];          // what was written to the stream, round and round
+EXPORT unsigned sdk_sound_count;
+EXPORT int sdk_stream_room, sdk_stream_queued, sdk_stream_opens;
+EXPORT int _ZN2nn5audio29GetDefaultVirtualOutputDeviceEPNS0_15AudioDeviceNameE(char *name) { name[0] = 'd'; return 0; }
+EXPORT int _ZN2nn5audio16OpenOutputStreamEPNS0_16OutputStreamTypeEPNS_2os11SystemEventEPvmRKNS0_15AudioDeviceNameERKNS0_12StreamFormatEii(
+        void *stream, void *event, void *buffer, size_t size, const char *device, const int *format, int frames, int start_at) {
+    (void)stream; (void)event;
+    if (sdk_stream_result)
+        return sdk_stream_result;
+    if (!buffer || (uintptr_t)buffer & 0xFFF || size < (size_t)frames * 4 || device[0] != 'd' || format[0] != 2 || format[1] != 2 || format[2] != 48000 || start_at > frames)
+        return 0x99;
+    sdk_stream_room = frames, sdk_stream_opens++;
+    return 0;
+}
+EXPORT int _ZN2nn5audio17StartOutputStreamEPNS0_16OutputStreamTypeE(void *s) { (void)s; return 0; }
+EXPORT void _ZN2nn5audio17CloseOutputStreamEPNS0_16OutputStreamTypeE(void *s) { (void)s; }
+EXPORT int _ZN2nn5audio29GetOutputStreamFreeFrameCountEPKNS0_16OutputStreamTypeE(const void *s) { (void)s; return sdk_stream_room - sdk_stream_queued; }
+EXPORT int _ZN2nn5audio17WriteOutputStreamEPNS0_16OutputStreamTypeEPKvi(void *s, const int16_t *from, int n) {
+    (void)s;
+    if (n > sdk_stream_room - sdk_stream_queued)
+        n = sdk_stream_room - sdk_stream_queued;
+    for (int i = 0; i < n; i++, sdk_sound_count++)
+        sdk_sound[sdk_sound_count % (1 << 14)][0] = from[2 * i], sdk_sound[sdk_sound_count % (1 << 14)][1] = from[2 * i + 1];
+    sdk_stream_queued += n;
+    return n;
+}
 #endif

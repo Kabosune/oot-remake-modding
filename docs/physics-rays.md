@@ -62,7 +62,7 @@ own code sets them.
 
 | Bits | Meaning |
 |---|---|
-| `0x4` | lifting, carrying, throwing |
+| `0x4` | lifting, carrying, throwing. **Not a bomb held over his head:** the whole word stayed 0 for that (child Link, 23 December 2026). Use his lifter, below |
 | `0x8`, `0x20000000` | a reaction: hurt, eaten, falling into the abyss, dying |
 | `0x10` | many ordinary ones (falling, crawling, doors): no use as a test |
 | `0x200`, `0x4000` | climbing, ladders |
@@ -75,8 +75,11 @@ The u32 after it, `+0xE50`, tells the two sorts of actions apart: `0x100` for wa
 on his feet, `0x40200` the whole time on a ladder, where `+0xE4C` is 0.
 
 - **An event or a talk is running:** `[EventMgr+0x68]` isn't 0 (`EventMgrPtr` in the symbol pack).
-- **Riding:** bit 3 of the u16 at `+0x58A` of the object `0x84e9cfa8` points to.
+- **Riding:** bit 3 of the u16 at `+0x58A` of the object `0x84e9cfa8` points to. Seen in the game on Epona, and gone after getting off (Emotes, 23 December 2026).
 - **Dead:** the s32 at `[[components+0x2B8]+0x1C10]+8` is 0 or less.
+- **Something in his hands:** the u32 at `[components+0x2C8]+0x2B0`, his lifter's state. 0 = nothing, 2 = only lifting, others = busy with a thing. Read in the commands
+  `QueryLifterIsStateNothing` (`0x82a6bd70`), `QueryLifterIsStateOnlyLifting` (`0x82a6bfc0`) and `QueryLifterIsStateBindWithLiftable` (`0x82a6bb80`) of 1.1.1.
+  Seen in the game with a bomb and a chicken in his hands ([Emotes](../mods/emotes/README.md), 23 December 2026).
 - **On the ground:** results = `[controller+0x48]`, slot = u32 at `results+0x58` (0 to 2), and the u32 at `[results+0x40+8*slot]+0x10` is 0.
 
 ## Water
@@ -118,12 +121,12 @@ In both packs of the source, which is numbered Core 0.9.5 (not released: the new
 |---|---|---|
 | `PhysicsRayCast` | `0x80e86730` | high: three callers read the same way |
 | `vtable.RayQuery`, `vtable.RayFilter` | `0x8499fba0`, `0x84c51470` | high: the same callers |
-| `RidingPtr` | `0x84e9cfa8` | medium |
+| `RidingPtr` | `0x84e9cfa8` | high: seen in the game |
 | `XLinkSearchAndEmit`, `ELinkHandleFade`, `SLinkHandleFade` | `0x8045fd50`, `0x807dd920`, `0x807ec800` | high: how they were found is in [the webs' notes](../mods/web-shooters/tools/README.md), checked again in the dump |
 | `XLinkEventPools`, `XLinkEventPoolStrides` | `0x84ea41b0`, `0x84ea41c0` | high: both fade functions read them |
 | `ActorCreateRequest`, `ActorCreateMgrPtr`, `ActorTreeMgrPtr` | `0x80392a70`, `0x84eb1888`, `0x84eb0d90` | medium; only for the real webs, which are off |
 | `ModelUnitFindBone`, `ModelUnitSetLocal`, `ModelUnitGetLocal`, `ModelUnitGetWorld`, `ModelUnitCalcWorld` | `0x80755430`, `0x835b6300`, `0x80923230`, `0x803a1360`, `0x802ce300` | high for what they do: slots `0x40`, `0x58`, `0x68`, `0x78`, `0x298` of the table `0x84b41960`; that Link's body goes through the last one each frame hasn't been seen |
-| fields of Link's component, the body and the actor, as above | | status bits high, event and riding medium |
+| fields of Link's component, the body and the actor, as above | | status bits, event and riding high |
 
 ## Link's bones
 
@@ -131,3 +134,5 @@ In both packs of the source, which is numbered Core 0.9.5 (not released: the new
 (`gsys::ModelUnit`, function table `0x84b41960`, `0x330` bytes; two more classes, `0x84c28cc8` and `0x84c772e0`, have the same five functions). A unit has its
 skeleton at `+0xF8` (`+0x18` local matrices, `0x60` bytes each; `+0x20` world matrices, `0x40` bytes each) and what `FindBone` looks in at `+0xD8`. If `+0x48` isn't
 0, `CalcWorld` ignores the root it is given. Found from the event query `ModelGetBoneLocalMatrix` (name `0x82a82640`, code `0x82a82420`).
+The [Emotes prototype](../mods/emotes/README.md#how-it-works) writes his 50 body and finger joints this way in the game, on child and adult Link: the finished bones are the ones asked for
+(0.00 degrees off, 23 December 2026), and cap, cloth, sword and shield follow. Which bones hang on what is listed there.
