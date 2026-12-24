@@ -72,7 +72,8 @@ own code sets them.
 | `0x40000000` | gliding with an animal, swim dash |
 
 The u32 after it, `+0xE50`, tells the two sorts of actions apart: `0x100` for walking, standing and falling, `0x200` for those that move him their own way. Seen in the game: `0x40100`
-on his feet, `0x40200` the whole time on a ladder, where `+0xE4C` is 0.
+on his feet, `0x40200` the whole time on a ladder, where `+0xE4C` is 0. The game's own jump (X) sets `0x200` too, for about 0.6 s: in a player's log the spells of it begin together with
+the jumps Adventure Log counts (23 December 2026). A roll didn't show there.
 
 - **An event or a talk is running:** `[EventMgr+0x68]` isn't 0 (`EventMgrPtr` in the symbol pack).
 - **Riding:** bit 3 of the u16 at `+0x58A` of the object `0x84e9cfa8` points to. Seen in the game on Epona, and gone after getting off (Emotes, 23 December 2026).
@@ -81,6 +82,13 @@ on his feet, `0x40200` the whole time on a ladder, where `+0xE4C` is 0.
   `QueryLifterIsStateNothing` (`0x82a6bd70`), `QueryLifterIsStateOnlyLifting` (`0x82a6bfc0`) and `QueryLifterIsStateBindWithLiftable` (`0x82a6bb80`) of 1.1.1.
   Seen in the game with a bomb and a chicken in his hands ([Emotes](../mods/emotes/README.md), 23 December 2026).
 - **On the ground:** results = `[controller+0x48]`, slot = u32 at `results+0x58` (0 to 2), and the u32 at `[results+0x40+8*slot]+0x10` is 0.
+
+## The jump button
+
+The option **Swap Jump Controls** is the bool `IsChangeJumpButton` (hash `0x3B0FC63F`) of the save data's struct `OptionData` (`0x834D9D9E`). `0x827bd5b0` on 1.1.1 is a plain reader of it:
+`GameDataFindStruct(mgr, &key, 0x834D9D9E)`, then `GameDataGetBool(mgr, &out, &key, 0x3B0FC63F)`, both in Core's names; the key is 16 zero bytes before the call. Where buttons become
+actions (`0x80594cbc`), B gives `0x4020` and X `0x8001` without it, `0x4001` and `0x8020` with it: jump (bit 0) and put away (bit 5) change places. Read from the code; Movement Styles
+asks for it, which hasn't been seen in the game yet.
 
 ## Water
 

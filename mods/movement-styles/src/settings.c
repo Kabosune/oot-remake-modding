@@ -13,23 +13,28 @@
 
 static void changed(KaeItem *item, void *user);
 static void now(KaeItem *item, void *user);
+static void bound(KaeItem *item, void *user);
 
 static const char *const STYLES[] = { "Quake", "Quake CPMA", "Bhop (Half-Life)", "Apex Legends", "Deadlock", "Everything" };   // in qm_preset_id_t's order
+static const char *const JUMPS[] = { "The game's own jump button", "The one set above" };
+static const char *const CROUCHES[] = { "The game's put away button", "The one set above" };
 static const char *const HOPS[] = { "On", "Only in the styles that had it", "Off" };
 static const char *const MOVES[] = { "By position", "By velocity" };
 static const char *const READOUTS[] = { "Off", "Speed", "Speed and details" };
 
-enum { ON, STYLE, TOGGLE, NEXT, JUMP, CROUCH, SPECIAL, JUMP2, ACTION, TARGET, KEYS, HELP, FLICK, HOP, HEIGHT, TOP, SIZE, CLIMB, GLIDE, GRAPPLE, DAMAGE, READOUT, MOVE, TURN, DETAILS, COUNT };
+enum { ON, STYLE, TOGGLE, NEXT, JUMP, CROUCH, SPECIAL, JUMP_OWN, CROUCH_OWN, JUMP2, ACTION, TARGET, KEYS, HELP, FLICK, HOP, HEIGHT, TOP, SIZE, CLIMB, GLIDE, GRAPPLE, DAMAGE, READOUT, MOVE, TURN, DETAILS, COUNT };
 static KaeItem items[] = {
     [ON]       = { KAE_ACTION, "Switch on / off now", "The same as the buttons below. It starts switched off.", 0, 0, 0, 0, 0, 0, 0, 0, now, 0 },
     [STYLE]    = PICK("Style", "How Link moves while it is on.", QM_PRESET_HALF_LIFE, QM_PRESET_COUNT - 1, STYLES),
     [TOGGLE]   = BIND("On / off", "Also F3.", KAE_L | KAE_DOWN),
     [NEXT]     = BIND("Next style", 0, KAE_L | KAE_UP),
-    [JUMP]     = BIND("Jump (hold to hop on)", "Also Space and the mouse wheel down. The game doesn't see it while it is on.", KAE_ZR),
-    [CROUCH]   = BIND("Crouch / slide", "Also C and left Ctrl. The game doesn't see it while it is on.", KAE_R),
-    [SPECIAL]  = BIND("Grapple / dash / ledge boost", "Also Q. Only the styles that have one of them take it from the game.", KAE_L),
-    [JUMP2]    = BIND("Jump while another mod has that button", "Web Shooters shoot with ZR: then this one jumps, and only then the game doesn't see it.", KAE_X),
-    [ACTION]   = BIND("The game's action button", "On the ground it gives Link back to the game for a moment.", KAE_A),
+    [JUMP]     = { KAE_BINDING, "Jump (hold to hop on)", "The game's own: X, or B with its option Swap Jump Controls. Also Space and the wheel down.", 0, 0, 0, 0, 0, 0, KAE_X, KAE_X, bound, 0 },
+    [CROUCH]   = { KAE_BINDING, "Crouch / slide", "The game's put away: B, or X with Swap Jump Controls. Only while he moves. Also C, left Ctrl.", 0, 0, 0, 0, 0, 0, KAE_B, KAE_B, bound, 0 },
+    [SPECIAL]  = BIND("Grapple / dash / ledge boost", "Also Q. Only styles that have one take it from the game; R still opens the item bar.", KAE_L),
+    [JUMP_OWN] = PICK("Jump is on", "Goes by itself to the one above when you pick a button there.", 0, 1, JUMPS),
+    [CROUCH_OWN] = PICK("Crouch is on", "Goes by itself to the one above when you pick a button there.", 0, 1, CROUCHES),
+    [JUMP2]    = BIND("Jump while another mod has that button", "Only then, and only if it is free itself; else the mod finds another. The screen says which.", KAE_X),
+    [ACTION]   = BIND("The game's action button", "On the ground it gives Link back for a moment. Held to dash, only until he runs.", KAE_A),
     [TARGET]   = BIND("The game's targeting button", "On the ground Link is the game's while it is held, shield included.", KAE_ZL),
     [KEYS]     = TOG("Keyboard and mouse keys", "Off: only the buttons above and the keys you give them.", 1),
     [HELP]     = TOG("Air strafe help for the stick", "Push the stick where you want to go; it turns the view for you.", 1),
@@ -62,6 +67,28 @@ static void changed(KaeItem *item, void *user) {
     mv_tune = (MvTune){ .style = value(STYLE), .size = (float)value(SIZE) / 100, .top = (float)value(TOP), .glide_help = (float)value(GLIDE) / 1000,
                         .auto_hop = value(HOP) == 0 ? 1 : value(HOP) == 1 ? -1 : 0, .jump = (float)value(HEIGHT) / 100, .strafe_help = items[HELP].value, .stick_taps = items[FLICK].value,
                         .climb = items[CLIMB].value, .grapple = items[GRAPPLE].value, .fall_damage = items[DAMAGE].value, .details = items[DETAILS].value };
+}
+
+// ---- his buttons follow the game's ----
+// Versions before 0.2.1 had jump on ZR and crouch on R and wrote that into the settings file. Read from there (no menu is open) these two are the
+// old defaults, not a choice. Anything else is one, and so is every button picked in the menu.
+static void bound(KaeItem *item, void *user) {
+    (void)user;
+    bool jump = item == &items[JUMP], old = !kae_menu_open() && item->binding == (jump ? KAE_ZR : KAE_R);
+    items[jump ? JUMP_OWN : CROUCH_OWN].value = !old && item->binding != item->def_binding;
+}
+
+static uint64_t game_jump = KAE_X;
+
+void settings_game_buttons(bool swapped) {
+    uint64_t jump = swapped ? KAE_B : KAE_X, away = swapped ? KAE_X : KAE_B;
+    KaeItem *j = &items[JUMP], *c = &items[CROUCH];
+    j->def_binding = jump, c->def_binding = away;
+    game_jump = jump;
+    if (!items[JUMP_OWN].value)
+        j->binding = items[CROUCH_OWN].value && c->binding == jump ? away : jump;       // never both on one button
+    if (!items[CROUCH_OWN].value)
+        c->binding = j->binding == away ? jump : away;
 }
 
 bool settings_start(void) {
@@ -134,29 +161,49 @@ static bool held(int item, const KaeInput *seen, const KaeInput *real) {
 static bool whole(uint64_t mask, const KaeInput *in) { return mask && (in->buttons & mask) == mask; }
 enum { DPAD = KAE_LEFT | KAE_UP | KAE_RIGHT | KAE_DOWN };
 
-static bool jump_taken;                         // at its last press another mod kept the jump button for itself
-bool settings_jump_taken(void) { return jump_taken; }
-uint64_t settings_jump_buttons(void) { return items[JUMP].binding; }
+// ---- another mod has the jump button (it was set to ZR, and Web Shooters are on): a free one jumps meanwhile ----
+static uint64_t others;                         // of the buttons below, those another mod kept for itself at their last press
+static uint64_t second_jump(void) {             // 0: the first one is free
+    uint64_t jump = items[JUMP].binding, free[] = { items[JUMP2].binding, game_jump, KAE_ZR, KAE_L3 };
+    if (!jump || (others & jump) != jump)
+        return 0;
+    for (unsigned i = 0; i < sizeof free / sizeof *free; i++)
+        if (free[i] && free[i] != jump && !(free[i] & others) && free[i] != items[CROUCH].binding && free[i] != items[SPECIAL].binding)
+            return free[i];
+    return 0;
+}
 
-static const char *button_name(uint64_t b) {
+// Only at a press, and only when nothing else is kept from the game: a web that has Link, or the emote wheel, takes all buttons for a while, and that
+// says nothing about this one.
+static void look_for_taken(const KaeInput *seen, const KaeInput *real, bool his_own) {
+    static uint64_t before;
+    uint64_t fresh = real->buttons & ~before, kept = real->buttons & ~seen->buttons & 0xFFFF;
+    before = real->buttons;
+    uint64_t each[] = { items[JUMP].binding, items[JUMP2].binding, game_jump, KAE_ZR, KAE_L3 };
+    for (unsigned i = 0; i < sizeof each / sizeof *each; i++)
+        if (whole(each[i], seen))
+            others &= ~each[i];
+        else if (whole(each[i], real) && fresh & each[i] && his_own && !(kept & ~each[i]))
+            others |= each[i];
+}
+
+bool settings_jump_moved(void) { return second_jump() != 0; }
+bool settings_jump_seen(const KaeInput *seen) { return whole(second_jump() ? second_jump() : items[JUMP].binding, seen); }
+const char *settings_jump_name(void) {
     static const struct { uint64_t bit; const char *name; } NAMES[] = {
         { KAE_A, "A" }, { KAE_B, "B" }, { KAE_X, "X" }, { KAE_Y, "Y" }, { KAE_L3, "L3" }, { KAE_R3, "R3" }, { KAE_L, "L" }, { KAE_R, "R" }, { KAE_ZL, "ZL" }, { KAE_ZR, "ZR" },
         { KAE_LEFT, "D-pad left" }, { KAE_UP, "D-pad up" }, { KAE_RIGHT, "D-pad right" }, { KAE_DOWN, "D-pad down" } };
+    uint64_t b = second_jump() ? second_jump() : items[JUMP].binding;
     for (unsigned i = 0; i < sizeof NAMES / sizeof *NAMES; i++)
         if (NAMES[i].bit == b)
             return NAMES[i].name;
-    return b ? "your other buttons" : "Space (no button is set)";
-}
-const char *settings_jump_name(void) { return button_name(items[jump_taken ? JUMP2 : JUMP].binding); }
-
-static bool in_use(int item) {                  // of the style's buttons: is it one now?
-    return item == SPECIAL ? settings_has_special() : item == JUMP2 ? jump_taken : true;
+    return "your own choice of buttons";
 }
 
-unsigned settings_held(const KaeInput *seen, const KaeInput *real) {
-    if (whole(items[JUMP].binding, real))
-        jump_taken = !whole(items[JUMP].binding, seen);
-    unsigned out = keys_now | (held(TOGGLE, seen, real) ? KEY_TOGGLE : 0) | (held(NEXT, seen, real) ? KEY_STYLE : 0) | (held(JUMP, seen, real) || (jump_taken && held(JUMP2, seen, real)) ? KEY_JUMP : 0) |
+unsigned settings_held(const KaeInput *seen, const KaeInput *real, bool his_own) {
+    look_for_taken(seen, real, his_own);
+    uint64_t second = second_jump();
+    unsigned out = keys_now | (held(TOGGLE, seen, real) ? KEY_TOGGLE : 0) | (held(NEXT, seen, real) ? KEY_STYLE : 0) | (held(JUMP, seen, real) || (whole(second, real) && whole(second, seen)) ? KEY_JUMP : 0) |
                    (held(CROUCH, seen, real) ? KEY_CROUCH : 0);
     if (held(SPECIAL, seen, real) && !(real->buttons & DPAD & ~items[SPECIAL].binding))     // L with the D-pad is a combination, of this mod or another
         out |= KEY_SPECIAL;
@@ -169,17 +216,20 @@ unsigned settings_asked(void) {
     return asked ? KEY_TOGGLE : 0;
 }
 
-// What the game doesn't get to see: a combination while all of it is held, and the style's buttons while it is on.
-void settings_hide(KaeInput *seen, const KaeInput *real, bool on, bool style_buttons, bool targeting) {
-    static uint64_t left, before;               // held when he became the game's (hopping into water): no new press for the game, until let go
-    static bool styled;
+// What the game doesn't get to see: a combination while all of it is held, and the style's buttons while it is on. The crouch button only while the
+// mod moves him, so standing still it puts his things away as always.
+void settings_hide(KaeInput *seen, const KaeInput *real, bool on, bool style_buttons, bool holding, bool targeting) {
+    static uint64_t left, before;               // held when they stopped being the style's (hopping into water): no new press for the game, until let go
+    uint64_t mine = 0;
+    if (style_buttons && !kae_menu_open())
+        for (int i = JUMP; i <= SPECIAL; i++)
+            if (whole(items[i].binding, real) && (i != CROUCH || holding) && (i != SPECIAL || settings_has_special()))
+                mine |= items[i].binding;
+    if (style_buttons && !kae_menu_open() && whole(second_jump(), real))
+        mine |= second_jump();
     if (real->connected && (real->controller == 0 || real->controller == 0x20)) {
-        if (styled && !style_buttons)
-            for (int i = JUMP; i <= JUMP2; i++)
-                if (whole(items[i].binding, real) && in_use(i))
-                    left |= items[i].binding & before;
-        left = targeting ? 0 : left & real->buttons;
-        styled = style_buttons, before = real->buttons;
+        left = (left | (before & ~mine)) & real->buttons & (targeting ? items[JUMP].binding | second_jump() : ~0ull);
+        before = mine;
     }
     seen->buttons &= ~left;
     if (kae_menu_open())
@@ -188,9 +238,5 @@ void settings_hide(KaeInput *seen, const KaeInput *real, bool on, bool style_but
         seen->buttons &= ~items[TOGGLE].binding;
     if (on && whole(items[NEXT].binding, real))
         seen->buttons &= ~items[NEXT].binding;
-    if (!style_buttons)
-        return;
-    for (int i = JUMP; i <= JUMP2; i++)
-        if (whole(items[i].binding, real) && in_use(i))
-            seen->buttons &= ~items[i].binding;
+    seen->buttons &= ~mine;
 }

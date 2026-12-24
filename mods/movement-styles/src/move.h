@@ -44,6 +44,7 @@ typedef struct {
     bool keys;                  // the stick is a keyboard's: on or off, so its edges are key presses
     bool jump, crouch, special; // held
     unsigned pressed;           // MV_TOUCH_ bits: pressed since the last frame
+    bool jump_theirs;           // the game saw that jump press too, so it may start its own jump
     int taps;                   // the mouse wheel: this many taps of the forward key
     bool act, target;           // the game's action button / its targeting button is held
     bool on;

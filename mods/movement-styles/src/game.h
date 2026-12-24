@@ -41,20 +41,22 @@ V3 game_facing(void);
 void game_turn(V3 fwd);                                       // only his heading
 void game_clear_fall(void);                                   // what he has fallen so far counts as nothing
 const char *game_busy(void);                                  // why Link isn't free, or null
+int game_jump_swapped(void);                                  // the option Swap Jump Controls: 0 or 1, -1 = can't be read
 void game_forget(void);                                       // Link was rebuilt: drop the actors he stood on
 
 // ---- settings.c ----
 enum { KEY_JUMP = 1, KEY_CROUCH = 2, KEY_SPECIAL = 4, KEY_TOGGLE = 8, KEY_STYLE = 16, KEY_WHEEL_UP = 32, KEY_WHEEL_DOWN = 64, KEY_WALK = 128, KEY_ACT = 256, KEY_TARGET = 512 };
 bool settings_start(void);
 void settings_read_keys(bool allowed);                        // once a frame, on the game's thread
-unsigned settings_held(const KaeInput *seen, const KaeInput *real);      // KEY_ bits that are down, buttons and keys together
+unsigned settings_held(const KaeInput *seen, const KaeInput *real, bool his_own);  // KEY_ bits that are down, buttons and keys together; his_own: no other mod has Link
 unsigned settings_asked(void);                                // KEY_TOGGLE from the page's "now" line, once
-void settings_hide(KaeInput *seen, const KaeInput *real, bool on, bool style_buttons, bool targeting);
+void settings_hide(KaeInput *seen, const KaeInput *real, bool on, bool style_buttons, bool holding, bool targeting);
 const char *settings_next_style(void);                        // the next one in the list; its name
 const char *settings_style_name(void);
-bool settings_jump_taken(void);                               // another mod keeps the jump button, so the second one jumps
-uint64_t settings_jump_buttons(void);                         // the first one's bits
-const char *settings_jump_name(void);                         // of the one that jumps now
+void settings_game_buttons(bool swapped);                     // the game's option Swap Jump Controls: jump on B and put away on X
+bool settings_jump_moved(void);                               // another mod keeps the jump button, so another one jumps
+const char *settings_jump_name(void);                         // the one that jumps now
+bool settings_jump_seen(const KaeInput *seen);                // the jump button is among what the game sees
 bool settings_has_special(void);                              // the style does something with the third button
 bool settings_move_by_velocity(void), settings_turn(void), settings_fall_damage(void), settings_details(void);
 int settings_readout(void);                                   // 0 off, 1 speed, 2 with details

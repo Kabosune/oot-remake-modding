@@ -395,6 +395,30 @@ bool game_moves_him(void) {
     return link.player && AT(link.player, PLAYER_KIND, uint32_t) & KIND_OWN_WAY;
 }
 
+// ---- the game's options ----
+// Swap Jump Controls is the bool IsChangeJumpButton of the save data's struct OptionData, by the hashes of their names. The game asks for it like this
+// (0x827bd5b0 on 1.1.1), and where it turns buttons into actions (0x80594cbc) X and B change places when it is set.
+int game_jump_swapped(void) {
+    typedef struct { void *at; int32_t index; uint8_t list; } Key;
+    typedef uint32_t FindFn(void *mgr, Key *out, uint32_t hash);
+    typedef uint32_t GetBoolFn(void *mgr, uint8_t *out, const Key *key, uint32_t hash);
+    static FindFn *find;
+    static GetBoolFn *get;
+    static void **slot;
+    static bool asked;
+    if (!asked) {
+        asked = true;
+        find = (FindFn *)kae_sym("GameDataFindStruct"), get = (GetBoolFn *)kae_sym("GameDataGetBool"), slot = (void **)kae_sym("GameDataMgrPtr");
+    }
+    if (!find || !get || !slot || !*slot || !kae_readable(*slot, 0xC30))
+        return -1;
+    Key key = { 0 };
+    uint8_t swapped = 0;
+    if (!(find(*slot, &key, 0x834D9D9E) & 1) || !(get(*slot, &swapped, &key, 0x3B0FC63F) & 1))
+        return -1;
+    return swapped & 1;
+}
+
 // ---- Link ----
 float game_body_height(void) {   // guessed from where the game's camera looks: 1.68 m up on the adult, 1.17 m on the child
     return g.is_child && link.actor && (g.is_child(link.actor) & 1) ? 1.25f : 1.8f;

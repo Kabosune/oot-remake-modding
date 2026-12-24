@@ -10,12 +10,13 @@
 // While it is off almost none of this runs: the buttons are looked at, and player_move returns at once.
 #include "game.h"
 
-#define VERSION "0.2.0"
+#define VERSION "0.2.1"
 int snprintf(char *out, size_t size, const char *format, ...);
 
 enum { QUIET_FRAMES = 3 };         // frames without Link's movement update: the game is paused or loading
+enum { SHOT_READS = 4 };           // reads after a press another mod took: it may have taken Link with it, and the sticks don't show it yet
 static const float NOTICE_S = 5;   // how long the screen says that the jump button is another one
-enum { SHOT_READS = 4 };           // reads after a press the other mod took: it may have taken Link with it, and the sticks don't show it yet
+enum { OPTION_STEPS = 64 };        // steps between two looks at the game's option for the jump button
 enum { REPORT_S = 10 };            // seconds between two lines about the frame rate and our share of it
 enum { TOUCHES = KEY_JUMP | KEY_CROUCH | KEY_SPECIAL };
 _Static_assert(KEY_JUMP == MV_TOUCH_JUMP && KEY_CROUCH == MV_TOUCH_CROUCH && KEY_SPECIAL == MV_TOUCH_SPECIAL, "touches");
@@ -42,9 +43,11 @@ static struct {
     float lost;                         // seconds with nothing under him
     int look_down;
     int bad;
+    int look_option, swapped;
     bool jump_moved;                    // the second jump button is the one, as far as the player was told
     float notice;                       // seconds the screen still says so
-} m = { .since_move = 1000, .since_view = 1000 };
+    bool jump_theirs;                   // the game saw the newest jump press too
+} m = { .since_move = 1000, .since_view = 1000, .swapped = -2 };
 
 static struct {                         // for the line every REPORT_S seconds
     uint64_t start, last, longest;
@@ -128,8 +131,8 @@ static float stick(int32_t raw) {
 }
 
 // A mod that flies Link or a camera with these controls (Web Shooters, FPV Drone) hides them from the game before this mod looks. Then he is
-// that mod's, until something the player does reaches the game again. A mod that only keeps the jump button (Web Shooters while no web holds) has
-// that button, not Link.
+// that mod's, until something the player does reaches the game again. A mod that only keeps one button (Web Shooters while no web holds) has that
+// button, not Link: the stick still reaches the game.
 static void look_for_others(const KaeInput *seen, const KaeInput *real) {
     int big = 32767 * 3 / 10, small = 32767 / 50;
 #define FAR(v, limit) ((v) > (limit) || (v) < -(limit))
@@ -141,9 +144,9 @@ static void look_for_others(const KaeInput *seen, const KaeInput *real) {
     uint64_t hidden = buttons & ~seen->buttons, reaches = buttons & seen->buttons & ~(uint64_t)(KAE_L3 | KAE_R3);   // R3 is the camera's, web or not
     bool was = m.foreign;
     static int shot;
-    shot = hidden & settings_jump_buttons() ? shot + 1 : 0;
-    if ((pushed && gone) || hidden & ~settings_jump_buttons() || (shot && shot <= SHOT_READS))
-        m.only_shot = (m.only_shot || !was) && !(pushed && gone) && !(hidden & ~settings_jump_buttons()), m.foreign = true;
+    shot = hidden ? shot + 1 : 0;
+    if ((pushed && gone) || (shot && shot <= SHOT_READS))
+        m.only_shot = (m.only_shot || !was) && !(pushed && gone), m.foreign = true;
     else if (pushed || reaches)
         m.foreign = false;
     else if (hidden)
@@ -157,17 +160,19 @@ static void on_input(KaeInput *seen, const KaeInput *real, void *user) {
     uint64_t start = mv_ticks();
     bool live = m.since_move <= QUIET_FRAMES;
     static bool targeting;
+    bool jump = false;
     if (!m.read && real->connected && (real->controller == 0 || real->controller == 0x20)) {
         m.read = 1;
         bool menu = kae_menu_open();
         settings_read_keys(!menu);
+        bool his_own = !m.foreign;              // before this press
         if (!menu)
             look_for_others(seen, real);
-        unsigned was = m.held, now = menu ? 0 : settings_held(seen, real);
+        unsigned was = m.held, now = menu ? 0 : settings_held(seen, real, his_own);
         if (menu)
             was = ~0u;                          // what is held while the menu closes was not pressed for this mod
         else if (live)
-            m.pressed |= now & ~was;
+            jump = now & ~was & KEY_JUMP, m.pressed |= now & ~was;
         if (now & KEY_WHEEL_DOWN && live)
             m.pressed |= KEY_JUMP;
         if (now & KEY_WHEEL_UP && live)
@@ -177,7 +182,9 @@ static void on_input(KaeInput *seen, const KaeInput *real, void *user) {
         m.stick_x = stick(real->lx), m.stick_y = stick(real->ly);
     }
     // his buttons are the style's while he is free; busy with something else (a talk, a ladder), all of them are the game's
-    settings_hide(seen, real, m.on && live, m.on && live && !m.foreign && !m.busy && (!targeting || m.holding), targeting);
+    settings_hide(seen, real, m.on && live, m.on && live && !m.foreign && !m.busy && (!targeting || m.holding), m.holding, targeting);
+    if (jump)
+        m.jump_theirs = settings_jump_seen(seen);
     took(start);
 }
 
@@ -214,7 +221,7 @@ static const char *game_s_turn(V3 pos) {
         ladder = game_ladder(pos, way, 1.2f);
     }
     if (!water && !ladder && !m.holding && game_moves_him())
-        return "climbing";
+        return "a jump or climb of the game's";
     return water ? "deep water" : ladder ? "a ladder" : 0;
 }
 
@@ -233,12 +240,20 @@ static void hold(const KaePlayer *link, const MvOut *out, V3 now, float dt) {
 }
 
 static void step(const KaePlayer *link, uint64_t now) {
+    if (--m.look_option < 0) {
+        m.look_option = OPTION_STEPS;
+        int swapped = game_jump_swapped();
+        if (swapped != m.swapped)
+            mv_log("movement: the game jumps with %s%s", swapped == 1 ? "B" : "X", swapped < 0 ? " (its option can't be read)" : swapped ? " (Swap Jump Controls)" : "");
+        m.swapped = swapped;
+        settings_game_buttons(swapped == 1);
+    }
     unsigned hit = m.pressed | settings_asked();
     int taps = m.taps;
     m.pressed = 0, m.taps = 0;
     if (hit & KEY_TOGGLE) {
         m.on = !m.on;
-        m.notice = m.on && m.jump_moved && settings_jump_taken() ? NOTICE_S : 0;    // tell it again at every switching on
+        m.notice = m.on && m.jump_moved && settings_jump_moved() ? NOTICE_S : 0;    // tell it again at every switching on
         mv_log("movement: %s, %s", m.on ? "on" : "off", settings_style_name());
     } else if (m.on && hit & KEY_STYLE) {
         mv_log("movement: style %s", settings_next_style());
@@ -257,7 +272,7 @@ static void step(const KaePlayer *link, uint64_t now) {
     }
     m.tick = now;
     m.notice -= m.notice > 0 ? dt : 0;
-    if (m.on && m.jump_moved != settings_jump_taken()) {
+    if (m.on && m.jump_moved != settings_jump_moved()) {
         m.jump_moved = !m.jump_moved, m.notice = NOTICE_S;
         mv_log("movement: %s jumps now%s", settings_jump_name(), m.jump_moved ? ": another mod has the jump button" : " again");
     }
@@ -292,7 +307,7 @@ static void step(const KaePlayer *link, uint64_t now) {
     MvIn in = {
         .dt = dt, .pos = pos, .vel = m.holding || go_on ? m.last_vel : (V3){ v[0], v[1], v[2] }, .body_h = game_body_height(), .cam_pos = m.eye, .cam_f = m.f,
         .stick_x = m.stick_x, .stick_y = m.stick_y, .keys = keys, .jump = m.held & KEY_JUMP && m.held != ~0u, .crouch = m.held & KEY_CROUCH && m.held != ~0u,
-        .special = m.held & KEY_SPECIAL && m.held != ~0u, .pressed = hit & TOUCHES, .taps = taps, .act = m.held & KEY_ACT, .target = m.held & KEY_TARGET,
+        .special = m.held & KEY_SPECIAL && m.held != ~0u, .pressed = hit & TOUCHES, .jump_theirs = m.jump_theirs, .taps = taps, .act = m.held & KEY_ACT, .target = m.held & KEY_TARGET,
         .on = m.on, .busy = busy,
     };
     static MvOut out;

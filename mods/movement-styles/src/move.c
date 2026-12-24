@@ -22,8 +22,8 @@ MvTune mv_tune = { .style = QM_PRESET_HALF_LIFE, .size = 1, .top = 30, .glide_he
 static const struct { float height, radius, step, eye, floor, wall, crouched; } B = {
     .height = 1.8f, .radius = 0.35f, .step = 0.35f, .eye = 1.62f, .floor = 0.669f, .wall = 0.65f, .crouched = 1.10f };
 // Ours: when he is the game's again.
-static const struct { float still_speed, still_time, act_time, push_time, push_speed, off_far, off_near, pushed_time, hard, hard_time; } G = {
-    .still_speed = 0.4f, .still_time = 0.12f, .act_time = 0.7f, .push_time = 0.25f, .push_speed = 0.6f, .off_far = 3, .off_near = 0.5f, .pushed_time = 2, .hard = 6, .hard_time = 0.3f };
+static const struct { float still_speed, still_time, act_time, dash_time, dash_speed, push_time, push_speed, off_far, off_near, pushed_time, hard, hard_time; } G = {
+    .still_speed = 0.4f, .still_time = 0.12f, .act_time = 0.7f, .dash_time = 0.3f, .dash_speed = 2.5f, .push_time = 0.25f, .push_speed = 0.6f, .off_far = 3, .off_near = 0.5f, .pushed_time = 2, .hard = 6, .hard_time = 0.3f };
 // Ours: jumping has to be easy. A press is kept this long (portable-mods: 0.10 to 0.12 s), whoever has Link; off an edge he can still jump that long.
 static const struct { float keep, coyote; } J = { .keep = 0.25f, .coyote = 0.15f };
 static const struct { float grace, reach, forward, up; } MANTLE_JUMP = { 0.28f, 2.6f, 11.5f, 9.2f };   // ApexTraversalConfig
@@ -68,7 +68,9 @@ static struct {
     float jump;                 // seconds a jump press still counts; 0: none is waiting
     const char *why;            // what kept it from being one
     float act, wait;            // seconds he stays the game's: after its action button; after a hard landing, a warp and the like
-    bool act_over;              // he jumped with the action button still down: that press of it is over
+    float act_held;             // seconds the action button is down
+    bool act_over;              // that press of it is over, though it is still down: he jumped, or it is held to dash
+    bool theirs;                // the game saw the waiting jump press as well
 } P;
 
 static V3 v3(float x, float y, float z) { return (V3){ x, y, z }; }
@@ -672,7 +674,7 @@ static bool moved_by_game(const MvIn *in, MvOut *out) {
 // One line for each jump press that came to nothing, and why: what the player felt and nobody could see in the log
 static void ignored(void) {
     if (P.jump > 0)
-        SAY("jump ignored: %s", P.why ? P.why : "?");
+        SAY("%s: %s", P.theirs ? "jump left to the game" : "jump ignored", P.why ? P.why : "?");
     P.jump = 0;
 }
 
@@ -692,7 +694,7 @@ void mv_step(const MvIn *in, MvOut *out) {
     if (!in->on)
         P.jump = 0;
     else if (hit)
-        P.jump = J.keep, P.why = 0;
+        P.jump = J.keep, P.why = 0, P.theirs = in->jump_theirs;
     bool asked = P.jump > 0 || (in->jump && mv_tune.auto_hop == 1) || (in->pressed & MV_TOUCH_SPECIAL && (S.p.dash_enabled || (S.style == QM_PRESET_APEX_LEGENDS && mv_tune.grapple)));
     if (S.style != mv_tune.style || !S.size) {
         give_back("another style", out);
@@ -703,7 +705,12 @@ void mv_step(const MvIn *in, MvOut *out) {
     }
     if (hit)                                                    // a jump ends the wait after the action button
         P.act = 0, P.act_over = in->act;
+    P.act_held = in->act ? P.act_held + dt : 0;
     P.act_over &= in->act;
+    // The game dashes while its action button is held. That is no reason to be without the style's movement.
+    // Slower than a run it may be something he pulls or lifts, and stays the game's.
+    if (in->act && !S.holds && P.act_held > G.dash_time && hypotf(in->vel.x, in->vel.z) > G.dash_speed)
+        P.act_over = true, P.act = 0;
     P.act = in->act && !P.act_over ? G.act_time : fmaxf(0, P.act - dt);
     P.wait = fmaxf(0, P.wait - dt);
     if (S.pushing && (stick < 0.3f || in->stick_x * S.push_x + in->stick_y * S.push_y < 0.7f * stick || in->pressed & MV_TOUCH_JUMP))
@@ -722,6 +729,10 @@ void mv_step(const MvIn *in, MvOut *out) {
             return;
         take(in);
         look(in, true);
+        if (P.jump > 0 && P.theirs && !S.ground && S.q.vel[2] > 0.5f) {
+            P.jump = 0, S.hops = 1;                             // the game has begun that very jump: he flies on with it, no second one
+            SAY("goes on with the game's jump, up %.1f m/s", (double)shown(S.q.vel[2]));
+        }
         if (P.jump > 0)                                         // pressed while he was the game's
             S.pressed |= MV_TOUCH_JUMP;
     } else {

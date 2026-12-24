@@ -4,8 +4,9 @@ The movement of Quake, bunny hopping, Apex Legends and Deadlock for Link in the 
 [KaeGae Core](../../api/README.md). The movement itself is the solver, climbing and grapple of
 [portable-mods](https://github.com/Kabosune/portable-mods), its files used as they are.
 
-**Status, 23 December 2026:** 0.1.3 was played by hand, and jumping was bad: "link is magnetized to the floor". 0.2.0 is about that; it passes the PC tests and **hasn't been in the
-game yet**. What was seen of the rest is under [What was tested](#what-was-tested). There is no download yet. It needs KaeGae Core 0.9.4 and game version **1.1.1**; on 1.0.0 it says so in the log and stays off.
+**Status, 23 December 2026:** 0.1.3 was played by hand, and jumping was bad: "link is magnetized to the floor". The main reason: the game has a jump button of its own (X), and the
+mod did nothing with it; its own jump was on ZR. 0.2.1 jumps with the game's button. It passes the PC tests and **hasn't been in the game yet**. What was seen of the rest is under
+[What was tested](#what-was-tested). There is no download yet. It needs KaeGae Core 0.9.4 and game version **1.1.1**; on 1.0.0 it says so in the log and stays off.
 
 It starts switched off, and until it is switched on nothing about Link or his buttons is changed.
 
@@ -15,16 +16,20 @@ It starts switched off, and until it is switched on nothing about Link or his bu
 |---|---|---|
 | Switch it on / off | L + D-pad down | F3 |
 | Next style | L + D-pad up | |
-| Jump; hold it to hop on | ZR; X while another mod has ZR (Web Shooters) | Space, or the mouse wheel down |
-| Crouch, slide | R | C or left Ctrl |
+| Jump; hold it to hop on | the game's own jump button: X, or B with the game's option Swap Jump Controls | Space, or the mouse wheel down |
+| Crouch, slide | the game's put away button: B, or X with that option | C or left Ctrl |
 | The style's own move: grapple, ledge boost (Apex), dash (Deadlock, Everything) | L | Q |
 | Tap strafe (Apex, Everything) | flick the stick right after a jump | mouse wheel up |
 
-All of them can be changed on the mod's page in the Mods menu (- and + together). While it is on the game doesn't see these buttons; L stays the game's in styles
-without a move of their own. Everything else is the game's as always:
+Why these: X already means jump to anyone who plays the game. Put away is a button you don't need while running, and standing still it is the game's as before. L is taken only in styles
+with a move of their own, and R opens the same item bar. By default Y (attack), ZR (use item) and R are left alone.
 
-- **A** on the ground gives Link back for a moment, so talking, doors, lifting and rolling work. A jump ends that moment.
-- **ZL** on the ground too: while you target, Link is the game's, his shield (R) included.
+All of them can be changed on the mod's page in the Mods menu (- and + together). The game doesn't see jump while the mod is on, so there is never a second jump of its own on top.
+Everything else is the game's as always:
+
+- **A** on the ground gives Link back for a moment, so talking, doors, lifting and rolling work. A jump ends that moment. Held down to dash, he is back in the style's movement after a
+  third of a second.
+- **ZL** on the ground too: while you target, Link is the game's, his shield and his jump included.
 - In deep water he swims as always, and ladders and climbable walls in front of him are the game's too.
 - Pushing against a wall, and standing still, as well. He is taken again as soon as you move on.
 
@@ -61,8 +66,8 @@ fall damage, speed readout (off, speed, details), and for testing: how Link is m
 
 ## With other mods
 
-With **Web Shooters** on, ZR is theirs, and **X jumps** instead. The mod notices it at the first press of ZR (that one shoots) and says on the screen which button jumps now. After
-they are taken off, ZR jumps again from its first press. The second button is on the settings page too. While it jumps, the game doesn't get X. When a web takes Link, or FPV Drone flies, this mod lets go at once and stays away until
+With **Web Shooters** on, ZR shoots and X jumps, and nothing clashes. If you put jump on a button another mod takes (ZR, say), the mod notices at the first press, jumps with a free
+button meanwhile (X if it can) and says on the screen which one. When the button is free again, it goes back. When a web takes Link, or FPV Drone flies, this mod lets go at once and stays away until
 the game gets your controls again. Two mods never move him together. Only Web Shooters has been tested for this, in the stand-in for the game; FPV Drone hides the controls in the same way.
 
 ## What was tested
@@ -71,7 +76,7 @@ the game gets your controls again. Two mods never move him together. Only Web Sh
 
 | | |
 |---|---|
-| Off | he walks as always, and ZR and R are his own again after switching off |
+| Off | he walks as always, and the buttons are his own again after switching off |
 | Speed | the log's speed is the real one: 8.5 m/s logged, 8.0 to 9.0 m a second by his position, at 45 frames a second and at 15 |
 | Bhop | 14 hops with the stick swung from side to side: 8.5 to 11.4 m/s |
 | Quake | the same for 10 hops: 9.5 to 27.9 m/s |
@@ -95,13 +100,19 @@ On the PC:
 - jumping: from standing, up slopes of 10 to 40 degrees, on stairs, with the button held, pressed early, pressed while the game had him, over low edges, in all six styles or in Apex;
   and with Web Shooters worn. The same tests fail on 0.1.3: at 20 degrees its Apex jump was 0.4 m high instead of 1.2, and at 30 he ended up in the ground.
 
-Not checked: what the game itself does with X, which it doesn't get while X jumps.
+- the game's jump button: X and B as the option says, also when it changes while playing; one press gives exactly one jump, the game's or ours, from standing, around the end of targeting
+  and of a talk, and when the game has just begun its own; settings saved by older versions; A tapped and held.
+
+The game's own controls are from published guides ([Vulkk](https://vulkk.com/2026/11/06/the-legend-of-zelda-ocarina-of-time-controls-guide/),
+[GameWith](https://gamewith.net/zelda-ocarina-of-time/76415)). That X starts the game's jump, and A a roll, is also in a log of the game.
 
 Known: running over the top edge of a ladder he falls instead of climbing down. Slipping off an edge the game may catch him there
 while the mod still holds him; it lets go after about half a second.
 
 ## Changes
 
+- **0.2.1**: the jump button is the game's own, X or B, and it follows the game's option. Crouch moved from R to put away, so R and ZR are the game's again. Old settings files get the new
+  buttons by themselves, except where you had picked one. Holding A to dash no longer takes the movement away. The game's own jump, already begun, goes on instead of being cut off.
 - **0.2.0**: jumping. A hill no longer eats the jump. Presses aren't lost any more after the action button, just before he is free or just before he lands. Holding jump hops on in Apex
   and Deadlock too. X jumps while Web Shooters have ZR, and a web that finds nothing doesn't stop him. Low edges are jumped in Apex, not climbed. New settings: the second jump button, jump height.
   A line in the log for each jump press that came to nothing.
@@ -119,7 +130,7 @@ Lines start with `movement:`. Every 10 seconds while it is on:
 movement: 10 s, Bhop (Half-Life), moved Link in 280 of 600 frames: 16.7 ms a frame, longest 21; ours 0.150 ms; 12.0 rays, most 60; top speed 11.6 m/s
 ```
 
-With the detailed log on, a jump press that comes to nothing says why: `movement: jump ignored: targeting`, `a ladder`, `in the air` and so on.
+With the detailed log on, a jump press that comes to nothing says why: `movement: jump ignored: targeting`, `a ladder`, `in the air` and so on. `jump left to the game` means the game saw that press too.
 
 (The numbers are made up. A frame is Core's frame event; in Web Shooters' test it came twice for each picture of the game.)
 
