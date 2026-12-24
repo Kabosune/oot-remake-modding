@@ -10,7 +10,7 @@
 typedef struct { V3 a, u, v, n; } Tri;
 typedef struct { float lo[3], hi[3]; int left, first, count; } Node;
 static Tri *tris; static int *order, n_tris, n_nodes; static Node *nodes;
-static bool host_rule; // every hit is a movable actor, as the hosts of tools/kaemap.py are to the mod
+static bool host_rule; // every hit is a movable actor, as the hosts of tools/kaemap.py were to the mod up to 0.1.1
 static float at3(V3 v, int k) { return k == 0 ? v.x : k == 1 ? v.y : v.z; }
 static int axis_; static float mid3(int t) { return 3 * at3(tris[t].a, axis_) + at3(tris[t].u, axis_) + at3(tris[t].v, axis_); }
 static int by_mid(const void *a, const void *b) { float d = mid3(*(const int *)a) - mid3(*(const int *)b); return d < 0 ? -1 : d > 0; }

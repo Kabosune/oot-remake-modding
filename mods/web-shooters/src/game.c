@@ -253,8 +253,26 @@ bool web_actor_to_local(uint64_t handle, V3 w, V3 *local) {
     return true;
 }
 
+// The ground of a custom map: tools/kaemap.py puts a map's collision on actors <map>_Host_00 (boxes) and <map>_Mesh_00
+// (meshes), whose bodies are of a kind that could move but never do. No actor of the game is named like that.
+// A name that can't be read is no map's. It needn't be aligned and may end just before unmapped memory: a page at a time.
+static bool map_ground(const char *actor) {
+    const char *name = AT(actor, ACTOR_NAME, const char *);
+    int n = 0, end;
+    if ((uintptr_t)name <= 0x10000)
+        return false;
+    for (;; n++) {
+        if (n == 64 || ((!n || !((uintptr_t)(name + n) & 0xFFF)) && !kae_readable(name + n, 1)))
+            return false;
+        if (!name[n])
+            break;
+    }
+    for (end = n; n && name[n - 1] >= '0' && name[n - 1] <= '9'; n--) {}
+    return end - n >= 2 && n > 6 && (!__builtin_memcmp(name + n - 6, "_Host_", 6) || !__builtin_memcmp(name + n - 6, "_Mesh_", 6));
+}
+
 // The actor of a body that can move, else 0. Bodies that never move (houses, trees, rocks that are actors) count as
-// the fixed world: a web holds on to them as to a wall.
+// the fixed world: a web holds on to them as to a wall. So does the ground of a custom map.
 static uint64_t mover_of(char *body) {
     if (AT(body, BODY_FLAGS, uint32_t) & 1u << 6)
         return 0;
@@ -263,7 +281,7 @@ static uint64_t mover_of(char *body) {
         return 0;
     char *actor = AT(user, 8, char *);
     if (actor == link.actor || !readable(actor, ACTOR_SIZE) || AT(actor, 0, void *) != g.actor_vtable ||
-        !alive(actor, AT(actor, ACTOR_ID, uint32_t)))
+        !alive(actor, AT(actor, ACTOR_ID, uint32_t)) || map_ground(actor))
         return 0;
     return handle_of(actor);
 }

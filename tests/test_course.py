@@ -6,8 +6,8 @@
 
 A pilot stands on the platform, shoots at each orange knot in turn and tries every moment to let go, 0.05 s apart, at the default settings and
 60 steps a second. "Time to let go" is how long the button may come up, web by web, so that the rest of the leg can still be done: the margin.
-Each leg is flown as child and adult Link, and under both of the mod's rules for what a web holds on to: "host" = a movable actor, which is what
-the map builder's collision is to the mod, and "wall" = the fixed world. A leg passes if all of them can be done with at least MARGIN.
+Each leg is flown as child and adult Link, and under both of the mod's rules for what a web holds on to: "wall" = the fixed world, which is
+what a custom map is to the mod, and "host" = a movable actor, which it was up to 0.1.1. A leg passes if all of them can be done with at least MARGIN.
 
 Then he walks: from the arrival to every platform with a ramp, from K up to the finish, and back to the arrival from everywhere he can walk or drop to, so that no spot
 holds him. Ground that is missing fails too, if it is wider than his 0.4 m steps. The hops and the beam from F to F2 are measured on their own: gaps, heights, headroom. `steady` = the stick is only pushed forward, for information: where that fails, the landing has to be steered.
@@ -117,8 +117,8 @@ def on_foot(exe, tmp, course, tris):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--leg", help="only legs whose name starts with this")
-    ap.add_argument("--paths", type=Path, help="write the ways flown (child, host) here")
-    ap.add_argument("--quick", action="store_true", help="only child Link, only the host rule")
+    ap.add_argument("--paths", type=Path, help="write the ways flown (child, wall) here")
+    ap.add_argument("--quick", action="store_true", help="only child Link, only the wall rule")
     a = ap.parse_args()
     if not (MADE / "course.json").is_file():
         sys.exit("run maps/forest/make.py first")
@@ -136,14 +136,14 @@ def main():
         jobs, lines = [], []
         for leg in legs:
             for body, h in BODIES.items():
-                for rule in (1, 0):
-                    if a.quick and (body, rule) != ("child", 1):
+                for rule in (0, 1):
+                    if a.quick and (body, rule) != ("child", 0):
                         continue
                     jobs.append((leg["name"], body, rule, 0))
                     k = leg["knots"]
-                    lines.append(" ".join(map(str, [leg["name"].replace(" ", "_"), rule, 0, int(bool(a.paths) and (body, rule) == ("child", 1)), h, *leg["from"][:3], *leg["to"][:3],
+                    lines.append(" ".join(map(str, [leg["name"].replace(" ", "_"), rule, 0, int(bool(a.paths) and (body, rule) == ("child", 0)), h, *leg["from"][:3], *leg["to"][:3],
                                                     leg["to"][3], course["knot"], len(k), *(x for p in k for x in p)])))
-                    if (body, rule) == ("child", 1):
+                    if (body, rule) == ("child", 0):
                         jobs.append((leg["name"], body, rule, 1))
                         w = lines[-1].split(" ")
                         lines.append(" ".join(w[:2] + ["1", "0"] + w[4:]))
