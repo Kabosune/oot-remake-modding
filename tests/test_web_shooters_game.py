@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Web Shooters' game side in the module tests' fake game: the real module next to the real Core.
 
-    python3 tests/test_web_shooters_game.py [1.1.1 | 1.0.0] [--plain | --console] [child] [adult] [cost] [rest] [--log]
+    python3 tests/test_web_shooters_game.py [1.1.1 | 1.0.0] [--plain | --console] [child] [adult] [cost] [rest] [hook-child] [hook-adult] [hook-gone] [hook-webs] [--log]
 
 Needs what tests/test_kaegae_modules.py needs (clang, lld, llvm, Unicorn) and no game files. The physics ray is a stand-in
 at the real one's address (tests/web-shooters-game/fake_rays.c). It checks how the mod treats the game, not the
@@ -31,16 +31,22 @@ F8 = 0x41
 UNIT_TABLE = 0x84b41960 - BASE
 UNIT_SLOTS = {0x40: ("model_find", 0x735430), 0x58: ("model_set_local", 0x3596300), 0x68: ("model_get_local", 0x903230),
               0x78: ("model_get_world", 0x381360), 0x298: ("model_calc", 0x2AE300)}
+# The hookshot look: what is put where in main. Read from main and written down in mods/web-shooters/tools/README.md
+HOOK = {"hook_create": 0x372A70, "hook_done": 0x3AAEF60, "hook_failed": 0xB2FB90, "hook_drop": 0xB2FBC0, "hook_cancel": 0xB2FA30, "hook_to_link": 0x26E6500,
+        "hook_acquire": 0x13D130, "hook_release": 0xC660, "hook_unlink": 0x20B6F0, "hook_remove": 0x945E80, "hook_transform": 0xC6FD60,
+        "hook_show": 0x3595810, "hook_set_int": 0x3595B40, "hook_emit": 0x43FD50}
+CREATE_MGR = 0x4E91888
 SKELETONS = json.loads((tm.REPO / "mods" / "web-shooters" / "tools" / "anim" / "link.json").read_text())
 
 
 def build_fake_rays(tmp):
     objs, elf, script = [], tmp / "fake_rays.elf", tmp / "fake_rays.ld"
-    for name in ("fake_rays", "fake_model"):
+    for name in ("fake_rays", "fake_model", "fake_hook"):
         objs.append(tmp / f"{name}.o")
         tm.run("clang", "--target=aarch64-none-elf", "-O1", "-fno-pic", "-ffreestanding", "-fno-builtin", "-Wall", "-Werror",
                "-std=c11", "-c", HERE / "web-shooters-game" / f"{name}.c", "-o", objs[-1])
-    script.write_text(f"""SECTIONS {{
+    script.write_text(f"""hook_unit_table = {tm.MAIN_BASE + UNIT_TABLE:#x};
+SECTIONS {{
   . = {FAKE:#x}; .text : {{ *(.text .text.*) }} .rodata : {{ *(.rodata .rodata.*) }}
   .data : {{ *(.data .data.*) }} .bss : {{ *(.bss .bss.* COMMON) }}
   . = {tm.MAIN_BASE + RAY_CAST:#x}; .fake_ray : {{ *(.fake_ray) }}
@@ -69,7 +75,7 @@ class World:
         self.g = g = tm.Game(fakes, files)
         main, vt = tm.MAIN_BASE, lambda n: tm.MAIN_BASE + pack["vtable"][n]["offset"]
         elf, self.sym = rays
-        for at, size in ((0x40000000, 0x40000), (0x41000000, 0x10000), (FAKE, 0x20000)):
+        for at, size in ((0x40000000, 0x40000), (0x41000000, 0x10000), (FAKE, 0x100000)):
             g.p.uc.mem_map(at, size)
         for vaddr, data, memsz in tm.emu.elf_segments(elf):
             g.p.write(vaddr, data + bytes(memsz - len(data)))
@@ -168,7 +174,56 @@ class World:
 
     sym_size = 4 + 4 * 128 + 24 * 128 + 2 * 48 * 128
 
+    def hook(self):
+        """What the hookshot look needs of the game: its functions, and somebody who makes actors."""
+        main = tm.MAIN_BASE
+        for name, at in HOOK.items():
+            to = self.sym[name]
+            self.g.p.write(main + at, struct.pack("<3I", 0xD2800010 | (to & 0xFFFF) << 5, 0xF2A00010 | (to >> 16) << 5, 0xD61F0200))
+        self.q((main + UNIT_TABLE + 0x90, main + HOOK["hook_show"]), (main + UNIT_TABLE + 0x108, main + HOOK["hook_set_int"]), (main + CREATE_MGR, self.OUT))
+        self.props_first = None
+
+    def var(self, name, value=None):
+        if value is None:
+            return self.g.p.u32(self.sym[name])
+        self.g.p.write(self.sym[name], struct.pack("<I", value))
+
+    def props(self):
+        """The hookshot's models that are in the game: [{chain, root (12 floats), bones (their places), shown, tip, at (their address)}]"""
+        g, out = self.g.p, []
+        size, unit, state, shown, sk = (self.var(f"hook_{n}") for n in ("size", "at_unit", "at_state", "at_shown", "at_sk"))
+        for i in range(48):
+            at = self.sym["hook_actors"] + i * size
+            alive, refs, chain, made = struct.unpack("<4i", g.read(at + state, 16))
+            if not made or alive != 4:
+                continue
+            assert refs == 0, "a reference to an actor was never given back"
+            n = g.u32(at + sk)
+            world = struct.unpack(f"<{12 * n}f", g.read(at + sk + 4 + 4 * 128 + 24 * 128 + 48 * 128, 48 * n))
+            vis = g.read(at + shown, 128)
+            out.append({"chain": bool(chain), "root": world[:12], "bones": [world[k * 12 + 3:k * 12 + 12:4] for k in range(n)],
+                        "head": world[24:36], "shown": bool(vis[0]), "tip": bool(vis[2]), "unit": at + unit, "at": at,
+                        "slides": struct.unpack("<24f", g.read(at + self.var("hook_at_values"), 96)), "told": g.u32(at + self.var("hook_at_told"))})
+        return out
+
+    def game_props(self):
+        """The game works the hookshot's models out by itself too: with its own idea of where they are."""
+        root = self.OUT + 0x900
+        self.g.p.write(root, struct.pack("<15f", 1, 0, 0, 500, 0, 1, 0, 500, 0, 0, 1, 500, 1, 1, 1))
+        for p in self.props():
+            self.g.p.call(self.g.p.u64(self.g.p.u64(p["unit"]) + 0x298), p["unit"], root, root + 48)
+
+    look_time = 156
+    props_first = None                                                       # True / False: before / after Link's model
+
     def pose(self):
+        if self.props_first is True:
+            self.game_props()
+        self.pose_link()
+        if self.props_first is False:
+            self.game_props()
+
+    def pose_link(self):
         """What the game does with his model each frame: its own animation, then the matrices through the unit's table."""
         g, at = self.g, self.sk + 4 + 4 * 128 + 24 * 128
         g.p.write(at, self.locals)
@@ -197,7 +252,7 @@ class World:
     def frame(self, buttons=0, lx=0, ly=0, gone=False):
         """One frame of the game. Returns what the game saw: (buttons, lx, ly, rx, ry)."""
         g, p = self.g, self.g.p
-        p.tick_step, p.ticks = 156, p.ticks + round(self.dt * 31250000)       # 5 us from one look at the clock to the next
+        p.tick_step, p.ticks = self.look_time, p.ticks + round(self.dt * 31250000)       # 5 us from one look at the clock to the next
         was = self.pos
         p.write(self.link + self.position, struct.pack("<3f", *(self.old if self.behind else was)))
         p.write(self.CCT + 0x100, struct.pack("<4f", *self.pos, 0))
@@ -392,6 +447,230 @@ def check_journey(fakes, files, rays, child, late):
     assert not g.p.unresolved, g.p.unresolved
 
 
+def check_hook(fakes, files, rays, child):
+    """The hookshot look: the same flight, with the game's own hookshot, chain and sounds; and webs whenever that can't be."""
+    wall = ((-90, 0, -61), (90, 90, -60))
+    dist, sub = math.dist, lambda a, b: tuple(x - y for x, y in zip(a, b))
+
+    def flight(settings, work=True, look=None, before=None, child=False):
+        w = World(fakes, files, rays, settings, child)
+        w.look_time = 0                                                      # looks at the clock take no time: both looks fly by the same clock
+        if work:
+            w.hook()
+            w.props_first = before
+        w.box(1, *wall)
+        w.box(2, (-90, 24, -90), (90, 26, 90))                               # something above, to swing from
+        w.eye, w.back = (0.0, 2.0, 5.0), (0.0, -0.75, 0.66)
+        way = []
+        def go(n, buttons=0, **kw):                                          # noqa: E306
+            for _ in range(n):
+                w.frame(buttons, **kw)
+                way.append((*w.pos, *w.set_speed, w.fov, *w.seen, *w.f(w.CCT + 0x300, 9)))
+                if look:
+                    look(w, buttons)
+        go(4)
+        go(1, L | RIGHT)
+        go(60)
+        go(45, ZR, ly=20000)
+        go(20)
+        go(60, ZR, lx=20000)
+        go(240)
+        go(1, L | RIGHT)
+        go(90)
+        return w, way
+
+    seen = {"held": 0, "two": 0, "return": 0, "loaded": 0}
+
+    def look(w, buttons):
+        props = w.props()
+        assert len(props) <= 3 and w.var("hook_bad") == 0, (len(props), w.var("hook_bad"))
+        if not w.said("the hookshot instead of webs") or w.said("taken off"):
+            return
+        assert seen["last"] < 4 or not w.g.rects(), "a web or a marker is drawn as well"
+        (body,), chains = [p for p in props if not p["chain"]], [p for p in props if p["chain"]]
+        for c in chains:                                                     # as made only the first 0.2 m of a chain can be seen
+            assert c["slides"] == (0, 1, 1, 0, 0, 0) * 3 + (0, 1, 1, 0, .5, 0) and c["told"] == 8, ("the chain's mask", c["slides"], c["told"])
+        if not body["shown"]:
+            assert not any(c["shown"] for c in chains) and body["root"][7] < w.drawn[1] - 20, "hidden, but not out of sight"
+            return
+        seen["held"] += 1
+        root = body["root"]
+        grip, ahead = root[3::4], tuple(-root[k * 4] for k in range(3))
+        assert dist(grip, w.wrist) < 0.11, ("not in his hand", dist(grip, w.wrist))
+        for m in [root] + [c["root"] for c in chains if c["shown"]]:
+            x, y, z = (tuple(m[k * 4 + i] for k in range(3)) for i in range(3))
+            d = x[0] * (y[1] * z[2] - y[2] * z[1]) - x[1] * (y[0] * z[2] - y[2] * z[0]) + x[2] * (y[0] * z[1] - y[1] * z[0])
+            assert abs(d - 1) < 1e-3 and abs(sum(a * b for a, b in zip(x, y))) < 1e-3, "bent out of shape"
+        muzzle = tuple(g + 0.335 * a for g, a in zip(grip, ahead))
+        out = [c for c in chains if c["shown"]]
+        assert body["tip"] == (not out), "two hooks, or none"
+        if not out:
+            seen["loaded"] += 1
+            return
+        first = next(c for c in out if abs(c["head"][0]) + abs(c["head"][1]) + abs(c["head"][2]) > 0.1)     # the one with a hook
+        hook, length = first["root"][3::4], dist(first["root"][3::4], muzzle)
+        if buttons and w.said("a web holds"):
+            to = tuple(float(v) for v in w.g.logged("web from")[-1].split(" to ")[1].split(",")[0].split())
+            assert dist(to, hook) < length + 60
+            if length > 5 and seen["last"] > 6:
+                assert abs(dist(hook, to) - 0.16) < 0.12, ("the hook isn't in the wall", hook, to)
+        seen["last"] = seen.get("last", 0) + 1 if buttons else 0
+        if not buttons:
+            seen["return"] += 1
+        # every link on the line from the muzzle to the hook, the last one of it at the muzzle
+        ends = []
+        for c in out:
+            line = c["bones"][3:63]
+            for p in line:
+                rel = sub(p, muzzle)
+                along = sum(a * b for a, b in zip(rel, ahead))
+                assert -0.01 < along < length + 0.01 and dist(rel, tuple(a * along for a in ahead)) < 0.02, ("off the line", along, length)
+            ends.append(sum(a * b for a, b in zip(sub(line[-1], muzzle), ahead)))
+        assert abs(min(ends)) < 0.01, ("the chain doesn't reach his hand", ends, length)
+        if len(out) == 2:
+            seen["two"] += 1
+            rest = next(c for c in out if c is not first)
+            start = sum(a * b for a, b in zip(sub(rest["root"][3::4], muzzle), ahead))
+            assert max(ends) < start, "a gap in the chain"
+
+    seen["last"] = 0
+    plain, want = flight("Swing with = 0\n", child=child)
+    assert plain.var("hook_asked") == 0 and len(plain.g.rects()) == 0, "asked for though the look is off"
+    w, there = flight("Swing with = 1\n", True, look, child, child)              # on one the game works its models out before Link's, on one after
+    off = next((i for i, (a, b) in enumerate(zip(there, want)) if a != b), None)
+    assert off is None and len(there) == len(want), ("the hookshot look flies differently", off, there[off or 0], want[off or 0])
+    assert w.var("hook_made") == 3 == w.var("hook_deleted") and not w.props(), "its models were left in the game"
+    names = [w.g.p.read(w.g.p.u64(w.sym["hook_sound"] + 8 * i), 32).split(b"\0")[0].decode() for i in range(w.var("hook_sounds"))]
+    assert names == ["Dm_0150_HookChainMovement", "Dm_0150_ChainReturn"] * (len(names) // 2) and names, names
+    assert not w.g.p.unresolved, w.g.p.unresolved
+    assert min(seen[k] for k in ("held", "two", "return", "loaded")) > 3, seen
+
+    print(f"Web Shooters: ok (the hookshot look: the same flight to the last digit, {'child' if child else 'adult'}, {seen['held']} frames with it in his hand, "
+          f"{seen['two']} with the long chain, {seen['return']} reeling in, and taken away again)")
+
+
+def check_hook_gone(fakes, files, rays):
+    """The hookshot look when its models go away or never come."""
+    # another area in mid swing: its models go too, their memory is used again, and they are asked for once more
+    w = World(fakes, files, rays, "Swing with = 1\n")
+    w.hook()
+    w.box(1, (-50, 0, -31), (50, 60, -30))
+    w.swing()
+    old = w.props()
+    assert len(old) == 3 and old[0]["shown"]
+    size = w.var("hook_at_sk")                                               # all but its number
+    for p in old:
+        w.g.p.write(p["at"] + w.var("hook_at_state"), bytes(4))
+        w.g.p.write(p["at"], b"\xA5" * w.var("hook_at_state"))
+    w.frames(6, gone=True)
+    w.link_at(w.LINK + 0x800)
+    w.pos = [3.0, 0.0, 1.0]
+    w.frames(90)
+    assert size and all(w.g.p.read(p["at"], w.var("hook_at_state")) == b"\xA5" * w.var("hook_at_state") for p in old), "written to a model that is gone"
+    assert len(w.props()) == 3 and w.var("hook_made") == 6 and w.var("hook_bad") == 0
+    w.swing()
+    assert any(p["shown"] for p in w.props()), "no hookshot in the new area"
+    # Core switches the mod off in mid swing: it doesn't stay in the air
+    for _ in range(45):
+        w.pose()
+        w.game_props()
+    assert not any(p["shown"] for p in w.props()), "left hanging"
+
+    # area after area, each only a moment after the last: it always comes back
+    w = World(fakes, files, rays, "Swing with = 1\n")
+    w.hook()
+    w.frames(2)
+    w.frame(L | RIGHT)
+    for k in range(8):
+        for _ in range(400):
+            if len(w.props()) == 3:
+                break
+            w.frame()
+        assert len(w.props()) == 3, f"not there after {k} quick area changes"
+        w.frames(20)
+        for p in w.props():
+            w.g.p.write(p["at"] + w.var("hook_at_state"), bytes(4))
+        w.link_at(w.LINK + 0x800 * (k % 2 ^ 1))
+        w.frame()
+    w.frames(400)
+    w.box(1, (-50, 0, -31), (50, 60, -30))
+    w.swing()
+    assert any(p["shown"] for p in w.props()) and w.var("hook_bad") == 0 and w.var("hook_asked") == 27, w.var("hook_asked")
+
+    # a web longer than both chains (46 m): the links are spaced wider, from his hand to the wall without a gap
+    w = World(fakes, files, rays, "Swing with = 1\nWeb range (%) = 300\nSize of the world (%) = 200\n")
+    w.hook()
+    w.box(1, (-200, 0, -101), (200, 200, -100))
+    w.frames(2)
+    w.frame(L | RIGHT)
+    w.frames(60)
+    w.frames(6, ZR)
+    chains = [p for p in w.props() if p["chain"] and p["shown"]]
+    assert len(chains) == 2, w.g.p.log[-5:]
+    gaps = [math.dist(a, b) for c in chains for a, b in zip(c["bones"][3:], c["bones"][4:])]
+    hook = min(c["root"][11] for c in chains)
+    places = [p for c in chains for p in c["bones"][3:63]]
+    assert hook < -99.7 and 0.6 < max(gaps) < 1.2 and min(math.dist(p, w.wrist) for p in places) < 0.6, (hook, max(gaps))
+    ways = sorted(math.dist(p, w.wrist) for p in places)
+    assert max(b - a for a, b in zip(ways, ways[1:])) < 1.2, "a gap in the long chain"
+
+    print("Web Shooters: ok (the hookshot look: another area in mid swing, eight quick ones in a row, the mod switched off in mid swing, a web of 95 m)")
+
+
+def check_hook_webs(fakes, files, rays):
+    """The hookshot look when it can't be had."""
+    # what can go wrong: the webs are there, and it isn't asked for without end
+    for what, settings in (("hook_fail", ""), ("hook_refuse", ""), (None, ""), ("off", "Animations = 0\n"), ("webs", "Webs = 0\n")):
+        w = World(fakes, files, rays, "Swing with = 1\n" + settings)
+        if what:
+            w.hook()
+        if what and what.startswith("hook"):
+            w.var(what, 1)
+        w.box(1, (-50, 0, -31), (50, 60, -30))
+        w.swing()
+        w.frames(20, ZR)
+        assert (len(w.g.rects()) > 20) == (what != "webs"), (what, "webs", len(w.g.rects()))
+        w.frames(400)
+        assert w.var("hook_asked") <= 8 and not w.said("the hookshot instead") and w.var("hook_bad") == 0, (what, w.var("hook_asked"))
+        assert not w.g.p.unresolved, w.g.p.unresolved
+
+    # the game refuses, fails or forgets the requests for a while (loading, say): a limit, a rest, and then the hookshot after all
+    for what in ("hook_refuse", "hook_fail", "hook_stuck"):
+        w = World(fakes, files, rays, "Swing with = 1\n")
+        w.hook()
+        w.var(what, 1)
+        w.dt = 0.25
+        w.frames(2)
+        w.frame(L | RIGHT)
+        w.frames(200)                                                        # 50 s
+        asked = w.var("hook_asked")
+        assert 4 <= asked <= 12 and not w.said("the hookshot instead"), (what, asked)
+        assert w.said("webs instead, for 30 s") and w.var("hook_bad") == 0, what
+        assert w.var("hook_cancelled") >= 3 or what != "hook_stuck", "a request that never ends was kept"
+        if what == "hook_stuck":                                             # taken off: nothing is waited for without end
+            w.frame(L | RIGHT)
+            w.frames(60)
+            assert w.var("hook_cancelled") == w.var("hook_asked") == asked, (w.var("hook_cancelled"), asked)
+            w.frame(L | RIGHT)
+        w.var(what, 0)
+        w.frames(200)
+        assert w.said("the hookshot instead") == 1 and len(w.props()) == 3 and w.var("hook_bad") == 0, (what, len(w.props()))
+
+    # the cuffs are there whenever the hookshot isn't, whatever the setting says
+    def cuffs(settings, hook):
+        w = World(fakes, files, rays, "Swing with = 1\nAim marker = 0\n" + settings)
+        if hook:
+            w.hook()
+        w.frames(2)
+        w.frame(L | RIGHT)
+        w.frames(60)
+        return sum(len(w.g.rects()) for _ in range(10) if w.frame())
+    assert cuffs("Cuffs on his wrists = 1\n", False) > 20, "no cuffs though there is no hookshot"
+    assert cuffs("Cuffs on his wrists = 1\nWebs = 0\n", True) > 20, "no cuffs though there is no hookshot"
+    assert cuffs("Cuffs on his wrists = 1\n", True) == 0 == cuffs("", False), "cuffs next to the hookshot, or without the setting"
+    print("Web Shooters: ok (the hookshot look: five ways to end up with webs, back after 50 s of trouble, cuffs only without it)")
+
+
 def check_cost(fakes, files, rays):
     """Off: next to nothing is done, and the line every 10 seconds says so. On: the frame rate, our part and the rays are in it."""
     w = World(fakes, files, rays)
@@ -427,7 +706,7 @@ def check_cost(fakes, files, rays):
     print(f"Web Shooters: ok (what it takes at 10 frames a second: {off:.0f} instructions a frame while off, {on:.0f} in a swing)")
 
 
-def check_web_shooters(fakes, tmp, parts=("child", "adult", "cost", "rest")):
+def check_web_shooters(fakes, tmp, parts=("child", "adult", "cost", "rest", "hook-child", "hook-adult", "hook-gone", "hook-webs")):
     files = tm.kaemod.build([tm.kaemod.Mod(tm.REPO / "mods" / "web-shooters")], False, tmp / "web-shooters")
     if tm.PACK["version"] != "1.1.1":
         g = tm.Game(fakes, files)
@@ -447,6 +726,13 @@ def check_web_shooters(fakes, tmp, parts=("child", "adult", "cost", "rest")):
             print(f"Web Shooters: ok (a whole journey on the {age}'s bones: on, a swing, landing, a skid, another area in mid swing, off)")
     if "cost" in parts:
         check_cost(fakes, files, rays)
+    for age in ("child", "adult"):
+        if f"hook-{age}" in parts:
+            check_hook(fakes, files, rays, age == "child")
+    if "hook-webs" in parts:
+        check_hook_webs(fakes, files, rays)
+    if "hook-gone" in parts:
+        check_hook_gone(fakes, files, rays)
     if "rest" not in parts:
         return
     w = World(fakes, files, rays)
@@ -588,7 +874,7 @@ def check_web_shooters(fakes, tmp, parts=("child", "adult", "cost", "rest")):
 
 def main():
     versions = [v for v in ("1.1.1", "1.0.0") if v in sys.argv] or ["1.1.1", "1.0.0"]
-    parts = [p for p in ("child", "adult", "cost", "rest") if p in sys.argv] or ["child", "adult", "cost", "rest"]
+    parts = [p for p in ("child", "adult", "cost", "rest", "hook-child", "hook-adult", "hook-gone", "hook-webs") if p in sys.argv] or ["child", "adult", "cost", "rest", "hook-child", "hook-adult", "hook-gone", "hook-webs"]
     modes = [c for c, flag in ((False, "--plain"), (True, "--console")) if flag in sys.argv] or [False, True]
     for version in versions:
         for tm.CONSOLE in modes:

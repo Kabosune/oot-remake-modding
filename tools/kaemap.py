@@ -423,6 +423,13 @@ def mesh_parts(tris):
             continue
         order = ix[np.argsort(mid[:, 0 if span[0] >= span[1] else 2], kind="stable")]
         todo += [order[len(ix) // 2:], order[:len(ix) // 2]]
+    if len(out) > 1:                                       # halving can leave many small pieces of a wide map: an even grid, if that takes fewer
+        mid = tris.mean(1)[:, [0, 2]]
+        lo, span = mid.min(0), np.ptp(mid, axis=0)
+        n = np.maximum(np.ceil(span / HOST_SPAN), 1).astype(int)
+        cell = np.minimum((mid - lo) / np.maximum(span, 1e-9) * n, n - 1).astype(int) @ [n[1], 1]
+        grid = [np.flatnonzero(cell == c) for c in np.unique(cell)]
+        out = grid if len(grid) < len(out) else out
     return out
 
 

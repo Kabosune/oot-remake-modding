@@ -22,6 +22,7 @@ what those three write and read.
 | `+0x24`, `+0x30` | where, and the surface's normal |
 | `+0x3C`, `+0x40` | fraction of the way (set to -1 before), distance |
 | `+0x48` | material number (27 = `Material_AirWall`; 28 to 33 are waters, lava and bog) |
+| `+0x50` | u64: the shape's tags, a bit each in the order of PhiveConfig's `UserShapeTagCollection`: 0 LadderUp, 1 Ladder, 2 Slip, 3 LadderSide, 9 NoStick, 39 Climb (vines). Bit 1 seen in the game on the ladder of Link's house (layer 6, material 14), and he climbs there; the other names are only read from the file |
 | `+0x60` | pointer to the filter, `+0x128` |
 | `+0x90`, `+0x114` | u32, both 1 |
 | `+0x94`, `+0x98` | the ignored group and whether there is one (the filter has them too) |
@@ -75,6 +76,10 @@ own code sets them.
 | `0x200000`, `0x400000` | changing boots |
 | `0x40000000` | gliding with an animal, swim dash |
 
+The u32 after it, `+0xE50`, tells the two sorts of actions apart: `0x100` for walking, standing and falling, `0x200` for those that move him their own way. Seen in the game: `0x40100`
+on his feet, `0x40200` the whole time on a ladder, where `+0xE4C` is 0. The game's own jump (X) sets `0x200` too, for about 0.6 s: in a player's log the spells of it begin together with
+the jumps Adventure Log counts (23 December 2026). A roll didn't show there.
+
 - **An event or a talk is running:** `[EventMgr+0x68]` isn't 0 (`EventMgrPtr` in the symbol pack).
 - **Riding:** bit 3 of the u16 at `+0x58A` of the object `0x84e9cfa8` points to. Seen in the game on Epona, and gone after getting off (Emotes, 23 December 2026).
 - **Dead:** the s32 at `[[components+0x2B8]+0x1C10]+8` is 0 or less.
@@ -82,6 +87,28 @@ own code sets them.
   `QueryLifterIsStateNothing` (`0x82a6bd70`), `QueryLifterIsStateOnlyLifting` (`0x82a6bfc0`) and `QueryLifterIsStateBindWithLiftable` (`0x82a6bb80`) of 1.1.1.
   Seen in the game with a bomb and a chicken in his hands ([Emotes](../mods/emotes/README.md), 23 December 2026).
 - **On the ground:** results = `[controller+0x48]`, slot = u32 at `results+0x58` (0 to 2), and the u32 at `[results+0x40+8*slot]+0x10` is 0.
+
+## The jump button
+
+The option **Swap Jump Controls** is the bool `IsChangeJumpButton` (hash `0x3B0FC63F`) of the save data's struct `OptionData` (`0x834D9D9E`). `0x827bd5b0` on 1.1.1 is a plain reader of it:
+`GameDataFindStruct(mgr, &key, 0x834D9D9E)`, then `GameDataGetBool(mgr, &out, &key, 0x3B0FC63F)`, both in Core's names; the key is 16 zero bytes before the call. Where buttons become
+actions (`0x80594cbc`), B gives `0x4020` and X `0x8001` without it, `0x4001` and `0x8020` with it: jump (bit 0) and put away (bit 5) change places. Read from the code. Movement Styles
+asks for it, and in the game it got an answer with the option off (23 December 2026); with it on is not tried yet.
+
+## Water
+
+No ray finds water with layer 5 alone in the mask (tried in the game at the stream of Kokiri Forest). His character controller knows it: `[controller+0x38]` has
+
+| Offset | What |
+|---|---|
+| `+0xE8` | the surface above or below him, 3 floats; the height is `+0xEC` |
+| `+0x120` | how deep the controller is in it, metres |
+| `+0x190` | u8, bit 0: the numbers are known |
+| `+0x1D0` | u16, bit 0: he is in water |
+
+Found from the event queries: `QueryPhysicsCctGetWaterDepth` (name `0x82acaa50`, code `0x8084fc00`, both in the vtable `0x84af2f58`) reads `+0x1D0`, and code of its neighbours `+0x190`, `+0xEC` and `+0x120`.
+Seen in the game: the surface was 109.73 at the stream, the same on every visit, and his feet were as deep below it as `+0x120` said, within 0.35 m while he fell in. It keeps up while a mod moves him with `CctChangePosition`,
+but the game doesn't make him swim then.
 
 ## Turning him
 

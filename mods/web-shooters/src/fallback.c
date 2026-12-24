@@ -12,9 +12,16 @@ WEAK bool web_anim_root(V3 *world) { (void)world; return false; }
 WEAK uint32_t web_anim_count(void) { return 0; }
 WEAK void web_anim_release(uint64_t link_actor) { (void)link_actor; }
 WEAK int web_opt_aim = 1, web_opt_real = 0, web_opt_dust = 1, web_opt_own_sounds = 1, web_opt_lag = 1, web_opt_wrist = 0;
+WEAK bool web_no_cuffs;
 WEAK uint32_t web_rects;
 WEAK bool web_strand_init(void) { return false; }
 WEAK void web_strand_draw(const WebOut *o, const V3 hand[2]) { (void)o, (void)hand; }
+WEAK int web_opt_hookshot = 0;
+WEAK bool web_hook_init(void) { return false; }
+WEAK bool web_hook_tick(const WebOut *o, void *link, V3 at, float dt, bool want, bool sounds) { (void)o, (void)link, (void)at, (void)dt, (void)want, (void)sounds; return false; }
+WEAK bool web_hook_sounds(void) { return false; }
+WEAK void web_hook_one_hand(WebOut *o) { (void)o; }
+WEAK bool web_hook_busy(void) { return false; }
 WEAK bool web_sound_init(void) { return false; }
 WEAK void web_sound_tick(const WebOut *o, float volume) { (void)o, (void)volume; }
 

@@ -10,6 +10,7 @@
 
 typedef struct { float lo[3], hi[3]; uint64_t body; uint32_t material, on; } Box;
 Box ray_boxes[8];
+uint64_t ray_tags[8];
 int ray_calls, ray_bad;            // bad: a query the real function couldn't have used
 uint32_t ray_own, ray_ignore;      // the newest query's filter
 uint64_t ray_layers;
@@ -58,6 +59,7 @@ __attribute__((section(".fake_ray"))) int ray_cast(char *q, int zero) {
         F(q, 0x24 + 4 * i) = a[i] + d[i] * best, F(q, 0x30 + 4 * i) = n[i];
     F(q, 0x3C) = best;
     U32(q, 0x48) = hit->material;
+    U64(q, 0x50) = ray_tags[hit - ray_boxes];
     U64(q, 0x178) = hit->body;
     return 1;
 }
