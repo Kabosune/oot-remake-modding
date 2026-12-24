@@ -3,12 +3,12 @@
 Spider-Man's web shooters with Fortnite's way of swinging, for Link in the Ocarina of Time remake, running on
 [KaeGae Core](../../api/README.md). A port of [GTA-6-Webshooters](https://github.com/dreddsy/GTA-6-Webshooters) by dreddsy.
 
-**Download: [`web-shooters.zip`](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/web-shooters.zip)** (0.1.1). It needs
+**Download: [`web-shooters.zip`](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/web-shooters.zip)** (0.1.2). It needs
 [KaeGae Core](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/kaegae-core.zip) 0.9.4 installed as well, and game version **1.1.1**: on 1.0.0 it says so in the
 log and stays off.
 
-**Status, 22 December 2026: works in Fritchii v6.5 on 1.1.1 with Core 0.9.4.** The known weak point is the animations: they sit well on Link, but they aren't perfect yet. They
-are the next job.
+**Status, 23 December 2026: works in Fritchii v6.5 on 1.1.1 with Core 0.9.4.** New in 0.1.2: better animations, a calm "Minimal" choice, and the hookshot look
+([what changed](#what-012-changed)).
 
 ## Installing
 
@@ -20,8 +20,16 @@ are the next job.
 
 ## What has been seen in the game
 
-From the emulator's logs of three sessions on 22 December 2026 (Fritchii v6.5, 1.1.1, Core 0.9.4, with other mods on): two with 0.1.0, then one with 0.1.1, the build in the
-download, with every setting at its default. KaboWabo played them, and says everything works.
+**0.1.2**, 23 December 2026 (Fritchii v6.5, 1.1.1, Core 0.9.4):
+
+- KaboWabo played a test build with these animations and is happy with them.
+- One test session with Animations on Full, child and adult Link: throwing upwards, one and two hands, hanging, letting go, falling, walls, landings, some skids, area changes,
+  and the look at the camera. After it his eyes were corrected (they looked at the ground), Minimal was added, and a web that runs down from him got a hold of its own.
+- One test session with the hookshot look, as child Link: grip, chain, hook and letting go look right. Close to a wall the chain can go through ledges.
+- Not reported one by one: Minimal, webs thrown downwards, sideways and backward skids, a web that runs down from him, the hookshot as adult Link and how it sounds.
+
+**0.1.0 and 0.1.1:** from the emulator's logs of three sessions on 22 December 2026 (Fritchii v6.5, 1.1.1, Core 0.9.4, with other mods on): two with 0.1.0, then one with 0.1.1,
+with every setting at its default. KaboWabo played them, and says everything works.
 
 | | In the logs |
 |---|---|
@@ -31,7 +39,7 @@ download, with every setting at its default. KaboWabo played them, and says ever
 | Another area | yes: with 0.1.1 from the Deku Tree to Kokiri Forest while flying, just after a web; with 0.1.0 also with a web still in his hand. He is let go, and can swing in the new area |
 | Hurt, or the Mods menu opened, in mid flight | yes: he is let go and can swing again afterwards |
 | Swimming, climbing | the mod noticed both and stayed out of the way; he went into them on foot, not from a web |
-| Adult Link | **no**, all three sessions are child Link |
+| Adult Link | not in these three sessions; with 0.1.2, see above |
 | Talking to someone in mid swing | **no**: the only events while they were on were the area changes |
 | Being dragged by something that moves | **no**: one web in 0.1.0 stuck to an actor and was let go at once |
 | Taking them off, jumping off a skid | **no** |
@@ -40,6 +48,16 @@ download, with every setting at its default. KaboWabo played them, and says ever
 What isn't in the logs has passed the module tests, which use stand-ins for the game.
 
 **Speed:** in play a frame of the game took 19 to 41 ms by the emulator's own count, up to about 3 ms of it this mod (8 % at most). Putting them on made one frame about 30 ms longer.
+
+## What 0.1.2 changed
+
+- **Better animations**, child and adult. With two hands on the web he holds it in front of him and no longer across his face, letting go doesn't jerk his body round, landings and skids
+  have weight, he turns towards a web beside or behind him, and every trick ends its own way.
+- **Animations: Full, Minimal or Off.** Full is the default. Minimal is one calm pose with one hand on the web. See [Settings](#settings).
+- **He looks at the camera** now and then: high in a one-handed swing, or while he hangs still. Only in Full.
+- **Swing with: Webs or Hookshot.** With Hookshot the game's own hookshot and chain are shot instead of a web. Webs is the default.
+- **Webs swing him on custom maps too.** Before, a low or flat web dragged him over the ground there.
+- Everywhere else he swings as in 0.1.1. The speeds, the controls and the webs' own look and sounds haven't changed.
 
 ## What 0.1.1 changed
 
@@ -72,10 +90,10 @@ Mouse Grab uses the left mouse button too: switch one of them off.
 
 ## Settings
 
-**Swing with: Webs / Hookshot** (not in the 0.1.1 download; seen in the game as child Link, not yet as an adult). Webs is the default. With Hookshot he holds the game's own hookshot in his right
+**Swing with: Webs / Hookshot** (new in 0.1.2; seen in the game as child Link, not yet as an adult). Webs is the default. With Hookshot he holds the game's own hookshot in his right
 hand, and its chain and hook are shot instead of a web, with the chain's own sounds. The swinging is exactly the same, and it is only a look: he isn't given a hookshot, and it
 doesn't matter whether he has one, or whether he is a child. The hookshot comes out with the first shot, stays in his hand while he flies and is gone a quarter of a second
-after he is on his feet. There is one chain, so he swings with one hand, and nothing stays on the wall. It needs Animations and Webs on; if the game doesn't hand
+after he is on his feet. There is one chain, so he swings with one hand, and nothing stays on the wall. It needs Webs on, and Animations on Full or Minimal; if the game doesn't hand
 out the hookshot's model, there are webs, the log says so, and it is tried again after half a minute.
 
 Size of the world, web range, swing strength, gravity, wait between webs, swing camera and its strength, sound volume, own or the game's sounds, aim marker,
@@ -113,7 +131,7 @@ with nothing under him. The web shooters stay on.
 Link himself stays upright: the leaning is in his pose. For the animations the body in Link's model gets a copy of its function table with one function
 changed, from when the web shooters are put on until about a second after they are taken off. The rules that keep this safe are at the top of `src/anim.c`.
 
-Now and then he looks at the camera: high in a one-handed swing, or while he hangs still. It ends as soon as anything else happens. Not tried in the game yet.
+Now and then he looks at the camera: high in a one-handed swing, or while he hangs still. It ends as soon as anything else happens. Not in Minimal.
 
 The mod claims no code cave and no memory of the game.
 

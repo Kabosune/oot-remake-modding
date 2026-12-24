@@ -4,7 +4,7 @@ manifest = 1
 
 id       = "kabosune.web-shooters"
 name     = "Web Shooters"
-version  = "0.1.1"
+version  = "0.1.2"
 authors  = ["KaboWabo/Kabosune", "dreddsy (GTA-6-Webshooters)"]
 license  = "GPL-3.0-only"
 homepage = "https://github.com/Kabosune/oot-remake-modding"

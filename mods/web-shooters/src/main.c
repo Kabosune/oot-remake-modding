@@ -13,7 +13,7 @@
 // While they are off almost none of this runs: the buttons are looked at, and player_move returns at once.
 #include "game.h"
 
-#define VERSION "0.1.1"
+#define VERSION "0.1.2"
 
 enum { QUIET_FRAMES = 3 };         // frames without Link's movement update: the game is paused or loading
 enum { POSE_OUT = 60 };            // frames the poses get to blend out: the longest blend is far shorter

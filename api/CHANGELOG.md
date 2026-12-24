@@ -11,6 +11,14 @@ one (0.8.1, 0.8.2, ...). 1.0 comes when the basics won't need a redesign (the mo
 event and settings shapes, how mods are loaded, real hardware, the 1.0.0 symbol pack), not when
 every feature is in: after 1.0, new Cores never break older mods.
 
+## Web Shooters 0.1.2: better animations, and a hookshot look (23 December 2026; works in Fritchii on 1.1.1; `releases/web-shooters.zip`)
+
+- New animations for child and adult Link, and now and then he looks at the camera. **Animations** is now Full (the default), Minimal (one calm pose) or Off; a saved setting keeps its meaning.
+- **Swing with: Hookshot** shoots the game's own hookshot and chain instead of a web. Only a look; Webs is the default.
+- On maps made with the map builder webs now swing him; before, low or flat ones dragged him over the ground.
+- In the game: KaboWabo played a test build with these animations and is happy with them. [What was seen, and what wasn't](../mods/web-shooters/README.md#what-has-been-seen-in-the-game).
+- Core doesn't change: it still runs on the released 0.9.4, on 1.1.1 only.
+
 ## Movement Styles 0.2.1: jumping (23 December 2026; works in Fritchii on 1.1.1, played in the Apex style; no download)
 
 Played by hand, 0.1.3 felt as if Link was stuck to the floor. The game has a jump button of its own (X, or B with its option Swap Jump Controls), and now that is the mod's jump too.

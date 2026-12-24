@@ -704,7 +704,7 @@ def check_web_shooters(fakes, tmp, parts=("child", "adult", "cost", "rest", "hoo
         return
     w = World(fakes, files, rays)
     g, sym = w.g, w.sym
-    g.expect("web shooters: the system's clock runs at 31250000 Hz", "web shooters: rays ready, events ready, riding ready", "mod kabosune.web-shooters 0.1.1 started")
+    g.expect("web shooters: the system's clock runs at 31250000 Hz", "web shooters: rays ready, events ready, riding ready", "mod kabosune.web-shooters 0.1.2 started")
     seen = w.frames(3, ZR | A, lx=9000)
     g.expect("web shooters: Link found (adult), status ready, fall distance ready, turning ready")
     assert seen[0] == ZR | A and seen[1] == 9000 and not w.held(), "taken off, the mod must leave everything alone"

@@ -22,7 +22,7 @@ enum { WEAR, LOOK, TOGGLE, SHOOT, CAMERA_KEY, JUMP, KEYS, POSES, WEBS, BLOCK, SC
        MOVE, TURN, OVERLAY, DETAILS, COUNT };
 static KaeItem items[] = {
     [WEAR]         = { KAE_ACTION, "Put on / take off now", "The same as the buttons below.", 0, 0, 0, 0, 0, 0, 0, 0, wear, 0 },
-    [LOOK]         = PICK("Swing with", "Hookshot: he holds it, and its chain is shot instead of a web. Only a look. Needs Animations and Webs on.", 0, 1, LOOKS),
+    [LOOK]         = PICK("Swing with", "Hookshot: its chain is shot instead of a web. Only a look. Needs Webs on, Animations Full or Minimal.", 0, 1, LOOKS),
     [TOGGLE]       = BIND("Put on / take off", "Also F8.", KAE_L | KAE_RIGHT),
     [SHOOT]        = BIND("Shoot a web (hold)", "Also the left mouse button. Let go to fly off. The game doesn't see it while they are on.", KAE_ZR),
     [CAMERA_KEY]   = BIND("Swing camera on / off", "Also F7.", KAE_L | KAE_LEFT),
