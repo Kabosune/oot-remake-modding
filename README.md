@@ -51,7 +51,7 @@ First Person, Moon Jump and FPV Drone show as "Unavailable", and Equip Anything 
 
 Small, just-for-fun mods. Moon Jump, Speedometer and Drunk Mode are built on KaeGae Core, need it,
 have their settings on the Mods menu, and work in Fritchii (KaeGae Core 0.6, game 1.1.1, 11 Nov).
-Dark Deku Tree is a romfs mod without Core.
+Dark Deku Tree and Forest Course are romfs mods without Core of their own, made from your own dump.
 
 | Mod | Download | What it does |
 |---|---|---|
@@ -59,8 +59,10 @@ Dark Deku Tree is a romfs mod without Core.
 | [Speedometer](mods/speedometer/README.md) | [speedometer.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/speedometer.zip) | Link's speed as a big number and a bar, with his top speed and rise / fall. m/s, km/h or mph. |
 | [Drunk Mode](mods/drunk-mode/README.md) | [drunk-mode.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/drunk-mode.zip) | The movement stick wobbles; sticks and A / B can be mirrored, flipped or swapped. |
 | [Dark Deku Tree](mods/dark-deku-tree/README.md) | [dark-deku-tree.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/dark-deku-tree.zip) | Inside the Deku Tree with no baked light, ambient light or fog: pitch dark, for Flashlight & Lantern. **No Core needed**, but its files are built from your own dump with `python3 tools/kaegae.py build --romfs <dump>` (see its page). Works in Fritchii on 1.1.1 (22 Nov). |
+| [Forest Course](mods/forest-course/README.md) | [forest-course.zip](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/forest-course.zip) | A custom map: a hard obstacle course in the trees for Web Shooters (0.1.2, with Core 0.9.4), behind Kokiri Forest's Deku Tree door. **One command makes it from your own dump** ([steps](mods/forest-course/README.md#installing-step-by-step)). Not together with other custom maps or Dark Deku Tree. Works in Fritchii on 1.1.1 (23 Dec); adult Link not tried. |
 
-Mods install like any exefs mod: copy the zip's `0400486024DEC000` folder into the emulator's
+Forest Course installs in its own way: see [its page](mods/forest-course/README.md#installing-step-by-step).
+The other mods install like any exefs mod: copy the zip's `0400486024DEC000` folder into the emulator's
 `load` folder (Fritchii v5.8 and later: `%APPDATA%\fritchii\load\`; Lichii, Eden and older
 Fritchii: `%APPDATA%\eden\load\`), then close and reopen the emulator (Fritchii v6.1 lists new mod folders switched off: switch them on in the game's Add-Ons). Do this for
 `kaegae-core.zip` first, then for each mod; each one gets its own folder. Every mod zip has its
@@ -74,7 +76,7 @@ switched off): `python3 tools/kaegae.py install releases/kaegae-core.zip release
 
 KaeGae Core 0.9.4 works on **Longshot** v4.0.0, v4.2.0 and nightly-1801 (22 December 2026, game version 1.1.1, build `e0f3ccfa`), with First Person, FPV Drone,
 Equip Anything, Speedometer, Moon Jump and Slopped Up Sloperina. World Tools, Adventure Log, Flashlight & Lantern and Drunk Mode were tried on v4.2.0 and nightly-1801 and work there.
-Not tried: game 1.0.0, a real controller and Dark Deku Tree. About two mods:
+Not tried: game 1.0.0, a real controller, Dark Deku Tree and Forest Course. About two mods:
 
 - **Slopped Up Sloperina** needs 0.4.1 or newer: 0.4.0 crashes at startup (it asks for an SD card, which Longshot doesn't have).
 - **Mouse Grab** starts but can't be used: Longshot doesn't give mods the mouse.
@@ -105,7 +107,7 @@ say what's wrong with it.
 - [Scenes, scene changes and spawn points](docs/warps.md): how doors / exits name their destination, and all 465 spawn points with coordinates.
 - [Custom maps](docs/custom-maps.md): every file a scene is made of (Inside the Deku Tree as the example), format versions, and the ways in.
 - [Map builder](docs/map-builder.md): make a map of your own from a small text file, and what is checked before you start the game.
-- [The forest course](docs/forest-course.md): a hard swinging course for Web Shooters, built with the map builder. Every leg landed in the game.
+- [The forest course](docs/forest-course.md): a hard swinging course for Web Shooters, built with the map builder: the route, how it was sized, what was seen in the game. To play it: [Forest Course](mods/forest-course/README.md).
 - [Field enemy spawning](docs/enemy-spawning.md): Stalchildren, Leevers and Guay come from ten loose data files (counts, intervals, strong versions).
 - [Event flows](docs/event-flow.md): the 914 cutscene and dialogue scripts (BFEVFL), what actions and flag checks they use, and a table of all 2,422 story flags.
 - [Audio, text, menus and cutscenes](docs/assets-audio-text-ui.md): where each is stored, what can be changed today and with which tools, and what's still unknown.

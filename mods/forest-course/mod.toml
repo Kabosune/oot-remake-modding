@@ -1,0 +1,14 @@
+# Forest Course's manifest: a custom map that ships no game files. build.py makes the map from your own dump (README).
+manifest = 1
+
+id          = "kabosune.forest-course"
+name        = "Forest Course"
+version     = "1.0.0"
+authors     = ["KaboWabo/Kabosune"]
+license     = "MIT"
+homepage    = "https://github.com/Kabosune/oot-remake-modding"
+description = "A hard obstacle course in the trees for Web Shooters, behind Kokiri Forest's Deku Tree door. Build it from your own dump first."
+
+[game]
+title  = "0400486024DEC000"
+tested = ["1.1.1"]
