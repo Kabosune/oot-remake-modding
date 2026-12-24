@@ -33,7 +33,7 @@ download, with every setting at its default. KaboWabo played them, and says ever
 | Swimming, climbing | the mod noticed both and stayed out of the way; he went into them on foot, not from a web |
 | Adult Link | **no**, all three sessions are child Link |
 | Talking to someone in mid swing | **no**: the only events while they were on were the area changes |
-| Being dragged by something that moves | **no**: one web in 0.1.0 stuck to an actor and was let go at once |
+| Being dragged by something that moves | **no**: one web in 0.1.0 stuck to an actor and was let go at once. 0.1.1 dragged him on custom maps, whose ground it took for a mover; a real moving thing has only been in the module tests |
 | Taking them off, jumping off a skid | **no** |
 | Game version 1.0.0, a real console, Longshot | not tried |
 
@@ -104,7 +104,8 @@ cast on the game's thread. What was found in the game for this is in
 [docs/physics-rays.md](../../docs/physics-rays.md).
 
 On a map made with the [map builder](../../docs/map-builder.md) the ground is on actors whose bodies could move by type. The mod knows them by name
-(`<map>_Host_00`, `<map>_Mesh_00`) and takes them for fixed ground, so webs swing him there instead of dragging him. In the module tests only so far, not seen in the game.
+(`<map>_Host_00`, `<map>_Mesh_00`) and takes them for fixed ground, so webs swing him there instead of dragging him. Not in the 0.1.1 download.
+Seen in the game on the [forest course](../../docs/forest-course.md#what-webs-hold-on-to-here): 175 webs in the log, none of them on an actor.
 
 He is let go at once in events and talks, menus, water, on ladders and ledges, while riding, carrying, hurt or dead, when an area loads, and after 3 seconds
 with nothing under him. The web shooters stay on.

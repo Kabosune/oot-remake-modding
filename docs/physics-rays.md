@@ -57,8 +57,9 @@ using a kept pointer: the memory is used again.
 
 **Its name** is the `char *` at `+0x20`, set by the base constructor (`f_80b17e20`) from the string in its argument. Read from the files: it matches the actor's row in
 `RSDB/ActorInfo`, which is `ActorName` if the row has one (1,028 of 8,363 do, chests among them) and the row's own name if not. The text needn't be aligned. The map
-builder's collision actors have no `ActorName`, so they should run as `<map>_Host_00` (boxes) and `<map>_Mesh_00` (meshes); no actor of the game has a name
-that ends like that. Not seen in the game yet.
+builder's collision actors have no `ActorName`, so they run as `<map>_Host_00` (boxes) and `<map>_Mesh_00` (meshes); no actor of the game has a name
+that ends like that. Web Shooters tells a map's ground by it. **In the game** (1.1.1, 23 December 2026) that worked for the `_Mesh_` kind: all 175 webs of a session on the
+forest course counted as fixed ground, where every web did as an actor before. Boxes, and an actor that really moves, have only been in the module tests.
 
 ## What Link is busy with
 
