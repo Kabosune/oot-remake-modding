@@ -457,6 +457,10 @@ static void put_pose(Body *b, const Frame *f, const Mtx *root, float size) {
     }
 }
 
+// hookshot.c's, if it is there: it wants his wrist as soon as that is known, and his hand closed
+__attribute__((weak)) bool web_hook_held(void) { return false; }
+__attribute__((weak)) void web_hook_posed(const float wrist[12], const V3 *root, bool adult) { (void)wrist; (void)root; (void)adult; }
+
 static void calc(void *unit, const Mtx *root, const V3 *scale) {
     Body *b = __atomic_load_n(&body, __ATOMIC_ACQUIRE);
     int n = __atomic_load_n(&newest, __ATOMIC_ACQUIRE);
@@ -465,6 +469,7 @@ static void calc(void *unit, const Mtx *root, const V3 *scale) {
     if (link) {
         static Frame f;                                   // one unit, one thread at a time
         f = frames[n];
+        if (web_hook_held()) f.pose.grip[1] = 1;
         bool here = __atomic_fetch_add(&unseen, 1, __ATOMIC_RELAXED) < 20;
         if (here && (f.upper > 0 || f.lower > 0)) {
             put_pose(b, &f, root, scale ? scale->x : 1);
@@ -488,6 +493,9 @@ static void calc(void *unit, const Mtx *root, const V3 *scale) {
         hands.root = mpos(root);
         __atomic_store_n(&idle, 0, __ATOMIC_RELAXED);
         __atomic_fetch_add(&hands.count, 1, __ATOMIC_RELEASE);
+        Mtx wrist;
+        get_world(unit, &wrist, b->bone[J_WRIST_R]);
+        web_hook_posed(wrist.m[0], &hands.root, b->age);
         web_spent(WEB_T_MODEL, start);
     }
 }
