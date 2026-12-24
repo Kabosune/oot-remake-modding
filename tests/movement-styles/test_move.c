@@ -679,7 +679,7 @@ float shim_worst(float *where);
 static void trace(int style, int fps, float seconds) {
     clear();
     begin(style, (V3){ 0, 0, 0 });
-    mv_tune.strafe_help = mv_tune.stick_taps = true;
+    mv_tune.strafe_help = mv_tune.stick_taps = true, mv_tune.auto_hop = 1;     // as the settings page has it
     in.stick_y = 1;
     for (int i = 0; i < (fps / 4 > 1 ? fps / 4 : 1); i++) frame(1.0f / (float)fps);
     in.jump = true, in.pressed = MV_TOUCH_JUMP;
