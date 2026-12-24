@@ -87,8 +87,8 @@ the jumps Adventure Log counts (23 December 2026). A roll didn't show there.
 
 The option **Swap Jump Controls** is the bool `IsChangeJumpButton` (hash `0x3B0FC63F`) of the save data's struct `OptionData` (`0x834D9D9E`). `0x827bd5b0` on 1.1.1 is a plain reader of it:
 `GameDataFindStruct(mgr, &key, 0x834D9D9E)`, then `GameDataGetBool(mgr, &out, &key, 0x3B0FC63F)`, both in Core's names; the key is 16 zero bytes before the call. Where buttons become
-actions (`0x80594cbc`), B gives `0x4020` and X `0x8001` without it, `0x4001` and `0x8020` with it: jump (bit 0) and put away (bit 5) change places. Read from the code; Movement Styles
-asks for it, which hasn't been seen in the game yet.
+actions (`0x80594cbc`), B gives `0x4020` and X `0x8001` without it, `0x4001` and `0x8020` with it: jump (bit 0) and put away (bit 5) change places. Read from the code. Movement Styles
+asks for it, and in the game it got an answer with the option off (23 December 2026); with it on is not tried yet.
 
 ## Water
 

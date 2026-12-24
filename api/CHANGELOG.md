@@ -11,13 +11,13 @@ one (0.8.1, 0.8.2, ...). 1.0 comes when the basics won't need a redesign (the mo
 event and settings shapes, how mods are loaded, real hardware, the 1.0.0 symbol pack), not when
 every feature is in: after 1.0, new Cores never break older mods.
 
-## Movement Styles 0.2.1: jumping (23 December 2026; passes its tests, not tried in the game yet, no download)
+## Movement Styles 0.2.1: jumping (23 December 2026; works in Fritchii on 1.1.1, played in the Apex style; no download)
 
 Played by hand, 0.1.3 felt as if Link was stuck to the floor. The game has a jump button of its own (X, or B with its option Swap Jump Controls), and now that is the mod's jump too.
 He also jumps as high uphill as on flat ground, presses aren't lost while the game has him, and holding jump hops on in every style. Crouch is on put away, so R and ZR are the game's again.
 Core and Web Shooters don't change. Details in the [mod's README](../mods/movement-styles/README.md#changes).
 
-## Movement Styles 0.1.0: a new mod (22 December 2026; passes its tests, not tried in the game, no download yet)
+## Movement Styles 0.1.0: a new mod (22 December 2026; no download)
 
 [Movement Styles](../mods/movement-styles/README.md) (`kabosune.movement-styles`): the movement of Quake, bunny hopping, Apex Legends and Deadlock for Link, with portable-mods' own solver.
 GPL-3.0. Made for the released Core 0.9.4, on 1.1.1 only.

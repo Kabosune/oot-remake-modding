@@ -4,9 +4,8 @@ The movement of Quake, bunny hopping, Apex Legends and Deadlock for Link in the 
 [KaeGae Core](../../api/README.md). The movement itself is the solver, climbing and grapple of
 [portable-mods](https://github.com/Kabosune/portable-mods), its files used as they are.
 
-**Status, 23 December 2026:** 0.1.3 was played by hand, and jumping was bad: "link is magnetized to the floor". The main reason: the game has a jump button of its own (X), and the
-mod did nothing with it; its own jump was on ZR. 0.2.1 jumps with the game's button. It passes the PC tests and **hasn't been in the game yet**. What was seen of the rest is under
-[What was tested](#what-was-tested). There is no download yet. It needs KaeGae Core 0.9.4 and game version **1.1.1**; on 1.0.0 it says so in the log and stays off.
+**Status, 23 December 2026: 0.2.1 works in the game** (1.1.1, child Link, in Fritchii, played by hand in the Apex style). The other styles were last in the game in 0.1.x, or never:
+see [What was tested](#what-was-tested). There is no download yet. It needs KaeGae Core 0.9.4 and game version **1.1.1**; on 1.0.0 it says so in the log and stays off.
 
 It starts switched off, and until it is switched on nothing about Link or his buttons is changed.
 
@@ -72,7 +71,17 @@ the game gets your controls again. Two mods never move him together. Only Web Sh
 
 ## What was tested
 
-**Seen in the game**, 22 December 2026, builds 0.1.0 to 0.1.3, in Kokiri Forest, Hyrule Field and Castle Town:
+**Played by hand**, 23 December 2026, build 0.2.1, Apex, about a minute and a quarter with the mod on, next to six other mods. The player says it works. From the log:
+
+| | |
+|---|---|
+| Jump button | the game's option was read ("the game jumps with X"); 19 jumps and 31 hops |
+| No second jump | the game's own jump counter went up once in that time, while Link was the game's |
+| Apex | 12 wall bounces, 5 climbs (0.4 to 1.6 m), a slide from 7.7 to 11.5 m/s |
+| Given back and taken again | a hard landing, climbing, standing; given back for deep water at the end |
+| Cost | 0.16 to 0.29 ms a frame event |
+
+**Seen in the game with scripted input**, 22 December 2026, builds 0.1.0 to 0.1.3, in Kokiri Forest, Hyrule Field and Castle Town:
 
 | | |
 |---|---|
@@ -86,7 +95,8 @@ the game gets your controls again. Two mods never move him together. Only Web Sh
 | Looks | he runs and jumps with the game's own animations and faces where he goes; no shaking seen |
 | Cost | the frame rate in one place was about the same with the mod on and off (32 to 34 a second, measured with 0.1.0); ours takes up to 0.2 ms a frame event |
 
-Not seen in the game: Deadlock, CPMA and Everything, climbing and mantles, superglides, tap strafes, keyboard and mouse, adult Link. All of those only pass on the PC.
+Not seen in the game: Deadlock, CPMA and Everything, mantle jumps, superglides, tap strafes, keyboard and mouse, adult Link, jumping with B (Swap Jump Controls on), and 0.2.1 together with
+webs. All of those only pass on the PC.
 
 On the PC:
 
@@ -95,11 +105,9 @@ On the PC:
 - the sandbox's own numbers for a slide jump, tap strafes and a superglide;
 - stairs, slopes, ceilings, a moving platform and 60 mazes at up to 30 m/s: he never ends up in a wall;
 - the built module on the real Core with a stand-in for the game: the same speeds at 20, 30 and 60 frames a second as on the PC, 13 reasons to give Link back, a pause, a warp, another area,
-  together with Web Shooters.
-
+  together with Web Shooters;
 - jumping: from standing, up slopes of 10 to 40 degrees, on stairs, with the button held, pressed early, pressed while the game had him, over low edges, in all six styles or in Apex;
-  and with Web Shooters worn. The same tests fail on 0.1.3: at 20 degrees its Apex jump was 0.4 m high instead of 1.2, and at 30 he ended up in the ground.
-
+  and with Web Shooters worn. The same tests fail on 0.1.3: at 20 degrees its Apex jump was 0.4 m high instead of 1.2, and at 30 he ended up in the ground;
 - the game's jump button: X and B as the option says, also when it changes while playing; one press gives exactly one jump, the game's or ours, from standing, around the end of targeting
   and of a talk, and when the game has just begun its own; settings saved by older versions; A tapped and held.
 
