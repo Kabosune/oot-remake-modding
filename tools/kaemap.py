@@ -847,7 +847,7 @@ def build(m, game, out, scene=None):
     files, entries, extra, names, look_like, made = {}, {}, {}, [], {}, []
     solid = [(b["lo"], b["hi"]) for b in m["boxes"] if b["solid"]]
     for i, part in enumerate(host_parts(solid) if solid else []):
-        name = f"{tag}_Host_{i:02d}"
+        name = f"{tag}_Host_{i:02d}"                       # Web Shooters knows the ground by _Host_ and _Mesh_ (map_ground in its game.c)
         lo, hi = np.min([b[0] for b in part], 0), np.max([b[1] for b in part], 0)
         at = np.array([(lo[0] + hi[0]) / 2, lo[1] - 6.0, (lo[2] + hi[2]) / 2])   # its flag pole hidden below (B60)
         st["Actors"].append(bt.placed(name, np.add(bt.SPAWN, at)))

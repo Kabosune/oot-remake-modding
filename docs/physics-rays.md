@@ -54,6 +54,11 @@ result has the actor vtable). `body+0x70`: bit 6 = never moves, bit 7 and neithe
 For an actor: state `+0x2C` (2 to 6 = alive), id `+0x458`, position `+0x31C`, rotation (3 rows of 3) `+0x328`. Compare the id before
 using a kept pointer: the memory is used again.
 
+**Its name** is the `char *` at `+0x20`, set by the base constructor (`f_80b17e20`) from the string in its argument. Read from the files: it matches the actor's row in
+`RSDB/ActorInfo`, which is `ActorName` if the row has one (1,028 of 8,363 do, chests among them) and the row's own name if not. The text needn't be aligned. The map
+builder's collision actors have no `ActorName`, so they should run as `<map>_Host_00` (boxes) and `<map>_Mesh_00` (meshes); no actor of the game has a name
+that ends like that. Not seen in the game yet.
+
 ## What Link is busy with
 
 `[components+0x358]` is Link's own component (its `+0x18` is his actor). The u32 at `+0xE4C` has a bit for each kind of main action. The actions'

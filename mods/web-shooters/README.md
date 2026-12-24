@@ -102,6 +102,9 @@ with nothing under him. The web shooters stay on.
 Link himself stays upright: the leaning is in his pose. For the animations the body in Link's model gets a copy of its function table with one function
 changed, from when the web shooters are put on until about a second after they are taken off. The rules that keep this safe are at the top of `src/anim.c`.
 
+On a map made with the [map builder](../../docs/map-builder.md) the ground is on actors whose bodies could move by type. The mod knows them by name
+(`<map>_Host_00`, `<map>_Mesh_00`) and takes them for fixed ground, so webs swing him there instead of dragging him. In the module tests only so far, not seen in the game.
+
 The mod claims no code cave and no memory of the game.
 
 ## Is it slow because of this mod?
