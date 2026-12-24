@@ -4,10 +4,26 @@ The movement of Quake, bunny hopping, Apex Legends and Deadlock for Link in the 
 [KaeGae Core](../../api/README.md). The movement itself is the solver, climbing and grapple of
 [portable-mods](https://github.com/Kabosune/portable-mods), its files used as they are.
 
-**Status, 23 December 2026: 0.2.1 works in the game** (1.1.1, child Link, in Fritchii, played by hand in the Apex style). The other styles were last in the game in 0.1.x, or never:
-see [What was tested](#what-was-tested). There is no download yet. It needs KaeGae Core 0.9.4 and game version **1.1.1**; on 1.0.0 it says so in the log and stays off.
+**Download: [`movement-styles.zip`](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/movement-styles.zip)** (0.2.1). It needs
+[KaeGae Core](https://github.com/Kabosune/oot-remake-modding/raw/main/releases/kaegae-core.zip) 0.9.4 installed as well, and game version **1.1.1**: on 1.0.0 it says so in the
+log and stays off.
+
+**Status, 23 December 2026: 0.2.1 works in the game** (1.1.1, child Link, in Fritchii, played by hand in the Apex style). Quake and bhop were
+seen in the game in 0.1.x only. Deadlock, Quake CPMA, Everything and adult Link haven't been tried in the game at all: see [What was tested](#what-was-tested).
+
+**Known fault:** running over the top edge of a ladder makes Link fall instead of climbing down. Switch the mod off before you climb down one.
 
 It starts switched off, and until it is switched on nothing about Link or his buttons is changed.
+
+## Installing
+
+1. Close the emulator. Install `kaegae-core.zip` (0.9.4) if you don't have it yet. Replace an older Core's whole folder.
+2. `python3 tools/kaegae.py install releases/movement-styles.zip` puts the mod in and picks a free module slot. By hand: copy the zip's `0400486024DEC000` folder into the
+   emulator's load folder, and if another mod already uses `exefs/subsdk2`, rename this one's to a free `subsdk3` ... `subsdk8`.
+3. Open the emulator again and switch the mod on in the game's Add-Ons.
+4. In the game, press L + D-pad down (or F3) to switch the movement on. It starts in the bhop style; L + D-pad up picks the next one, and so does the mod's page in the Mods menu.
+
+It has only been played in Fritchii.
 
 ## Controls
 
